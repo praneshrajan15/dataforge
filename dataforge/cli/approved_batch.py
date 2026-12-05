@@ -28,18 +28,24 @@ def plan_batch(
     review_id: Annotated[
         str, typer.Option(help="Fresh review identifier to repeat an undone batch.")
     ] = "",
+    keyed_review: Annotated[
+        bool, typer.Option(help="Save the business keys so a later reviewer can inspect them.")
+    ] = False,
 ) -> None:
     """Preview exact changes by business key and save an unapproved CSV batch."""
-    from dataforge.keyed_batch import plan_keyed_batch, save_new_plan
+    from dataforge.keyed_batch import KeyedReview, plan_keyed_batch, save_new_plan
 
     try:
-        batch, items = plan_keyed_batch(source, changes, review_id=review_id)
-        save_new_plan(out, batch)
+        plan, items = plan_keyed_batch(
+            source, changes, review_id=review_id, keyed_review=keyed_review
+        )
+        save_new_plan(out, plan)
     except (OSError, ValueError, csv.Error) as exc:
         _emit("held", reason=str(exc))
         raise typer.Exit(1) from exc
     for item in items:
         typer.echo(item.model_dump_json(), err=True)
+    batch = plan.batch if isinstance(plan, KeyedReview) else plan
     _emit("planned", batch.sha256())
 
 
@@ -51,14 +57,32 @@ def _emit(status: str, digest: str | None = None, reason: str | None = None) -> 
 
 def approve_batch(plan: Path, state_root: StateRoot = Path(".dataforge")) -> None:
     """Review and approve the exact cells in a local JSON plan."""
+    from dataforge.keyed_batch import read_keyed_review
+
     try:
-        batch = ApprovedBatch.model_validate_json(plan.read_bytes())
-        typer.echo(batch.model_dump_json(indent=2), err=True)
+        payload = plan.read_bytes()
+        document = json.loads(payload)
+        review = None
+        if isinstance(document, dict) and document.get("schema_version") == "keyed_review_v1":
+            review = read_keyed_review(payload)
+            batch = review.verified_batch()
+            display = {
+                "target": batch.target,
+                "source_sha256": batch.source_sha256,
+                "review_id": review.review_id,
+                "changes": [item.model_dump(mode="json") for item in review.changes],
+            }
+            typer.echo(json.dumps(display, indent=2), err=True)
+        else:
+            batch = ApprovedBatch.model_validate_json(payload)
+            typer.echo(batch.model_dump_json(indent=2), err=True)
         typer.echo(f"SHA-256 {batch.sha256()}", err=True)
         confirmation = typer.prompt("Type the full reviewed digest to approve", err=True)
         typer.echo(err=True)
+        if review is not None and confirmation == batch.sha256():
+            review.verified_batch()
         digest = record_approval(batch, confirmation, state_root=state_root)
-    except (OSError, ValueError, SourceLockError) as exc:
+    except (OSError, ValueError, SourceLockError, csv.Error) as exc:
         _emit("held", reason=str(exc))
         raise typer.Exit(1) from exc
     _emit("approved", digest)

@@ -54,6 +54,7 @@ def run_example() -> dict[str, object]:
             "corrections.json",
             "--out",
             "plan.json",
+            "--keyed-review",
         )["digest"]
         if source.read_bytes() != _INVOICES:
             raise ValueError("Planning changed the invoice file.")

@@ -54,14 +54,17 @@ Save the following as `corrections.json`. Keep identifiers and values as strings
 ```
 
 ```bash
-dataforge plan-batch invoices.csv --changes corrections.json --out plan.json
+dataforge plan-batch invoices.csv --changes corrections.json --out plan.json --keyed-review
 dataforge approve-batch plan.json
 dataforge apply-batch <reviewed-digest>
 python -m dataforge.examples.check_invoices original.csv received.csv --after-correction
 ```
 
-Read the keyed preview and enter its digest at the approval prompt. The last
-command exits 1 while the recipient still has the original file. Refresh
+The saved review retains the invoice ID and exact before/after values. At
+approval, check the target and the keyed changes, then enter the displayed
+digest. If the file has changed, create and review a fresh plan. Scripts that
+consume positional v1 plans can omit `--keyed-review`. The checker exits 1
+while the recipient still has the original file. Refresh
 `received.csv` from `invoices.csv` and repeat the check. It exits 0 when the
 full table matches the authorized outcome, including invoice `4`. Reordering
 the source between preview and apply requires a fresh plan.

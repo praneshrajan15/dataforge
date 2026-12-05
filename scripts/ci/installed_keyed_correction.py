@@ -20,6 +20,70 @@ def cli(root, *args, ok=True, confirmation="", program="dataforge"):
     return result
 
 
+def check_saved_keyed_review(root):
+    source = root / "delayed.csv"
+    request = root / "request.json"
+    review = root / "delayed-review.json"
+    state = root / "delayed-state"
+    initial = b"invoice_id,amount\n004,100\n4,100\n"
+    reordered = b"invoice_id,amount\n4,100\n004,100\n"
+    change = {
+        "where": {"invoice_id": "004"},
+        "column": "amount",
+        "expected_old_value": "100",
+        "new_value": "90",
+    }
+    source.write_bytes(initial)
+    request.write_text(json.dumps([change]), encoding="utf-8")
+    planned = cli(
+        root, "plan-batch", source, "--changes", request, "--out", review, "--keyed-review"
+    )
+    digest = json.loads(planned.stdout)["digest"]
+    saved = review.read_bytes()
+    request.unlink()
+    approve = ("approve-batch", review, "--state-root", state)
+    source.write_bytes(reordered)
+    stale = cli(root, *approve, ok=False, confirmation=digest + "\n")
+    assert "Type the full reviewed digest" not in stale.stderr
+    assert not state.exists() and source.read_bytes() == reordered
+    source.write_bytes(initial)
+    for field, value in (
+        ("where", {"invoice_id": "4"}),
+        ("expected_old_value", "99"),
+        ("new_value", "80"),
+    ):
+        altered = json.loads(saved)
+        altered["changes"][0][field] = value
+        review.write_text(json.dumps(altered), encoding="utf-8")
+        cli(root, *approve, ok=False, confirmation=digest + "\n")
+        assert not state.exists()
+    altered = json.loads(saved)
+    altered["batch"]["edits"][0]["row"] = 1
+    review.write_text(json.dumps(altered), encoding="utf-8")
+    cli(root, *approve, ok=False, confirmation=digest + "\n")
+    assert not state.exists()
+    review.write_bytes(saved)
+    result = cli(root, *approve, confirmation=digest + "\n")
+    displayed, separator, shown_digest = result.stderr.partition("\nSHA-256 ")
+    assert separator and shown_digest.startswith(digest)
+    assert json.loads(displayed)["changes"] == [change]
+    assert json.loads(result.stdout)["digest"] == digest
+    source.write_bytes(reordered)
+    cli(root, "apply-batch", digest, "--state-root", state, ok=False)
+    assert source.read_bytes() == reordered
+    source.write_bytes(initial)
+    cli(root, "apply-batch", digest, "--state-root", state)
+    assert set(source.read_bytes().splitlines()[1:]) == {b"004,90", b"4,100"}
+    cli(root, "undo-batch", digest, "--state-root", state)
+    assert source.read_bytes() == initial
+    return {
+        "returned_to_saved_review": True,
+        "before_approval_stale_plan_held": True,
+        "after_approval_stale_write_held": True,
+        "altered_reviews_held": 4,
+    }
+
+
 def run():
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -147,6 +211,7 @@ def run():
             assert receipt["outcome"] == "export_inspected" and receipt["apply_receipt"] is None
         assert len(files) == 2 and source.read_bytes() == initial
         return {
+            "saved_keyed_review": check_saved_keyed_review(root),
             "installed_dbt_export_receipts": len(files),
             "planned_digest": digest,
             "invalid_plans_held": len(invalid),
