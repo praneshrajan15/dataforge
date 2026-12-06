@@ -11,23 +11,34 @@ owner's business key to the recipient's copy. Invoice `004` changes from
 `100` to `90`. Invoice `4` keeps its valid `1000`. The example checks every
 row after apply, refresh and undo. It uses temporary files.
 
-For your own CSV, put the intended changes in `corrections.json` and run:
+For your own CSV, put the intended changes in `corrections.json`. Identify
+rows by one column whose values are unique, nonempty strings.
 
 ```json
 [{"where":{"invoice_id":"004"},"column":"amount","expected_old_value":"100","new_value":"90"}]
 ```
 
+Use a fresh filename for the private plan. At approval, check the target,
+business key and before-and-after values, then confirm the reviewed digest.
+
 ```bash
-dataforge plan-batch invoices.csv --changes corrections.json --out plan.json
+dataforge plan-batch invoices.csv --changes corrections.json --out plan.json --keyed-review
 dataforge approve-batch plan.json
 dataforge apply-batch <reviewed-digest>
+```
+
+After apply, independently read the recipient's copy or query and check
+every row in scope, including the rows that should stay unchanged.
+
+If you need to reverse the correction, use the same digest.
+
+```bash
 dataforge undo-batch <reviewed-digest>
 ```
 
-Compare the digest at approval with the keyed preview. Use a fresh plan filename
-and keep the plan private. All changes use one unique, nonempty string key.
-The PyPI 0.1.3 release predates `plan-batch`. The [walkthrough](docs/docs/quickstart.md)
-includes the independent receiver check and installation instructions for this checkout.
+After undo, independently read the recipient again and check the original
+values across the same rows. PyPI 0.1.3 predates `plan-batch`. For checkout
+installation and a runnable recipient check, see the [invoice walkthrough](docs/docs/quickstart.md#correct-an-invoice-and-inspect-the-recipient).
 
 ## Identifying a PyPI 0.1.3 installation
 
