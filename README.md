@@ -125,12 +125,11 @@ writing any edit. Review the new state before approving again. Use a new
 `review_id` in the plan when approving identical content after undo. Read the
 file or query independently to confirm the result. If a CSV operation is
 reported as unresolved after an interruption, use `dataforge batch-status` with
-the same digest and state directory to compare the observed file with the
-recorded before and intended after digests. Retain the approval record and
-target for reconciliation before proceeding. The recorded phase stays
-unresolved. An observed digest matching the before or intended-after digest
-identifies which bytes are currently present. If neither matches, preserve the
-current file and investigate another write or file replacement before restoring
+the same digest and state directory. The `source_state` field says whether
+the observed file matches `before`, `intended_after`, or `neither`. Keep
+the approval record and target for reconciliation. The status stays unresolved
+and the recorded phase identifies where the operation stopped. If neither
+matches, preserve the current file and investigate another write or file replacement before restoring
 anything. Reopen the downstream copy or query separately if it determines
 whether the operation is complete.
 

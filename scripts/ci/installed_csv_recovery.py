@@ -21,7 +21,7 @@ from unittest.mock import patch
 from dataforge import approved_batch
 from dataforge.cli import app
 
-digest, state, target, reached, stage = sys.argv[1:]
+operation, digest, state, target, reached, stage = sys.argv[1:]
 write = approved_batch.atomic_write_bytes
 
 def pause(path, data):
@@ -34,7 +34,7 @@ def pause(path, data):
         time.sleep(0.1)
 
 with patch.object(approved_batch, "atomic_write_bytes", pause):
-    app(["apply-batch", digest, "--state-root", state])
+    app([operation, digest, "--state-root", state])
 """
 
 
@@ -42,7 +42,13 @@ def main() -> int:
     helpers = runpy.run_path(str(Path(__file__).with_name("installed_approved_batch.py")))
     api = helpers["command"]
     errors = []
-    for stage in ("before-replace", "after-replace"):
+    cases = (
+        ("apply-batch", "before-replace", "before"),
+        ("apply-batch", "after-replace", "intended_after"),
+        ("undo-batch", "before-replace", "intended_after"),
+        ("undo-batch", "after-replace", "before"),
+    )
+    for operation, stage, source_state in cases:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             target = root / "invoice.csv"
@@ -51,12 +57,15 @@ def main() -> int:
             target.write_bytes(helpers["CSV"])
             digest = helpers["approve"](helpers["csv_plan"](target), state, root)
             record = state / "approved-batches" / f"{digest}.json"
+            if operation == "undo-batch":
+                api("dataforge", "apply-batch", digest, "--state-root", state, response="applied")
             worker = subprocess.Popen(
                 [
                     sys.executable,
                     "-I",
                     "-c",
                     WORKER,
+                    operation,
                     digest,
                     str(state),
                     str(target),
@@ -72,14 +81,15 @@ def main() -> int:
                     time.sleep(0.05)
                 expected = (
                     {"A": "100", "B": "40", "C": "1000"}
-                    if stage == "before-replace"
+                    if source_state == "before"
                     else {"A": "90", "B": "50", "C": "1000"}
                 )
                 helpers["assert_csv"](target, expected)
                 before_kill = target.read_bytes()
                 intent = record.read_bytes()
-                assert json.loads(intent)["status"] == "apply_pending"
-                if stage == "before-replace":
+                phase = "apply_pending" if operation == "apply-batch" else "undo_pending"
+                assert json.loads(intent)["status"] == phase
+                if operation == "apply-batch" and stage == "before-replace":
                     # Age both guards so the second one cannot hide a missed contention check.
                     for parent in (record.parent, target.parent):
                         (lock,) = (parent / ".dataforge" / "locks").iterdir()
@@ -114,17 +124,18 @@ def main() -> int:
                     response="unresolved",
                 )
             except AssertionError as exc:
-                print(f"{stage}: new process could not inspect the journal after the kill: {exc}")
-                errors.append(f"No reconciliation via CLI after {stage}.")
+                print(f"{operation} {stage}: journal inspection failed after the kill: {exc}")
+                errors.append(f"No reconciliation via CLI after {operation} {stage}.")
                 continue
             observed = hashlib.sha256(before_kill).hexdigest()
             expected_digest = (
-                "before_sha256" if stage == "before-replace" else "intended_after_sha256"
+                "before_sha256" if source_state == "before" else "intended_after_sha256"
             )
+            assert status["source_state"] == source_state and status["recorded_phase"] == phase
             assert status["observed_sha256"] == status[expected_digest] == observed
             api(
                 "dataforge",
-                "apply-batch",
+                operation,
                 digest,
                 "--state-root",
                 state,
@@ -134,7 +145,10 @@ def main() -> int:
             assert target.read_bytes() == before_kill
             assert record.read_bytes() == intent
             assert list(record.parent.glob("*.json")) == [record]
-            print(f"{stage}: readback {observed}, one unresolved record, repeat held", flush=True)
+            print(
+                f"{operation} {stage}: {source_state}, readback {observed}, repeat held",
+                flush=True,
+            )
     for failure in errors:
         print(failure, file=sys.stderr)
     return int(bool(errors))

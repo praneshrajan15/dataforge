@@ -71,9 +71,16 @@ the source between preview and apply requires a fresh plan.
 
 ```bash
 dataforge undo-batch <reviewed-digest>
+dataforge batch-status <reviewed-digest>
 python -m dataforge.examples.check_invoices original.csv received.csv
 ```
 
+After a successful undo, `batch-status` shows `recorded_phase: reverted`
+and `source_state: before`. The source state describes the bytes observed
+at inspection. `intended_after` matches the recorded output. `neither`
+indicates a different file state, so investigate before trying another write.
+An interrupted operation keeps its unresolved status even when one of the
+digests matches. If the source cannot be read, the command reports a failure.
 The recipient check again exits 1 until you refresh the copy. Undo restores
 the local source bytes. The example checker uses Python's standard library
 and an explicit expectation for this invoice. Use the actual downstream query

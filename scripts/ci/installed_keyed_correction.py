@@ -68,20 +68,99 @@ def check_saved_keyed_review(root):
     assert separator and shown_digest.startswith(digest)
     assert json.loads(displayed)["changes"] == [change]
     assert json.loads(result.stdout)["digest"] == digest
+    inspect = ("batch-status", digest, "--state-root", state)
+    assert json.loads(cli(root, *inspect).stdout)["source_state"] == "before"
     source.write_bytes(reordered)
     cli(root, "apply-batch", digest, "--state-root", state, ok=False)
     assert source.read_bytes() == reordered
     source.write_bytes(initial)
     cli(root, "apply-batch", digest, "--state-root", state)
-    assert set(source.read_bytes().splitlines()[1:]) == {b"004,90", b"4,100"}
+    applied = source.read_bytes()
+    assert set(applied.splitlines()[1:]) == {b"004,90", b"4,100"}
+    status = json.loads(cli(root, *inspect).stdout)
+    assert status["source_state"] == "intended_after" and status["status"] == "applied"
+    changed = applied.replace(b"\n4,100", b"\n4,120")
+    source.write_bytes(changed)
+    status = json.loads(cli(root, *inspect).stdout)
+    assert status["source_state"] == "neither" and status["status"] == "applied"
+    cli(root, "undo-batch", digest, "--state-root", state, ok=False)
+    assert source.read_bytes() == changed
+    source.unlink()
+    assert json.loads(cli(root, *inspect, ok=False).stderr)["status"] == "held"
+    source.write_bytes(applied)
     cli(root, "undo-batch", digest, "--state-root", state)
     assert source.read_bytes() == initial
+    status = json.loads(cli(root, *inspect).stdout)
+    assert status["source_state"] == "before" and status["status"] == "reverted"
     return {
         "returned_to_saved_review": True,
         "before_approval_stale_plan_held": True,
         "after_approval_stale_write_held": True,
         "altered_reviews_held": 4,
+        "source_states_checked": ["before", "intended_after", "neither"],
+        "changed_source_undo_held": True,
+        "missing_source_inspection_held": True,
     }
+
+
+def check_wheel_compatibility(legacy_python):
+    from dataforge.approved_batch import ApprovedBatch
+
+    def legacy(root, *args, confirmation=""):
+        result = subprocess.run(
+            [legacy_python, "-I", "-m", "dataforge", *map(str, args)],
+            cwd=root,
+            input=confirmation,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(result.stdout)
+
+    with TemporaryDirectory() as directory:
+        root = Path(directory).resolve()
+        source = root / "invoice.csv"
+        state = root / "private"
+        initial = b"invoice_id,amount\n004,100\n4,100\n"
+        source.write_bytes(initial)
+        target = ("--state-root", state)
+        v1 = ApprovedBatch.model_validate(
+            {
+                "backend": "csv",
+                "target": str(source),
+                "source_sha256": hashlib.sha256(initial).hexdigest(),
+                "edits": [{"row": 0, "column": "amount", "old_value": "100", "new_value": "90"}],
+            }
+        )
+        path = root / "published-format.json"
+        path.write_text(v1.model_dump_json(), encoding="utf-8")
+        old_digest = v1.sha256()
+        assert (
+            legacy(root, "approve-batch", path, *target, confirmation=old_digest + "\n")["digest"]
+            == old_digest
+        )
+        assert legacy(root, "apply-batch", old_digest, *target)["status"] == "applied"
+        status = json.loads(cli(root, "batch-status", old_digest, *target).stdout)
+        assert status["digest"] == old_digest and status["source_state"] == "intended_after"
+        cli(root, "undo-batch", old_digest, *target)
+        assert source.read_bytes() == initial
+
+        request = root / "corrections.json"
+        request.write_text(
+            '[{"where":{"invoice_id":"004"},"column":"amount",'
+            '"expected_old_value":"100","new_value":"90"}]',
+            encoding="utf-8",
+        )
+        path = root / "keyed-review.json"
+        result = cli(
+            root, "plan-batch", source, "--changes", request, "--out", path, "--keyed-review"
+        )
+        digest = json.loads(result.stdout)["digest"]
+        cli(root, "approve-batch", path, *target, confirmation=digest + "\n")
+        cli(root, "apply-batch", digest, *target)
+        assert legacy(root, "undo-batch", digest, *target)["status"] == "reverted"
+        assert source.read_bytes() == initial
+        return {"published_to_candidate_undo": True, "candidate_to_published_undo": True}
 
 
 def run():
@@ -224,4 +303,7 @@ def run():
 
 
 if __name__ == "__main__":
-    Path(sys.argv[1]).write_text(json.dumps(run(), indent=2), encoding="utf-8")
+    evidence = run()
+    if len(sys.argv) > 2:
+        evidence["wheel_compatibility"] = check_wheel_compatibility(Path(sys.argv[2]).resolve())
+    Path(sys.argv[1]).write_text(json.dumps(evidence, indent=2), encoding="utf-8")

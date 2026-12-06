@@ -295,9 +295,15 @@ def inspect_csv_batch(batch_id: str, *, state_root: Path) -> dict[str, str | Non
         recorded_after = record.get("after_sha256")
         receipt_status = str(record["status"])
         pending = receipt_status in {"apply_pending", "undo_pending"}
+        source_state = "neither"
+        if observed == batch.source_sha256:
+            source_state = "before"
+        elif observed == recorded_after:
+            source_state = "intended_after"
         return {
             "status": "unresolved" if pending else receipt_status,
             "recorded_phase": receipt_status,
+            "source_state": source_state,
             "digest": batch_id,
             "observed_sha256": observed,
             "before_sha256": batch.source_sha256,
