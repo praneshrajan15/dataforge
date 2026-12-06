@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -39,6 +40,13 @@ with patch.object(approved_batch, "atomic_write_bytes", pause):
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--source-state",
+        action="store_true",
+        help="Check source-state reporting during interrupted apply and undo on candidate wheels.",
+    )
+    args = parser.parse_args()
     helpers = runpy.run_path(str(Path(__file__).with_name("installed_approved_batch.py")))
     api = helpers["command"]
     errors = []
@@ -48,6 +56,8 @@ def main() -> int:
         ("undo-batch", "before-replace", "intended_after"),
         ("undo-batch", "after-replace", "before"),
     )
+    if not args.source_state:
+        cases = cases[:2]
     for operation, stage, source_state in cases:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -131,7 +141,8 @@ def main() -> int:
             expected_digest = (
                 "before_sha256" if source_state == "before" else "intended_after_sha256"
             )
-            assert status["source_state"] == source_state and status["recorded_phase"] == phase
+            if args.source_state:
+                assert status["source_state"] == source_state and status["recorded_phase"] == phase
             assert status["observed_sha256"] == status[expected_digest] == observed
             api(
                 "dataforge",

@@ -14,6 +14,7 @@ on:
       - packages/dataforge-dbt/dataforge_dbt/dispatch.py
       - scripts/ci/installed_keyed_correction.py
       - scripts/ci/installed_csv_recovery.py
+      - scripts/ci/installed_approved_batch.py
       - .github/workflows/keyed-correction.yml
 permissions:
   contents: read
@@ -63,7 +64,7 @@ jobs:
       - name: Inspect the source after interrupted apply and undo
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -I scripts/ci/installed_csv_recovery.py | Tee-Object -FilePath evidence/recovery.txt
+          python -I scripts/ci/installed_csv_recovery.py --source-state | Tee-Object -FilePath evidence/recovery.txt
       - name: Review before Save and preserve hook receipts
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +39,7 @@ PUBLIC_HASHES = {
 
 def console_script(name):
     suffix = ".exe" if os.name == "nt" else ""
-    return str(Path(sys.executable).parent / f"{name}{suffix}")
+    return str(Path(sysconfig.get_path("scripts")) / f"{name}{suffix}")
 
 
 def command(name, *args, response=None, success=True, interactive_input=None):
