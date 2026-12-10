@@ -45,6 +45,9 @@ flowchart LR
 - **Hashed assets** are long-cacheable. The frontend itself has no API keys and
   no client-side persistence.
 
+Deploy and recover the Playground in the existing Azure account.
+[Deployment](deployment.md)
+
 The health contract is part of the public interface. A deployed backend must
 return `status`, `advanced_available`, and `max_upload_bytes`; advanced UI
 controls stay gated by that capability response.

@@ -27,6 +27,7 @@ the drift is invisible because it reads as authoritative to every session that l
 | Why a decision was made, and what would reverse it | [DECISIONS.md](../../DECISIONS.md) |
 | Public interface contracts | `specs/` |
 | Available gates and their exact scope | `make help`, and the `Makefile` itself |
+| Where to deploy, verify, and roll back | The existing Azure subscription only. [Azure deployment runbook](../../playground/web/DEPLOY.md) |
 
 For anything with a number in it, do not trust this file or any summary — go to the
 artifact. `docs/quantitative_claims.yaml` records which numbers are bound to which

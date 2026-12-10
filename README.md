@@ -8,6 +8,9 @@ can satisfy a constraint and still be wrong for the record.
 [How we choose product work](PRODUCT.md#product-decisions)
 · [Documentation](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/)
 
+Deploy DataForge services only in the project's existing Azure account and
+subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
+
 ## Identifying an installed core release
 
 Core 0.1.4 reports its installed version in `dataforge --version` and in newly
@@ -248,7 +251,7 @@ Shipped in the current worktree:
 - Published `dataforge_07`, `dataforge_07_mcp`, `dataforge_07_evals`,
   `dataforge_07_dbt`, and `dataforge_07_agent_patterns` packages on PyPI and
   TestPyPI, with fresh-install smoke logs and Trusted Publishing evidence
-- Verified Cloudflare Workers playground backed by the Hugging Face Space API
+- Verified Azure Container Apps deployment for the Playground, API and docs
 - Published dbt DuckDB adapter proof from a fresh PyPI install
 - Week 9 SFT oracle trajectory workflow, readiness gate, Kaggle notebook, and
   release verifier
@@ -867,8 +870,9 @@ for `dataforge_07_evals`, `dataforge_07_dbt`, and
 
 ## Playground And Model Demo
 
-- `playground/api/` is the API backend for the CSV playground. Public Space
-  deployments use `dataforge-playground`.
+- `playground/api/` is the API backend for the CSV playground. The
+  `dataforge-playground` Azure Container App serves the backend, browser UI
+  and documentation.
 - `playground/web/` is the browser UI served with the API on Azure Container
   Apps. Its primary workflow is `POST /api/analyze`: upload a
   CSV, review categorical risk and pending inferred constraints, inspect
@@ -876,9 +880,8 @@ for `dataforge_07_evals`, `dataforge_07_dbt`, and
   local CLI apply/audit/revert command shape.
 - The [public Playground](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/playground/)
   can verify and download a complete positional CSV batch for local approval in the
-  DataForge CLI. The [Workers Playground](https://dataforge.praneshrajan15.workers.dev/playground/)
-  remains available as the previous dry-run demo.
-- `playground-model/` is a separate Gradio Space demo for the published
+  DataForge CLI.
+- `playground-model/` contains the historical Gradio demo for the published
   `DataForge-0.5B-SFT` smoke checkpoint. It accepts small CSV snippets and is
   intentionally limited to demo use.
 
@@ -943,9 +946,9 @@ dataforge release gate --json
 dataforge release full-vision --json
 ```
 
-`--core` is the default OSS release check. `--maintainer-deploy` additionally
-checks maintainer-specific Hugging Face, Kaggle OAuth plus clean-config Kaggle
-CLI execution, and Cloudflare state.
+`--core` is the default OSS release check. `--maintainer-deploy` includes
+historical hosting and research checks. Use the Azure deployment runbook for
+current hosting verification. [Azure deployment runbook](playground/web/DEPLOY.md)
 `release gate` is the authoritative fresh-user proof: it builds the
 distribution, audits wheel contents, creates a dependency wheelhouse, installs
 with `pip --no-index --find-links`, then runs profile, repair dry-run, apply,

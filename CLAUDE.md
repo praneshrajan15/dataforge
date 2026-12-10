@@ -1,8 +1,8 @@
 # CLAUDE.md - DataForge Living Knowledge Base
 
-This file accumulates gotchas, decisions, and context that should survive across
-Cursor, Claude, and Codex sessions. Append new discoveries to the bottom with
-the date.
+This file records durable conventions and dated findings for agent sessions.
+For all deployment work, use the existing Azure subscription.
+[Azure deployment runbook](playground/web/DEPLOY.md)
 
 ## Project Conventions
 

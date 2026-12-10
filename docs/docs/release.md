@@ -1,5 +1,8 @@
 # Release
 
+Hosted releases go through the existing Azure account and subscription.
+Package publication uses the registries described below. [Deployment](deployment.md)
+
 ## Release Standard
 
 DataForge is release-ready only when the local source tree, public contracts,

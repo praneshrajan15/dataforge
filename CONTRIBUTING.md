@@ -18,6 +18,9 @@ roadmap item, an RFC, an integration or a change in write authority.
 
 ## Workflow
 
+For hosted previews and releases, use the existing Azure account and
+subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
+
 1. Create a branch from `main`.
 2. Find or write the spec for your change in `specs/SPEC_<module>.md`.
 3. Write the failing test first for behavior changes.

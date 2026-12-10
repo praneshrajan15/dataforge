@@ -16,10 +16,11 @@ tags:
 
 # DataForge 0.5B (GRPO)
 
-This Space serves `Praneshrajan15/DataForge-0.5B-GRPO`, the GRPO checkpoint from
-the DataForge tabular-repair training path (override with the
-`DATAFORGE_SPACE_MODEL_ID` Space variable). It powers two surfaces from one
-loaded checkpoint:
+This is the historical Space for the GRPO checkpoint
+`Praneshrajan15/DataForge-0.5B-GRPO`. Deploy new DataForge services in the
+existing Azure account. [Azure deployment runbook](https://github.com/praneshrajan15/dataforge/blob/main/playground/web/DEPLOY.md)
+
+The Space used one checkpoint for two research surfaces.
 
 1. **Human demo** -- paste a CSV snippet (header row, up to 50 data rows) and run
    **Detect + propose fixes**. The model returns proposed issue/fix rows when it
@@ -43,13 +44,10 @@ Two stable, version-pinned endpoints (see the "Agent API" accordion in the UI):
   so remote callers can degrade gracefully.
 - `health() -> JSON` reporting the served `model_id` and caps.
 
-## ZeroGPU setup
+## Historical ZeroGPU runtime
 
-Create a Hugging Face Space with the Gradio SDK and select ZeroGPU in the Space
-settings. Hugging Face's current ZeroGPU documentation describes Gradio-only
-dynamic GPU allocation backed by shared RTX Pro 6000 Blackwell capacity. Queue
-priority and daily quota depend on the visitor's account tier, so public demo
-and agent calls can occasionally wait or fail when quota is exhausted.
+The research demo used a Gradio Space with ZeroGPU. Shared GPU capacity
+and visitor quotas could delay requests or cause them to fail.
 
 The Space loads model weights from the Hugging Face Hub with `from_pretrained()`
 and caches them for the process so multi-step agent loops reuse the weights.

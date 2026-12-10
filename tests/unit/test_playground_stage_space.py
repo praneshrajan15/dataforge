@@ -1,4 +1,4 @@
-"""Tests for the authoritative Hugging Face Space staging flow."""
+"""Tests for historical Space staging and the current Azure runbook."""
 
 from __future__ import annotations
 
@@ -85,24 +85,24 @@ def test_stage_space_docker_copy_sources_all_exist(tmp_path: Path) -> None:
 
 
 def test_space_setup_runbook_uses_staging_flow() -> None:
-    """The HF deploy runbook documents staging instead of subtree push."""
+    """Old Space setup directs readers to the current Azure runbook."""
     body = SPACE_SETUP_PATH.read_text(encoding="utf-8")
     assert "stage_space.py" in body
     assert "subtree" not in body.lower()
     assert "dataforge-playground" in body
+    assert "(../web/DEPLOY.md)" in body
     assert "data-quality-env.hf.space" not in body
     assert "huggingface.co/spaces/Praneshrajan15/data-quality-env" not in body
 
 
-def test_frontend_deploy_runbook_uses_workers_static_assets_flow() -> None:
-    """The frontend deploy runbook documents the renderer and Wrangler contract."""
+def test_frontend_deploy_runbook_uses_existing_azure_subscription() -> None:
+    """The deployment runbook targets the existing Azure app and registry."""
     body = DEPLOY_PATH.read_text(encoding="utf-8")
-    assert "wrangler.toml" in body
-    assert "render_web_config.py" in body
-    assert "verify_frontend_deploy.py" in body
-    assert "config.js" in body
-    assert "dataforge-playground" in body
-    assert "data-quality-env.hf.space" not in body
-    assert "https://dataforge.praneshrajan15.workers.dev/playground" in body
+    assert "PLAYGROUND_AZURE_SUBSCRIPTION_ID" in body
+    assert "rg-dataforge-playground" in body
+    assert "dataforgeplayground04870c41.azurecr.io/playground@sha256:" in body
+    assert "az containerapp update --subscription $subscription" in body
+    assert ".workers.dev" not in body
+    assert ".hf.space" not in body
     assert "paid hosting" not in body.lower()
     assert "sed -i" not in body

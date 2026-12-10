@@ -809,6 +809,8 @@ removing them would have destroyed product coverage under cover of a cleanup.
 - Current direction and decision requirements: [Product decisions](#product-decisions).
   Earlier verification-first positioning: [docs/STRATEGY.md](docs/STRATEGY.md).
 - Agent-session gotchas and conventions: [CLAUDE.md](CLAUDE.md).
+- Hosting policy and recovery in the existing Azure subscription:
+  [Azure deployment runbook](playground/web/DEPLOY.md).
 - The external "full original vision" gate: `dataforge release full-vision`
   and [docs/docs/full-vision.md](docs/docs/full-vision.md); the honest,
   dependency-ordered plan to reach it is [docs/ROADMAP_FULL_VISION.md](docs/ROADMAP_FULL_VISION.md).

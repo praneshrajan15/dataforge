@@ -145,8 +145,9 @@ flowchart LR
   agent beats baseline F1 with zero safety regressions.
 - **Causal analyzer**: column-level DAG utilities, functional-dependency priors,
   PC discovery fallback, and minimal root-set analysis.
-- **Playground**: FastAPI backend staged into a Hugging Face Docker Space and a
-  static frontend deployed through Cloudflare Workers Static Assets.
+- **Playground**: The existing Azure Container App serves the FastAPI backend,
+  React frontend, and documentation from one origin.
+  [Azure deployment runbook](playground/web/DEPLOY.md)
 - **Training and model demos**: SFT trajectory builders, GRPO reward/config
   hooks, readiness and release verifiers, Kaggle notebooks, Hub metadata, and a
   separate Gradio model-demo Space.
@@ -300,8 +301,8 @@ visualisation layer adds **none**.
   either.
 - `dataforge_07_mcp` is the planned nested standalone distribution for
   `dataforge-mcp-v*` release tags after PyPI publication evidence is verified.
-- `https://dataforge.praneshrajan15.workers.dev/playground` is the production
-  playground route for the full original vision. This is the release URL.
+- The release URL for the Playground is the Azure Container App's
+  [Playground route](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/playground/).
 - SFT datasets and checkpoints are Hugging Face artifacts verified by
   `scripts/model/verify_sft_release.py`.
 - GRPO checkpoints are Hugging Face artifacts verified by

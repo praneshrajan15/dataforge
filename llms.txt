@@ -9,6 +9,7 @@ When evaluating a repair, distinguish the value an agent proposes from the value
 - [README](README.md): Installation, CLI commands, benchmark summary, and quickstart entry points.
 - [Product constitution](PRODUCT.md) defines the mission and the evidence required for product decisions.
 - [System Architecture](ARCHITECTURE.md): End-to-end verification pipeline, N-version solvers, safety filter, and transaction journal.
+- [Azure deployment](playground/web/DEPLOY.md) gives the only hosting and rollback procedure for DataForge services.
 - [Decision Log](DECISIONS.md): Append-only engineering and empirical decision history.
 
 ## Specifications & Trust Proofs

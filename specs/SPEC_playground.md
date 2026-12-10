@@ -8,9 +8,9 @@
 
 Provide a stateless, free-tier browser proof loop for DataForge's core promise:
 upload messy CSV data, understand risk, review inferred assumptions, inspect
-verified repair proposals, and leave with an auditable apply handoff. The
-frontend is served from Cloudflare Workers Static Assets and the backend is
-served as an API-only Hugging Face Docker Space.
+verified repair proposals, and leave with an auditable apply handoff.
+One Azure Container App serves the frontend, API, and docs from the existing
+project subscription. [Azure deployment runbook](../playground/web/DEPLOY.md)
 
 ## 2. Outcomes (measurable, binary pass/fail)
 
@@ -35,7 +35,7 @@ served as an API-only Hugging Face Docker Space.
 - [x] Uploaded CSV files larger than 1 MiB are rejected with 413; valid near-limit CSVs are not rejected only because of multipart overhead.
 - [x] Production CORS allows only exact origins from `DATAFORGE_PLAYGROUND_ORIGINS`; localhost is regex-allowed only when `DATAFORGE_PLAYGROUND_DEV=1`.
 - [x] Rate limiting returns 429 on the 11th POST within a minute from one client.
-- [x] The frontend uses relative assets plus `config.js` and never assumes HF static hosting.
+- [x] The frontend uses relative assets and same-origin API routes.
 - [x] No browser storage APIs or frontend API keys appear under `playground/web/`.
 - [x] The frontend primary action is Analyze; evidence is organized through
   multi-page product routes for Run, Atlas, Evidence, Repairs, Receipt, and
@@ -48,7 +48,7 @@ served as an API-only Hugging Face Docker Space.
 - [x] The frontend exposes cancel/retry behavior for in-flight stream requests
   without clearing the last completed analysis.
 - [x] Constraint selections are per-run memory only and are never persisted to browser storage.
-- [x] The authoritative HF deploy path uses `scripts/playground/stage_space.py`, not subtree push.
+- [x] The hosted deployment uses the verified Azure Container Registry digest.
 - [x] The frontend imports the generated DataForge color system, passes
   `npm run colors:check`, and contains no hand-authored raw hex colors.
 - [x] Light and dark playground schemes preserve WCAG 2.2 contrast gates:
@@ -64,17 +64,15 @@ served as an API-only Hugging Face Docker Space.
 - Schema-inference review artifacts with pending-by-default constraints
 - Categorical risk and repair readiness summaries
 - Heuristic-first behavior with optional advanced mode
-- Cloudflare Workers Static Assets frontend with runtime backend configuration
-  via `config.js`
-- Hugging Face Docker Space named `dataforge-playground`
-- Hugging Face staging script and deployment runbooks
+- Same-origin hosting for the browser UI, API, and docs in the existing Azure
+  subscription
 - Playground-focused tests, CI checks, and quality-gate coverage
 
 **OUT**:
 - Persistent state, sessions, accounts, or browser storage
 - Apply-mode writes from the hosted playground
 - Browser-side LLM calls
-- Paid hosting beyond the current Workers/HF deployment
+- Hosting outside the existing Azure subscription
 - README claims that the playground is live before deploy verification
 
 ## 4. Constraints
@@ -95,7 +93,7 @@ served as an API-only Hugging Face Docker Space.
   JSON. Motion follows `SPEC_motion_system.md`: it communicates
   causality/progress, uses real workflow events rather than fake activity, and
   respects `prefers-reduced-motion`.
-- Hosting: single-worker Space runtime, `PORT` honored, UID 1000, all temporary I/O under a request-local temp directory.
+- Hosting: single-worker Azure container, `PORT` honored, UID 1000, and temporary I/O scoped to the request.
 - Quality gate: `make lint`, `make type`, `make test`, playground smoke tests, and regression smoke must all pass.
 - Contract gate: `make backend-gate` verifies OpenAPI drift, README truth,
   MCP tests, secret scan, dependency-audit availability, and package-build
@@ -103,14 +101,13 @@ served as an API-only Hugging Face Docker Space.
 
 ## 5. Prior decisions (locked - require new spec to change)
 
-- Cloudflare Workers Static Assets serves the frontend; Hugging Face Space
-  `dataforge-playground` serves the API backend.
+- The owner selected Azure-only hosting on 10 December 2026. Use the existing
+  subscription for deployments and rollback.
 - The hosted playground is stateless and dry-run only.
 - Inferred constraints are pending unless explicitly accepted for the current run.
 - Apply and revert remain local CLI transaction workflows.
 - Heuristic mode is the default; advanced mode is opt-in and backend-key-gated.
 - Playground-only runtime dependencies stay out of core package runtime deps.
-- The HF deploy artifact is built from a staged repo snapshot, not from subtree push.
 
 ## 6. Task breakdown (atomic sub-tasks)
 

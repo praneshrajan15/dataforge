@@ -5,7 +5,11 @@ milestones from the original roadmap. Frontier autonomous repair also requires
 evidence of correct changes in the workflow that receives them.
 [Product mission](mission.md)
 
-Run:
+The original gate includes checks for a retired hosting arrangement. For
+current hosted releases, use Azure and verify the deployed revision there.
+[Deployment](deployment.md)
+
+To inspect the original milestone gate, run:
 
 ```bash
 dataforge release full-vision --json
@@ -21,10 +25,8 @@ The gate checks whether each of the following requirements holds.
   smoke evidence exist for every package, with workflow URLs, wheel/sdist
   provenance URLs, downloaded artifact SHA-256 verification, expected GitHub
   publisher identity, and stored smoke logs.
-- `https://dataforge.praneshrajan15.workers.dev/playground` serves the
-  Cloudflare Workers frontend and points at the expected Hugging Face backend.
-- The HF Space backend is production, CORS-compatible with the Workers origin,
-  and can be tied to the release SHA.
+- The historical hosting checks look for the original split frontend and
+  backend, their CORS binding, and the release SHA.
 - `dataforge_07_dbt` has a fresh Python 3.12 `dbt-duckdb` proof with no skipped
   end-to-end test, dry-run/refuse/apply/revert evidence, command logs, and an
   audit artifact.

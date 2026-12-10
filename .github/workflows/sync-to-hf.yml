@@ -1,3 +1,5 @@
+# Historical workflow. Current hosting uses Azure only.
+# Follow playground/web/DEPLOY.md for rollouts and recovery.
 name: Deploy Hugging Face Space
 
 on:

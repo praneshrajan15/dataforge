@@ -40,7 +40,8 @@ it does not claim design-partner or customer validation evidence yet.
 - OpenEnv-compatible actions for data inspection, SQL, statistics, diagnosis,
   repair, and root-cause analysis.
 - Benchmark scripts and generated reports for Hospital and Flights.
-- A React playground and API served together by Azure Container Apps.
+- A React Playground, API, and documentation served from the existing Azure
+  account. [Deployment](deployment.md)
 - Published PyPI/TestPyPI packages for the core CLI, MCP server, eval harness,
   dbt adapter, and reusable agent patterns.
 

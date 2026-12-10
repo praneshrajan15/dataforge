@@ -12,9 +12,9 @@ short_description: Profile CSVs and dry-run safe repairs.
 
 # DataForge Playground API
 
-This is the API backend for the DataForge playground. The browser UI is deployed
-separately through Cloudflare Workers Static Assets; this Hugging Face Docker
-Space serves stateless CSV profiling and dry-run repair endpoints.
+This API serves stateless CSV profiling and dry-run repair. The Playground,
+API and docs share one Azure Container App in the existing Azure account.
+[Azure deployment runbook](https://github.com/praneshrajan15/dataforge/blob/main/playground/web/DEPLOY.md)
 
 The playground lets you inspect one step toward autonomous data repair. A
 dry run shows what DataForge proposes for the sample. The operator can then

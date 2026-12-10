@@ -42,9 +42,9 @@ flowchart LR
   `DIAGNOSE`, `FIX`, and `ROOT_CAUSE`.
 - **Causal analyzer**: column-level DAG utilities, functional-dependency priors,
   PC discovery fallback, and minimal root-set analysis.
-- **Playground**: React/Vite frontend deployed through Cloudflare Workers
-  Static Assets, with runtime config in `config.js`, backed by a FastAPI API
-  staged into a Hugging Face Docker Space.
+- **Playground**: Azure Container Apps serves the React/Vite browser UI,
+  FastAPI API, and MkDocs site from one origin in the existing Azure
+  subscription. [Deployment](deployment.md)
 - **Training and model demos**: SFT trajectory builders, GRPO reward/config
   hooks, readiness and release verifiers, Kaggle notebooks, Hub metadata, and a
   separate Gradio model-demo Space.

@@ -69,6 +69,7 @@ nav:
   - Architecture: architecture.md
   - Reference: reference.md
   - Release: release.md
+  - Deployment: deployment.md
   - Full Vision Gate: full-vision.md
   - PyPI Distribution Name: pypi-name-transfer.md
   - RFCs:
