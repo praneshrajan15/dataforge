@@ -177,6 +177,14 @@ def load_observation(directory: Path, *, candidate: bool) -> dict:
         observed["delivered_table_sha256"] = hashlib.sha256(
             (directory / "delivery" / "table.csv").read_bytes()
         ).hexdigest()
+    else:
+        legacy = read_json(directory / "legacy-smoke.json")
+        (version_step,) = [step for step in legacy["steps"] if step["name"] == "version"]
+        observed["legacy_smoke"] = {
+            "ok": legacy["ok"],
+            "cli_exit": version_step["returncode"],
+            "cli_stdout": version_step["stdout_tail"],
+        }
     return observed
 
 
@@ -257,6 +265,12 @@ def qualify(directory: Path, target: dict, output: Path) -> bool:
                     observed["context"] == context(runner)
                     and observed["install"] == HISTORICAL
                     and result["exit_status_only_would_pass"]
+                    and observed["legacy_smoke"]
+                    == {
+                        "ok": True,
+                        "cli_exit": 0,
+                        "cli_stdout": observed["cli"]["stdout"],
+                    }
                     and errors == ["runtime_version", "cli_version"]
                     and observed["cli"]["stdout"] == "dataforge 0.1.2\n"
                     and observed["runtime_version"] == "0.1.2"

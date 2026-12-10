@@ -129,9 +129,10 @@ jobs:
           python -I -m venv $venv
           $exe = "$venv/bin/python"
           New-Item -ItemType Directory observations
-          & $exe -I -m pip --isolated install --no-cache-dir --report observations/install.json $wheel.FullName
+          & $exe -I -m pip --isolated install --no-cache-dir --report observations/install.json "$($wheel.FullName)[bench]"
           & $exe -I -m pip check
           & $exe -I scripts/ci/installed_release_gate.py capture observations historical
+          & $exe -I scripts/ci/installed_cli_smoke.py --dataforge "$venv/bin/dataforge" --output observations/legacy-smoke.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
