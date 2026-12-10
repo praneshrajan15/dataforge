@@ -163,14 +163,14 @@ def check_wheel_compatibility(legacy_python):
         return {"published_to_candidate_undo": True, "candidate_to_published_undo": True}
 
 
-def prepare_keyed_edit(root):
+def prepare_keyed_edit(root, *, invoice_id="004", old_amount="100"):
     """Create and approve the exact CSV change through the installed CLI."""
     source = root / "invoices.csv"
     corrections = root / "corrections.json"
     change = {
-        "where": {"invoice_id": "004"},
+        "where": {"invoice_id": invoice_id},
         "column": "amount",
-        "expected_old_value": "100",
+        "expected_old_value": old_amount,
         "new_value": "90",
     }
     initial = b"invoice_id,amount\n004,100\n4,1000\n"

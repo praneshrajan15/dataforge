@@ -53,7 +53,7 @@ jobs:
           "sha256=$sha" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
-          name: candidate-wheel
+          name: candidate-wheel-${{ github.run_attempt }}
           path: candidate/*.whl
           if-no-files-found: error
 
@@ -79,7 +79,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - uses: actions/download-artifact@v4
         with:
-          name: candidate-wheel
+          name: candidate-wheel-${{ github.run_attempt }}
           path: candidate
       - name: Check the digest and install in a fresh environment
         env:
@@ -101,7 +101,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: observation-${{ matrix.label }}
+          name: observation-${{ github.run_attempt }}-${{ matrix.label }}
           path: observations/
           if-no-files-found: error
 
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: observation-historical
+          name: observation-${{ github.run_attempt }}-historical
           path: observations/
           if-no-files-found: error
 
@@ -154,7 +154,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          pattern: observation-*
+          pattern: observation-${{ github.run_attempt }}-*
           path: observations
       - name: Reopen receipts, test the controls, and decide
         env:
@@ -163,8 +163,9 @@ jobs:
           JOB_RESULTS: ${{ join(needs.*.result, ',') }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          Get-ChildItem observations -Directory -Filter 'observation-*' | ForEach-Object {
-            Rename-Item -LiteralPath $_.FullName -NewName $_.Name.Substring('observation-'.Length)
+          $prefix = "observation-$env:GITHUB_RUN_ATTEMPT-"
+          Get-ChildItem observations -Directory -Filter "$prefix*" | ForEach-Object {
+            Rename-Item -LiteralPath $_.FullName -NewName $_.Name.Substring($prefix.Length)
           }
           python -I scripts/ci/installed_release_gate.py qualify observations release-gate.json --version $env:RELEASE_VERSION --wheel "$env:WHEEL" --sha256 "$env:WHEEL_SHA256"
           if ($env:JOB_RESULTS -cne 'success,success,success') {
@@ -173,6 +174,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: release-gate-verdict
+          name: release-gate-verdict-${{ github.run_attempt }}
           path: release-gate.json
           if-no-files-found: warn

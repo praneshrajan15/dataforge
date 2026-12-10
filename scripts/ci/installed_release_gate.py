@@ -96,6 +96,10 @@ def capture(directory: Path, runner: str) -> None:
                 keyed.mkdir()
                 _, digest = prepare_keyed_edit(keyed)
                 receipt["keyed"] = observe_keyed_edit(keyed, digest)
+                control = root / "wrong-invoice"
+                control.mkdir()
+                _, digest = prepare_keyed_edit(control, invoice_id="4", old_amount="1000")
+                receipt["wrong_invoice_control"] = observe_keyed_edit(control, digest)
             finally:
                 receipt["probe_seconds"] = round(time.monotonic() - started, 3)
                 write_json(directory / "receipt.json", receipt)
@@ -189,7 +193,7 @@ def controls(healthy: dict, target: dict, runner: str) -> dict:
         observed["attestation_version"] = stale_version
 
     def wrong_invoice(observed):
-        observed["keyed"]["rows"] = [["invoice_id", "amount"], ["004", "100"], ["4", "90"]]
+        observed["keyed"] = observed["wrong_invoice_control"]
 
     def missing_attestation(observed):
         del observed["attestation_version"]
@@ -210,6 +214,12 @@ def controls(healthy: dict, target: dict, runner: str) -> dict:
         observed = copy.deepcopy(healthy)
         change(observed)
         errors = candidate_errors(observed, target, runner)
+        if name == "wrong_invoice" and observed["keyed"]["rows"] != [
+            ["invoice_id", "amount"],
+            ["004", "100"],
+            ["4", "90"],
+        ]:
+            errors.append("invalid_control")
         try:
             candidate_pass = not outcome_errors(observed, observed["distribution_version"])
         except (KeyError, TypeError):
