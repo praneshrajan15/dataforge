@@ -1,0 +1,9 @@
+---
+description: Apply the DataForge product constitution to product decisions.
+alwaysApply: true
+---
+
+When choosing a market, feature, integration, write policy or product claim,
+apply the [product decision standard](../../PRODUCT.md#product-decisions).
+For example, check a proposed repair in the downstream report that uses the
+affected record. A successful tool call alone cannot establish that outcome.

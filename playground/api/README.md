@@ -16,6 +16,12 @@ This is the API backend for the DataForge playground. The browser UI is deployed
 separately through Cloudflare Workers Static Assets; this Hugging Face Docker
 Space serves stateless CSV profiling and dry-run repair endpoints.
 
+The playground lets you inspect one step toward autonomous data repair. A
+dry run shows what DataForge proposes for the sample. The operator can then
+evaluate that proposal against an authoritative record before authorizing a
+write in the receiving workflow.
+[Product mission](https://github.com/praneshrajan15/Dataforge/blob/main/PRODUCT.md)
+
 ## What It Does
 
 - Profile: detects type mismatches, decimal shifts, and functional dependency

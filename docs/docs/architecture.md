@@ -1,9 +1,11 @@
 # Architecture
 
-DataForge is the official release name for the DataForge codebase: a local,
-auditable data-quality repair system. The core package is
-kept separate from playground, training, and model-demo surfaces so the CLI can
-remain installable without web or model dependencies.
+DataForge's architecture serves the goal of advancing the frontier of autonomous
+tabular data repair. For a local CSV repair, detectors find suspect cells,
+repairers propose values, and verification checks whether the supplied premises
+support a write. The transaction journal lets an operator inspect and reverse
+an applied change. The CLI runs independently of the playground and model demos.
+[Product mission](mission.md)
 
 ```mermaid
 flowchart LR
@@ -102,10 +104,10 @@ the pipeline, but they should not create parallel write semantics.
 
 ## Product And Model Boundary
 
-The product north star is a verified repair pipeline, not a raw LLM repair
-surface. Models may propose candidate repairs only when their outputs remain
-inside the repair contract and the deterministic path still owns verification,
-receipt generation, journaling, audit, and revert.
+Models can contribute to autonomous repair by proposing values in the format
+the repair pipeline accepts. The deterministic path then handles verification,
+receipt generation, journaling, audit, and revert. A model's accuracy on a
+benchmark and the correctness of the writes it leads to are measured separately.
 
 Model evidence is reported on two separate tracks:
 

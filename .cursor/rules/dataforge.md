@@ -20,6 +20,7 @@ the drift is invisible because it reads as authoritative to every session that l
 | Question | Owner |
 | --- | --- |
 | What is this project for, what may it never do | [PRODUCT.md](../../PRODUCT.md) — the constitution; it wins on purpose, philosophy and principle |
+| What must be verified before a product decision | [Product decisions](../../PRODUCT.md#product-decisions) |
 | Session conventions, gotchas, and the DATASET SCOPE RULE | [CLAUDE.md](../../CLAUDE.md) — auto-injected, and the `beers` exclusion is mandatory every session |
 | The safety invariant in depth, system design | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
 | Measured numbers, commands, release status | [README.md](../../README.md), [BENCHMARK_REPORT.md](../../BENCHMARK_REPORT.md), `docs/evidence/` |

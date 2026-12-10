@@ -2,6 +2,11 @@
 
 Run DataForge checks from a dbt model post-hook and keep the audit artifacts in your dbt `target/` directory.
 
+This adapter brings DataForge's work on autonomous tabular repair into the dbt
+workflow. After the hook runs, read the affected rows in the model relation to
+establish which corrections reached the table.
+[Product decisions](https://github.com/praneshrajan15/Dataforge/blob/main/PRODUCT.md#product-decisions)
+
 ```bash
 python -m pip install dataforge_07_dbt
 ```

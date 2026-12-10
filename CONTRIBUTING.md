@@ -5,6 +5,12 @@ the process and standards for the current alpha repository.
 
 ## Before You Start
 
+For product choices, start with the constitution. Identify the recurring
+repair, who owns the outcome, what a free platform feature would cover, and
+what evidence would justify choosing DataForge. Use the same standard for a
+roadmap item, an RFC, an integration or a change in write authority.
+[Product decisions](PRODUCT.md#product-decisions)
+
 1. Read `.cursor/rules/dataforge.md`.
 2. Read `CLAUDE.md`.
 3. Check the relevant spec under `specs/`.
@@ -45,7 +51,9 @@ python -m pytest tests/regression/ -x
 
 ## Documentation Standards
 
-- `README.md` is the public truth source.
+- The constitution governs mission and product choices across all docs.
+  Use the README and versioned evidence for shipped behavior.
+  [Product constitution](PRODUCT.md) · [Release guidance](README.md)
 - Do not claim unshipped integrations, hosted domains, or model-quality wins.
 - Generated Hugging Face staging mirrors are deployment artifacts, not canonical
   docs.

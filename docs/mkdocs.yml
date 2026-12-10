@@ -1,5 +1,5 @@
 site_name: DataForge
-site_description: CLI-first data-quality detection and reversible repair for tabular data.
+site_description: DataForge's mission, current capabilities and operator guides for autonomous tabular data repair.
 site_url: https://dataforge-docs.pages.dev/
 repo_url: https://github.com/Praneshrajan137/dataforge
 edit_uri: edit/main/docs/docs/
@@ -51,6 +51,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Product mission: mission.md
   - Quickstart: quickstart.md
   - Playground: playground.md
   - Concepts:

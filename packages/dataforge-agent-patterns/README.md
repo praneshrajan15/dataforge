@@ -1,6 +1,11 @@
 ﻿# dataforge-agent-patterns
 
-Reusable pure-Python primitives for agent projects:
+Reusable Python primitives for agent projects. They support DataForge's goal
+of advancing autonomous tabular repair by letting an agent
+limit the tools available to a task, check a proposed action, and register a
+rollback. Checking whether a cell value is the right correction still requires
+evidence about the data.
+[Product decisions](https://github.com/praneshrajan15/Dataforge/blob/main/PRODUCT.md#product-decisions)
 
 ```python
 from dataforge_agent_patterns import ProgressiveToolDisclosure

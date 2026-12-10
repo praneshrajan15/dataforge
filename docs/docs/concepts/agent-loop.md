@@ -4,6 +4,11 @@ DataForge separates environment actions from repair execution. The agent loop
 can inspect rows, query the in-memory dataset, run statistics, record
 hypotheses, diagnose issues, propose fixes, and ask for root-cause analysis.
 
+For autonomous repair, the question is what happened to the record the user
+relies on. Evaluate the proposal, the authorized write and the downstream
+read separately, including cases where the agent should ask for help.
+[Product mission](../mission.md)
+
 ```mermaid
 stateDiagram-v2
     [*] --> Observe

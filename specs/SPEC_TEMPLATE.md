@@ -9,6 +9,10 @@
 Describe the component in one or two concrete sentences. State the user or
 system problem it solves.
 
+For a product decision, name the workflow, the operator and the buyer. What
+repair would they pay DataForge to own if a platform included this feature
+for free? State the advantage to test. [Product decisions](../PRODUCT.md#product-decisions)
+
 ## 2. Outcomes
 
 - [ ] <measurable pass/fail outcome>
@@ -55,6 +59,12 @@ system problem it solves.
 
 ## 7. Verification
 
+For product decisions, give the date and primary sources for the strongest
+relevant alternatives, the matched comparison, and the pass and stop criteria.
+Identify the independent read of the downstream result and the applicable
+recovery check. Record what was observed and what still needs testing. Keep
+private research and decision records in the owner's local knowledge base.
+
 Use the narrowest relevant checks while developing, then broaden before handoff.
 
 - Unit tests: `tests/unit/test_<module>.py`
@@ -68,10 +78,13 @@ Use the narrowest relevant checks while developing, then broaden before handoff.
 ## 8. Acceptance Gate
 
 - [ ] All Section 2 outcomes are met.
+- [ ] Each product choice meets the constitution's research and verification
+  requirements. Remaining hypotheses are identified as experiments.
 - [ ] All required tests pass.
 - [ ] No regression test fails.
 - [ ] Public interfaces and docs are updated.
-- [ ] `DECISIONS.md` records any non-obvious architecture/product choice.
+- [ ] Public-facing behavior and constraints are documented. Private decision
+  writeups stay local.
 
 ## Appendix A - Toy Cases
 

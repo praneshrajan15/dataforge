@@ -2,6 +2,12 @@
 
 `dataforge-evals` is an agent-agnostic evaluation harness for data-quality repair agents.
 
+It measures progress toward DataForge's autonomous tabular repair goal by
+comparing proposed cell values with known answers. Results describe
+the agent and tasks tested. Measuring what an installed writer changes requires
+examining the resulting table as well.
+[Product decisions](https://github.com/praneshrajan15/Dataforge/blob/main/PRODUCT.md#product-decisions)
+
 It gives any agent the same task, accepts only proposed cell fixes, and lets the grader compute exact precision, recall, F1, steps, failures, and free-tier quota usage. The harness can load DataForge's canonical Hospital, Flights, and Beers benchmark tasks when `dataforge_07` is installed, while the import namespace remains `dataforge` for the 0.1 line.
 
 ```bash

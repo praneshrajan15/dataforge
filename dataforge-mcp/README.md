@@ -2,6 +2,10 @@
 
 `dataforge-mcp` exposes DataForge's shipped CSV profiling, detection, repair,
 verification, and transaction-revert paths as Model Context Protocol tools.
+This server supports DataForge's goal of advancing autonomous tabular repair
+by letting an agent propose a cell correction, inspect the verification result,
+and check which changes the installed writer actually applied.
+[Product decisions](https://github.com/praneshrajan15/Dataforge/blob/main/PRODUCT.md#product-decisions)
 
 ```bash
 python -m pip install dataforge_07_mcp

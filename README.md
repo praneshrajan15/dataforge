@@ -1,8 +1,11 @@
 # DataForge
 
-DataForge detects potential errors in tables, checks proposed repairs against
-constraints, and journals writes. A value can satisfy a constraint and still be
-wrong for the record. The installed version matters when deciding to enable writes.
+DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
+Today it can detect suspect cells, propose replacements, and automatically apply
+some repairs when a declared rule determines the value. It holds other proposals
+for review and journals each write so it can be checked and reversed. A value
+can satisfy a constraint and still be wrong for the record.
+[How we choose product work](PRODUCT.md#product-decisions)
 
 ## Identifying an installed core release
 
@@ -478,8 +481,8 @@ trustworthy rather than impressive:
   labeller's false-accept rate is bounded at 0.8712 on the binding control class, which
   puts alpha=0.05 at 572 error-free labels against a pre-registered budget of ~200, and a
   `SessionCertification` has no consumer: it is printed and discarded, and `repair` reads a
-  different artifact whose schema it cannot satisfy. The honest product is the premise-based
-  write gate plus reversibility, not a certified threshold. See
+  different artifact whose schema it cannot satisfy. In this workflow the repair engine
+  checks the declared premise before a write and records what it needs to reverse it. See
   [docs/trust/stratified-label-noise-result.md](docs/trust/stratified-label-noise-result.md).
 
 Cost is explicit: the corrector spends `k` LLM calls per detected issue. The
@@ -982,13 +985,14 @@ Provider keys belong in a root `.env` file, which is gitignored and loaded with
 
 Do not use DataForge for streaming data, very large warehouse tables, regulated
 workflows where every fix must be human-authored, strict low-latency SLAs, or
-teams already well served by maintained Great Expectations/dbt suites. DataForge
-is currently best suited to local CSV profiling, repair experiments, benchmark
-runs, and training/evaluation research.
+teams already well served by maintained Great Expectations/dbt suites. Today's
+local CSV workflow lets you inspect candidate corrections, apply supported repairs,
+and check the resulting table. The coverage figures above show which corrections
+the engine can make on the measured datasets.
 
 ## Repository Docs
 
-- [PRODUCT.md](PRODUCT.md) - the product constitution (purpose, philosophy, principles, vision, mission); the canonical source other docs defer to
+- [Product decisions](PRODUCT.md#product-decisions) guide work toward autonomous tabular data repair.
 - [.cursor/rules/dataforge.md](.cursor/rules/dataforge.md) - always-applied contribution rules
 - [ARCHITECTURE.md](ARCHITECTURE.md) - current system architecture and dependencies
 - [DECISIONS.md](DECISIONS.md) - technical decision log

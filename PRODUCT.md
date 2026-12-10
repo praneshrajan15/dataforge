@@ -13,18 +13,63 @@ which are the authoritative sources for anything with a number in it.
 
 ---
 
-## 1. The thesis (one sentence)
+<a id="1-the-thesis-one-sentence"></a>
 
-**DataForge is the reference implementation of a verifiable data-mutation protocol: it
-changes only what it can prove correct, honestly flags everything it cannot, never
-silently corrupts data, and emits a portable attestation that a third party can verify
-without trusting DataForge.**
+## 1. The product thesis
 
-Every subsystem — detectors, repairers, the optional LLM corrector, the verified
-agent loop, calibration, the playground, the model family — exists only in
-service of that sentence.
+**DataForge's sole mission is to advance the frontier of autonomous tabular data
+repair.** The ambition is a system an operator can entrust with a recurring
+repair from discovery through verified recovery. It must know which value the
+evidence supports, which actions the owner has authorized, and when to ask for
+help. The receiver must be able to check the resulting data and recover from an
+incorrect change.
 
-### 1.1 Why the sentence changed (2026-08-13)
+The owner calls this ambition *highest frontier transcendence*. Reaching it
+means demonstrating that operators can safely delegate repairs beyond what
+the strongest available alternatives deliver. This direction took effect on
+10 December 2026. The verifiable mutation protocol is one means of earning
+that trust. The dated findings below explain why write authority is narrow.
+For what a particular release can do, start with its
+[installation guidance and evidence](README.md).
+
+### Product decisions
+
+Every choice of market, workflow, feature, write authority or product claim
+requires current frontier research **and** verification. This standard applies
+across the project, including roadmap proposals, specs, RFCs and documentation.
+
+1. **Identify the job and the buyer.** Pick one market and one recurring failure
+   for the decision. Name the operator, the person who bears the cost of a wrong
+   repair, the budget owner and the downstream workflow where success is visible.
+   Ask what that buyer would still pay DataForge to do if OpenAI or Anthropic
+   offered the proposed feature for free tomorrow.
+2. **Investigate the strongest alternatives available to that operator.**
+   Check dated primary sources for current platform capabilities, the native or
+   manual workflow and relevant repair research. Identify what advantage might
+   endure, such as correction outcomes collected with permission, integration at
+   the point of repair, responsibility for recovery, or domain knowledge that
+   resolves an otherwise ambiguous value. Say who grants any necessary data
+   rights and what observation would disprove the advantage.
+3. **Verify the difference on the real task.** Set acceptance and stop criteria
+   before comparing approaches. Give them the same inputs, business rules,
+   permissions, labels and resource budget. Use held-out errors, already-correct
+   records and ambiguous cases. Read back the persisted data through the
+   receiver's normal workflow. Count correct repairs, collateral changes and
+   abstentions separately. Check the downstream result and exercise recovery.
+4. **Base the decision on what was observed.** Record the comparison, versions,
+   limits and the outcome that would reopen the choice. Technical results can
+   support a capability claim. A claim about demand needs evidence from the
+   buyer, such as a paid pilot or renewal tied to that outcome. When evidence
+   is missing, the next step is a bounded experiment. Defer the commitment,
+   wider write authority or market claim until its criteria are met.
+
+<a id="11-why-the-sentence-changed-2026-08-13"></a>
+
+### 1.1 History of the verification-first thesis (2026-08-13)
+
+The thesis recorded at the time was that DataForge would serve as the reference
+implementation of a verifiable data-mutation protocol. The history below
+documents the evidence behind that choice.
 
 It previously read "the data-repair system that fixes only what it can prove correct
 ... and proves all three with reproducible numbers and a reversible, self-verifying
@@ -500,25 +545,19 @@ for users and unmeasured by evidence, which is the worst combination and why it 
 
 ## 2. Purpose
 
-Teams and agents that repair tabular data face an asymmetric risk: a
-confidently-wrong fix is worse than no fix, because it silently corrupts the
-source of truth and is discovered late, if ever. The tooling landscape mostly
-optimizes apparent accuracy (aggregate F1) and leaves the operator to trust that
-nothing incorrect slipped through.
-
-DataForge exists to remove that leap of faith. Its purpose is to make **trust
-mechanical**: an auto-applied change is formally verified, policy-checked,
-byte-for-byte reversible, and reported with detection and correction measured
-separately, so the real limits are visible instead of hidden behind a single
-score.
+An operator should be able to delegate a recurring repair and still account
+for every change to the source of truth. A plausible correction to the wrong
+record can pass a schema check and corrupt the report someone acts on. DataForge
+exists to carry a repair through to the right record and value, or hand the
+operator the unresolved question and the evidence needed to decide.
 
 ---
 
 ## 3. Philosophy
 
-- **Trust is the product, not accuracy.** Accuracy is necessary but not
-  sufficient. A repair you cannot prove and cannot reverse is a liability, not a
-  feature.
+- **Autonomy must be earned for each workflow.** Measure how many errors reach
+  a correct resolution, which valid values are disturbed, and how the operator
+  can verify and undo a write. A check establishes only what its premise covers.
 - **Abstention is a first-class, high-integrity output.** When the correct value
   is not derivable from the data and not provable, refusing to guess — and saying
   why — is the correct behavior, not a failure.
@@ -576,19 +615,21 @@ model cards, and release evidence:
 
 ## 6. Vision
 
-The default, auditable trust layer for tabular data repair: the component a
-regulated team, an autonomous agent, or a warehouse pipeline can call and *know*
-that nothing incorrect was silently written — because every applied change
-arrives with a certificate it can independently re-verify and reverse.
+The long-term vision is frontier autonomous data repair in the workflow where
+people rely on the data. An operator can delegate a class of recurring errors,
+specify the authority for each correction, inspect exceptions and independently
+confirm that the repaired data reached its consumer. Each expansion of autonomy
+must earn the same trust in its own domain.
 
 ---
 
 ## 7. Mission
 
-Ship a local-first, provider-agnostic, formally-verified repair engine — usable
-identically from the CLI, an MCP server, a verified agent loop, and a hosted
-playground — where every auto-applied fix carries a self-verifying trust
-certificate, and every published claim is backed by reproducible evidence.
+Pursue that single mission one repair workflow at a time. Use the local-first,
+provider-agnostic engine to test what can be delegated safely, retain a path
+for human judgment and recovery, and publish reproducible evidence for each
+capability claimed. The same [product decision standard](#product-decisions)
+governs features, integrations and increases in write authority.
 
 ---
 
@@ -656,9 +697,10 @@ reached by design, which is precisely why it has to be stated rather than drawn 
 
 ## 9. Where DataForge fits (honest positioning)
 
-- **Assertion frameworks (Great Expectations, dbt tests, Soda)** detect and
-  assert but do not repair. DataForge repairs *and* proves the repair safe and
-  reversible.
+- **An operator's existing data tests** can identify records that violate a
+  declared rule. Compare DataForge with the whole workflow that follows a
+  failure, including any SQL correction and downstream check the operator
+  already runs. [dbt data tests](https://docs.getdbt.com/docs/build/data-tests)
 - **Statistical/Bayesian correctors (HoloClean, Raha+Baran, BClean)** achieve
   strong correction F1 but offer no per-fix formal proof, no reversibility
   guarantee, and no distribution-free auto-apply certificate. **Stronger than this file
@@ -711,12 +753,14 @@ reached by design, which is precisely why it has to be stated rather than drawn 
   Agent (2026-08) that emits a root cause, a confidence level, explicit abstention when
   evidence is thin, and one action from a closed set -- then delegates execution rather
   than performing it. So "nobody attempts automated repair, everyone stops at detection" is
-  no longer true and must not be used as positioning. What still does not exist anywhere is
-  repair gated by a *proof* rather than by a human confirmation dialog. That is the honest
-  wedge, and it is narrower than the one this section previously implied.
+  no longer true and must not be used as positioning. Current alternatives also
+  document automated responses and checks on candidate repairs. Evaluate the
+  evidence each accepts and the state it delivers before claiming a difference.
+  [Snowflake violation actions](https://docs.snowflake.com/en/user-guide/data-quality-actions)
+  · [DataRanger](https://github.com/akshaysharma1088/dataranger)
 
-DataForge's differentiator is not a higher score; it is that its applied changes
-are provable, reversible, and honestly bounded.
+The value to test is whether an operator can delegate more correct repairs at
+an acceptable risk and cost, with an outcome the receiver can verify.
 
 **One qualification on "reversible", because the storage layer already provides it.**
 Apache Iceberg and Delta Lake give snapshot-based rollback and time travel as a table
@@ -762,7 +806,8 @@ removing them would have destroyed product coverage under cover of a cleanup.
 - External positioning and why no cited number is head-to-head:
   [docs/trust/baseline-protocol-comparability.md](docs/trust/baseline-protocol-comparability.md).
 - Decision history and rationale: [DECISIONS.md](DECISIONS.md).
-- Product center of gravity (verification-layer-first, staged): [docs/STRATEGY.md](docs/STRATEGY.md).
+- Current direction and decision requirements: [Product decisions](#product-decisions).
+  Earlier verification-first positioning: [docs/STRATEGY.md](docs/STRATEGY.md).
 - Agent-session gotchas and conventions: [CLAUDE.md](CLAUDE.md).
 - The external "full original vision" gate: `dataforge release full-vision`
   and [docs/docs/full-vision.md](docs/docs/full-vision.md); the honest,

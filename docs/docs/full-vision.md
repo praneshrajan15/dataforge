@@ -1,7 +1,9 @@
 # Full Vision Gate
 
-The full original DataForge vision is complete only when external state proves
-it. Local code, tests, and docs are necessary but not enough.
+This command verifies a specific set of release, deployment and adoption
+milestones from the original roadmap. Frontier autonomous repair also requires
+evidence of correct changes in the workflow that receives them.
+[Product mission](mission.md)
 
 Run:
 
@@ -9,7 +11,7 @@ Run:
 dataforge release full-vision --json
 ```
 
-The gate checks:
+The gate checks whether each of the following requirements holds.
 
 - PyPI and TestPyPI publish the final distributions: `dataforge_07`,
   `dataforge_07_mcp`, `dataforge_07_evals`, `dataforge_07_dbt`, and
@@ -26,9 +28,9 @@ The gate checks:
 - `dataforge_07_dbt` has a fresh Python 3.12 `dbt-duckdb` proof with no skipped
   end-to-end test, dry-run/refuse/apply/revert evidence, command logs, and an
   audit artifact.
-- Marcus, Priya, Shreya, and agent-user design-partner paths have sanitized
-  evidence notes, separate consent records, timings, trust signals, and closed
-  blocking findings.
+- The design-partner criteria require consent records and sanitized evidence
+  for the Marcus, Priya, Shreya and agent-user paths, including timings,
+  trust signals and closure of blocking findings.
 - The full Hugging Face model family has manifest-backed public model cards,
   correct upstream license metadata, verifier-passed quality evidence, real
   eval artifacts, and satisfied predecessor dependencies for every planned

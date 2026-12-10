@@ -1,8 +1,10 @@
 # DataForge Strategy — Center of Gravity (decision)
 
-Status: **decided** with the maintainer (2026-07-19). This is a decision record,
-not open-ended strategy prose. It is grounded in measured evidence, and it changes
-what DataForge leads with.
+**Historical positioning, 19 July 2026.** The decision below explains why the
+project led with verification at that time. Since 10 December 2026, the
+constitution sets frontier autonomous data repair as the sole mission.
+Use its current standard when choosing what to build or claim.
+[Product decisions](../PRODUCT.md#product-decisions)
 
 ## The decision
 

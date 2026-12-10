@@ -1,16 +1,16 @@
 # DataForge Architecture
 
-Last updated: 2026-05-20.
+Last updated 10 December 2026.
 
-DataForge is the official release name for the DataForge codebase: a local,
-auditable data-quality repair system. The core package is
-kept separate from playground, training, and model-demo surfaces so the CLI can
-remain installable without web or model dependencies.
+DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
+Detectors locate suspect cells and repairers propose values. Verification decides
+which proposals the stated premises support, and transaction records let operators
+inspect and reverse writes. This separation lets engineers measure where a correct
+repair is lost and where an incorrect one gets through.
+[Product decisions](PRODUCT.md#product-decisions)
 
-The purpose, philosophy, first principles, honesty doctrine, vision, and mission
-this architecture serves are stated canonically in [PRODUCT.md](PRODUCT.md). This
-document describes *how* the system upholds that constitution; PRODUCT.md is the
-authority on *why*.
+The CLI ships separately from the playground, training, and model demos so a
+local repair requires no web or model dependencies.
 
 ```mermaid
 flowchart LR

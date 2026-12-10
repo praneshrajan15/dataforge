@@ -1,7 +1,12 @@
 # Full-Vision Roadmap (external-truth gate)
 
-The "full original DataForge vision" is complete only when **external state proves
-it** — not when code, tests, and docs say so. That bar is enforced by:
+This roadmap tracks the original release milestones. The long-term mission is
+frontier autonomous data repair. Prioritize new work by the repair an operator
+can delegate and the outcome its receiver can independently verify.
+[Product decisions](../PRODUCT.md#product-decisions)
+
+The command below checks external evidence for the listed milestones. Its
+result establishes only those milestones.
 
 ```
 dataforge release full-vision --json

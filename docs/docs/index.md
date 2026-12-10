@@ -1,5 +1,9 @@
 # DataForge
 
+DataForge's sole mission is frontier autonomous tabular data repair. The
+[product mission](mission.md) explains the outcome an operator should be able
+to delegate and the evidence required to expand write authority.
+
 DataForge is the official release name for the DataForge codebase. It is a
 CLI-first toolkit for finding and repairing data-quality issues in tabular
 files. It profiles CSVs, proposes deterministic repairs, checks
