@@ -86,7 +86,7 @@ def capture(directory: Path, runner: str) -> None:
         os.environ.pop(variable, None)
     directory = directory.resolve()
     with tempfile.TemporaryDirectory(prefix="dataforge-gate-") as workspace:
-        root = Path(workspace)
+        root = Path(workspace).resolve()
         command = Path(sysconfig.get_path("scripts")) / (
             "dataforge.exe" if os.name == "nt" else "dataforge"
         )
