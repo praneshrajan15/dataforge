@@ -3,7 +3,7 @@
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
     "node_id_count": 3358,
-    "node_ids_sha256": "dd50553bc943c4dc708b694809ab6af635b8f3e04a12bd319bcc4a9e12b59311",
+    "node_ids_sha256": "c7cd792c62494e50c3bbd1ddfb0889018f36ea40ed7c30042a2bf1a231bc51b2",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -2364,7 +2364,7 @@
       "tests/unit/test_playground_monitor.py::test_playground_check_fails_when_primary_analyze_route_is_missing",
       "tests/unit/test_playground_monitor.py::test_playground_monitor_workflow_is_scheduled",
       "tests/unit/test_playground_monitor.py::test_resolver_accepts_either_quote_style_and_reports_absence",
-      "tests/unit/test_playground_stage_space.py::test_frontend_deploy_runbook_uses_workers_static_assets_flow",
+      "tests/unit/test_playground_stage_space.py::test_frontend_deploy_runbook_uses_existing_azure_subscription",
       "tests/unit/test_playground_stage_space.py::test_space_setup_runbook_uses_staging_flow",
       "tests/unit/test_playground_stage_space.py::test_stage_space_creates_consistent_hf_repo_layout",
       "tests/unit/test_playground_stage_space.py::test_stage_space_docker_copy_sources_all_exist",
