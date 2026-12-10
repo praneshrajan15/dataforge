@@ -10,9 +10,6 @@ the date.
   (purpose, philosophy, first principles, honesty doctrine, vision, mission, and
   the safety invariant). Every session's work must uphold it; when in doubt about
   intent or a claim's wording, PRODUCT.md wins.
-- Apply the constitution's research and verification requirements before making
-  a product choice. Use the current decision standard when reading older entries
-  in this file. [Product decisions](PRODUCT.md#product-decisions)
 - **DATASET SCOPE RULE (must follow every session):** The `beers` dataset is
   EXCLUDED from the project. Never add, benchmark, train on, calibrate against,
   set coverage floors for, or document `beers` in any forward-looking work.

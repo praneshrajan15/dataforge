@@ -1,16 +1,19 @@
 site_name: DataForge
 site_description: DataForge's mission, current capabilities and operator guides for autonomous tabular data repair.
-site_url: https://dataforge-docs.pages.dev/
-repo_url: https://github.com/Praneshrajan137/dataforge
+site_url: https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/
+repo_url: https://github.com/praneshrajan15/dataforge
 edit_uri: edit/main/docs/docs/
 
 docs_dir: docs
 site_dir: site
 strict: true
+hooks:
+  - build_csp.py
 
 theme:
   name: material
   language: en
+  font: false
   features:
     - content.code.copy
     - navigation.sections

@@ -32,14 +32,13 @@ flowchart LR
 5. **Apply handoff**: the browser never mutates uploads. The receipt shows the
    local CLI command shape for dry-run, apply, audit, and revert.
 
-## Runtime Split
+## Azure hosting
 
-- **Cloudflare Workers Static Assets** serves the React/Vite frontend from
-  `playground/web/dist`.
-- **Hugging Face Docker Space** serves the FastAPI backend with stable
-  `/api/health`, `/api/samples/{name}`, `/api/analyze`, `/api/profile`, and
-  `/api/repair` routes. `/api/profile` and `/api/repair` remain compatibility
-  routes; `/api/analyze` is the primary playground workflow.
+- **Azure Container Apps** serves the React/Vite frontend at `/playground/`
+  and the MkDocs site at `/docs/`. FastAPI serves both from the same image.
+- **The API** serves `/api/health`, `/api/samples/{name}`, and `/api/analyze`
+  from the same origin. Existing clients can still use the compatibility
+  routes `/api/profile` and `/api/repair`.
 - **Runtime config** lives in `playground/web/public/config.js` and is rendered
   before deployment. It contains only the backend URL and must be served with
   `Cache-Control: no-store`.

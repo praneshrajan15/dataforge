@@ -1,9 +1,11 @@
 # Deploy the DataForge Playground
 
-Azure Container Apps serves the browser and API at the same origin. GitHub-hosted
+Azure Container Apps serves the playground, API and [MkDocs site](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/) at the same origin. GitHub-hosted
 Actions builds the image from `playground/api/Dockerfile`, starts it, and checks the
 browser download with the published CLI. On `main`, the workflow publishes that same
 image to Azure Container Registry by commit SHA and records its immutable digest.
+The Docs workflow builds MkDocs in strict mode. Changes to the site also trigger
+the container workflow. Roll out the verified image to publish the updated docs.
 
 ## Release an image
 
@@ -31,7 +33,8 @@ revision and digest when updating an existing deployment.
 ## Verify and roll back
 
 Dispatch `Playground container` on `main` with `public_origin` set to the HTTPS
-origin. The workflow checks the health response against the source commit and
+origin. The workflow checks the health response against the source commit,
+opens the mission page from the docs home, checks the decision link, and
 tests the two-edit handoff through the public browser and the published CLI. It
 also verifies that one changed cell holds the whole batch and that undo restores
 the original local fixture. Only the bundled synthetic dataset is used.

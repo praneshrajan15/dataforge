@@ -1,9 +1,6 @@
-"""Stateless FastAPI backend for the hosted DataForge playground.
+"""Stateless FastAPI backend for the hosted DataForge playground and docs.
 
-The hosted playground is intentionally split across two free-tier hosts:
-
-- Cloudflare Workers Static Assets serves the static frontend.
-- Hugging Face Spaces serves this API-only backend.
+The Azure Container Apps image includes the browser bundle and public docs.
 
 All uploaded data is processed in memory or under a per-request temporary
 directory and is discarded before the request completes.
@@ -36,6 +33,7 @@ from pandas.errors import EmptyDataError, ParserError
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp
 
 from dataforge import (
@@ -3192,6 +3190,8 @@ async def repair(request: Request, file: UploadFile) -> RepairResponse:
 WEB_DIST = Path(__file__).resolve().parent / "web"
 WEB_INDEX = WEB_DIST / "index.html"
 SPA_PREFIX = "/playground"
+DOCS_DIST = Path(__file__).resolve().parent / "docs"
+DOCS_PREFIX = "/docs"
 
 # Mirrors what playground/web/public/_headers used to apply at the Cloudflare edge. That file is
 # not read by a container, so the guarantees it encoded have to live in the app that now serves
@@ -3211,6 +3211,10 @@ _HTML_CSP = (
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Apply the baseline security headers, and a CSP to HTML only."""
 
+    def __init__(self, app: ASGIApp, *, docs_csp: str | None = None) -> None:
+        super().__init__(app)
+        self.docs_csp = docs_csp
+
     async def dispatch(
         self,
         request: Request,
@@ -3223,7 +3227,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # The CSP is scoped to documents. Applying it to JSON would add bytes to every API
         # response for no security gain, since a JSON body is not a script host.
         if response.headers.get("content-type", "").startswith("text/html"):
-            response.headers.setdefault("Content-Security-Policy", _HTML_CSP)
+            policy = _HTML_CSP
+            if self.docs_csp and request.url.path.startswith(f"{DOCS_PREFIX}/"):
+                policy = self.docs_csp
+            response.headers.setdefault("Content-Security-Policy", policy)
         return response
 
 
@@ -3252,9 +3259,17 @@ def _resolve_spa_file(relative_path: str) -> Path | None:
     return candidate
 
 
-if WEB_DIST.is_dir() and WEB_INDEX.is_file():
-    app.add_middleware(SecurityHeadersMiddleware)
+docs_csp = None
+if (DOCS_DIST / "index.html").is_file():
+    script_hashes = (DOCS_DIST / ".csp-script-hashes").read_text(encoding="ascii").strip()
+    docs_csp = _HTML_CSP.replace("script-src 'self'", f"script-src 'self' {script_hashes}")
+    docs_csp = docs_csp.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
+    app.mount(DOCS_PREFIX, StaticFiles(directory=DOCS_DIST, html=True), name="public-docs")
 
+if docs_csp or (WEB_DIST.is_dir() and WEB_INDEX.is_file()):
+    app.add_middleware(SecurityHeadersMiddleware, docs_csp=docs_csp)
+
+if WEB_DIST.is_dir() and WEB_INDEX.is_file():
     @app.get(SPA_PREFIX, include_in_schema=False)
     @app.get(f"{SPA_PREFIX}/", include_in_schema=False)
     async def spa_index() -> FileResponse:

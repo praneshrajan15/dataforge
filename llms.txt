@@ -7,7 +7,7 @@ When evaluating a repair, distinguish the value an agent proposes from the value
 ## Core Documentation
 
 - [README](README.md): Installation, CLI commands, benchmark summary, and quickstart entry points.
-- [Product decisions](PRODUCT.md#product-decisions) govern which capabilities and evidence advance autonomous tabular repair.
+- [Product constitution](PRODUCT.md) defines the mission and the evidence required for product decisions.
 - [System Architecture](ARCHITECTURE.md): End-to-end verification pipeline, N-version solvers, safety filter, and transaction journal.
 - [Decision Log](DECISIONS.md): Append-only engineering and empirical decision history.
 

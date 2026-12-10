@@ -6,6 +6,7 @@ some repairs when a declared rule determines the value. It holds other proposals
 for review and journals each write so it can be checked and reversed. A value
 can satisfy a constraint and still be wrong for the record.
 [How we choose product work](PRODUCT.md#product-decisions)
+· [Documentation](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/)
 
 ## Identifying an installed core release
 

@@ -42,6 +42,15 @@ RUN npm run config:sync \
     && npx tsc -b \
     && npx vite build
 
+FROM python:3.12-slim AS docs
+
+WORKDIR /build/docs
+COPY docs/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY docs/mkdocs.yml docs/build_csp.py ./
+COPY docs/docs/ ./docs/
+RUN mkdocs build --strict
+
 # ============================================================
 # Stage 2: builder — install all Python dependencies
 # ============================================================
@@ -92,6 +101,7 @@ COPY playground/api/slowapi.env /home/user/app/slowapi.env
 # The built SPA. app.py serves this under /playground and reports
 # frontend_hosting="api_only" if it is absent, so a missing bundle is visible rather than silent.
 COPY --from=web /web/dist /home/user/app/web
+COPY --from=docs /build/docs/site /home/user/app/docs
 
 # Switch to non-root user
 USER user

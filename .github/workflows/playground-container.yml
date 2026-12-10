@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "playground/**"
+      - "docs/docs/**"
+      - "docs/mkdocs.yml"
+      - "docs/requirements.txt"
+      - "docs/build_csp.py"
       - "dataforge/**"
       - "constitutions/**"
       - "pyproject.toml"
@@ -13,6 +17,10 @@ on:
     branches: [main]
     paths:
       - "playground/**"
+      - "docs/docs/**"
+      - "docs/mkdocs.yml"
+      - "docs/requirements.txt"
+      - "docs/build_csp.py"
       - "dataforge/**"
       - "constitutions/**"
       - "pyproject.toml"
@@ -77,6 +85,7 @@ jobs:
           npx playwright install chromium
           npx playwright test e2e/playground.spec.ts --project chromium --project mobile --workers 1 \
             -g 'guardrail downloads an exact batch'
+          DATAFORGE_DOCS_TEST=1 npx playwright test e2e/docs.spec.ts --project chromium --workers 1
       - name: Sign in to Azure with the main branch workload identity
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
@@ -139,6 +148,7 @@ jobs:
           npx playwright install chromium
           npx playwright test e2e/playground.spec.ts --project chromium --project mobile --workers 1 \
             -g 'guardrail downloads an exact batch'
+          DATAFORGE_DOCS_TEST=1 npx playwright test e2e/docs.spec.ts --project chromium --workers 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

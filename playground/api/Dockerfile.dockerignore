@@ -19,6 +19,14 @@
 !dataforge/
 !constitutions/
 
+# --- MkDocs public content ---
+!docs/
+docs/*
+!docs/docs/
+!docs/mkdocs.yml
+!docs/requirements.txt
+!docs/build_csp.py
+
 # --- Playground API ---
 !playground/api/requirements.txt
 !playground/api/app.py
