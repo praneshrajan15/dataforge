@@ -1,0 +1,40 @@
+{
+  "version": "0.1.4",
+  "package": "dataforge-07",
+  "workflow_run": "https://github.com/praneshrajan15/dataforge/actions/runs/48561011488",
+  "release_commit": "04ea48ec560e46c3489eb55944f7e3190746a9b6",
+  "qualified_targets": [
+    "ubuntu-3.11",
+    "ubuntu-3.12",
+    "windows-3.11",
+    "windows-3.12"
+  ],
+  "controls_passed_per_target": 6,
+  "pypi_files": [
+    {
+      "filename": "dataforge_07-0.1.4-py3-none-any.whl",
+      "sha256": "106a0f46b4d427111c7fc0a1f4ba9c0c989e8e27862ad7a748ae5d77697bc98c",
+      "url": "https://files.pythonhosted.org/packages/92/5d/f64450bd402095b338ad12c85f11c0d246e82e7a8b9a1f006346e7cd33b2/dataforge_07-0.1.4-py3-none-any.whl"
+    },
+    {
+      "filename": "dataforge_07-0.1.4.tar.gz",
+      "sha256": "c14a7ca861c5ec3f09ffc90f01d515cf7d6c1a8720bcc5305a9508c20b02aac1",
+      "url": "https://files.pythonhosted.org/packages/f3/5a/c74930c446ad45af716b11db1593950f858454f9cf9c8a92992b6092a6ab/dataforge_07-0.1.4.tar.gz"
+    }
+  ],
+  "fresh_pypi_install": {
+    "job": "https://github.com/praneshrajan15/dataforge/actions/runs/48561011488/job/149205340292",
+    "python": "3.12.16",
+    "platform": "linux",
+    "url": "https://files.pythonhosted.org/packages/92/5d/f64450bd402095b338ad12c85f11c0d246e82e7a8b9a1f006346e7cd33b2/dataforge_07-0.1.4-py3-none-any.whl",
+    "wheel_sha256": "106a0f46b4d427111c7fc0a1f4ba9c0c989e8e27862ad7a748ae5d77697bc98c",
+    "distribution_version": "0.1.4",
+    "runtime_version": "0.1.4",
+    "cli_stdout": "dataforge 0.1.4\n",
+    "cli_exit": 0,
+    "attestation_producer_version": "0.1.4",
+    "delivered_table_sha256": "3c28bd313b9227b1b228d5ac384c654a3622dc3711630845195aba5bd0311df2",
+    "undo_restored_original_bytes": true
+  },
+  "ok": true
+}
