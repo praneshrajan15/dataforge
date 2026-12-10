@@ -163,46 +163,74 @@ def check_wheel_compatibility(legacy_python):
         return {"published_to_candidate_undo": True, "candidate_to_published_undo": True}
 
 
+def prepare_keyed_edit(root):
+    """Create and approve the exact CSV change through the installed CLI."""
+    source = root / "invoices.csv"
+    corrections = root / "corrections.json"
+    change = {
+        "where": {"invoice_id": "004"},
+        "column": "amount",
+        "expected_old_value": "100",
+        "new_value": "90",
+    }
+    initial = b"invoice_id,amount\n004,100\n4,1000\n"
+    source.write_bytes(initial)
+    corrections.write_text(json.dumps([change]), encoding="utf-8")
+    args = ("plan-batch", "invoices.csv", "--changes", "corrections.json", "--out", "plan.json")
+    planned = cli(root, *args)
+    assert json.loads(planned.stderr) == change
+    digest = json.loads(planned.stdout)["digest"]
+    plan = root / "plan.json"
+    batch = json.loads(plan.read_bytes())
+    assert batch["source_sha256"] == hashlib.sha256(initial).hexdigest()
+    assert not (root / ".dataforge").exists()
+    assert source.read_bytes() == initial
+    cli(root, *args, ok=False)
+    assert json.loads(plan.read_bytes()) == batch
+    cli(root, "apply-batch", digest, ok=False)
+    cli(root, "approve-batch", "plan.json", confirmation=digest + "\n")
+    reordered = b"invoice_id,amount\n4,1000\n004,100\n"
+    source.write_bytes(reordered)
+    cli(root, "apply-batch", digest, ok=False)
+    assert source.read_bytes() == reordered
+    source.write_bytes(initial)
+    return args, digest
+
+
+def observe_keyed_edit(root, digest):
+    """Reopen the persisted CSV after apply and undo."""
+    source = root / "invoices.csv"
+    original = source.read_bytes()
+    applied = cli(root, "apply-batch", digest)
+    with source.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    undone = cli(root, "undo-batch", digest)
+    restored = source.read_bytes()
+    return {
+        "apply_exit": applied.returncode,
+        "rows": rows,
+        "undo_exit": undone.returncode,
+        "original_sha256": hashlib.sha256(original).hexdigest(),
+        "restored_exact": restored == original,
+        "restored_sha256": hashlib.sha256(restored).hexdigest(),
+    }
+
+
 def run():
     with TemporaryDirectory() as directory:
         root = Path(directory)
+        args, digest = prepare_keyed_edit(root)
         source = root / "invoices.csv"
         corrections = root / "corrections.json"
-        change = {
-            "where": {"invoice_id": "004"},
-            "column": "amount",
-            "expected_old_value": "100",
-            "new_value": "90",
-        }
-        initial = b"invoice_id,amount\n004,100\n4,1000\n"
-        source.write_bytes(initial)
-        corrections.write_text(json.dumps([change]), encoding="utf-8")
-        args = ("plan-batch", "invoices.csv", "--changes", "corrections.json", "--out", "plan.json")
-        planned = cli(root, *args)
-        assert json.loads(planned.stderr) == change
-        digest = json.loads(planned.stdout)["digest"]
         plan = root / "plan.json"
-        batch = json.loads(plan.read_bytes())
-        assert batch["source_sha256"] == hashlib.sha256(initial).hexdigest()
-        assert not (root / ".dataforge").exists()
-        assert source.read_bytes() == initial
-        cli(root, *args, ok=False)
-        assert json.loads(plan.read_bytes()) == batch
-        cli(root, "apply-batch", digest, ok=False)
-        cli(root, "approve-batch", "plan.json", confirmation=digest + "\n")
-        reordered = b"invoice_id,amount\n4,1000\n004,100\n"
-        source.write_bytes(reordered)
-        cli(root, "apply-batch", digest, ok=False)
-        assert source.read_bytes() == reordered
-        source.write_bytes(initial)
-        cli(root, "apply-batch", digest)
-        with source.open(newline="", encoding="utf-8") as handle:
-            assert list(csv.reader(handle)) == [
-                ["invoice_id", "amount"],
-                ["004", "90"],
-                ["4", "1000"],
-            ]
-        cli(root, "undo-batch", digest)
+        initial = source.read_bytes()
+        change = json.loads(corrections.read_bytes())[0]
+        observed = observe_keyed_edit(root, digest)
+        assert observed["rows"] == [
+            ["invoice_id", "amount"],
+            ["004", "90"],
+            ["4", "1000"],
+        ]
         assert source.read_bytes() == initial
         plan.unlink()
         cli(root, "apply-batch", digest, ok=False)
