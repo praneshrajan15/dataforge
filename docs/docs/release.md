@@ -37,6 +37,18 @@ without candidate mode. This requires each recorded release to match the
 corresponding checkout version. The Release smoke workflow exposes the same
 strict check in its `published` mode. It has no upload step.
 
+## Core PyPI publication
+
+Open a pull request to run installed-wheel qualification against changes
+to the core package or publisher. For production, match the core version
+in `pyproject.toml` to the `v<version>` tag or the workflow's `version`
+input. The publisher uploads the wheel and source archive retained by the
+standard release gate after the installed-wheel verdict passes on Ubuntu
+and Windows with Python 3.11 and 3.12. It checks both digests before upload.
+A separate fresh install from PyPI verifies the wheel digest, CLI output,
+and producer version in a newly emitted attestation.
+[First production verification](https://github.com/praneshrajan15/dataforge/actions/runs/48561011488)
+
 ## Public Contracts
 
 The following machine-readable shapes are treated as public 0.1 contracts:

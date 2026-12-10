@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -13,10 +15,35 @@ def test_pypi_workflow_refuses_prerelease_versions() -> None:
         encoding="utf-8"
     )
 
-    assert "Refuse prerelease versions on PyPI" in workflow
-    assert '("a", "b", "rc", ".dev")' in workflow
+    assert r're.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", requested)' in workflow
+    assert 'project["version"]) != ("dataforge_07", requested)' in workflow
     assert "pypa/gh-action-pypi-publish@release/v1" in workflow
     assert "repository-url: https://test.pypi.org/legacy/" not in workflow
+
+
+def test_core_pypi_promotion_waits_for_qualification() -> None:
+    """PRs can qualify artifacts, and production uploads those exact artifacts."""
+    workflows = PROJECT_ROOT / ".github" / "workflows"
+    publisher = yaml.load(
+        (workflows / "publish-dataforge.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    assert publisher["on"]["pull_request"]["branches"] == ["main"]
+    jobs = publisher["jobs"]
+    assert jobs["qualify"]["uses"] == "./.github/workflows/installed-release-gate.yml"
+    assert set(jobs["publish"]["needs"]) == {"release", "qualify"}
+    assert jobs["publish"]["if"] == (
+        "github.event_name == 'push' || github.event_name == 'workflow_dispatch'"
+    )
+    assert "id-token" not in publisher["permissions"]
+    assert jobs["publish"]["permissions"]["id-token"] == "write"
+    assert any(
+        "sha256sum --check --strict" in step.get("run", "") for step in jobs["publish"]["steps"]
+    )
+    assert "publish" in jobs["pypi-smoke"]["needs"]
+    assert any(
+        "verify-pypi observations" in step.get("run", "") for step in jobs["pypi-smoke"]["steps"]
+    )
 
 
 def test_testpypi_workflow_uses_trusted_publishing_and_installed_smoke() -> None:
@@ -88,6 +115,9 @@ def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
                 )
             assert "testpypi dataforge-07-dbt --wait-for-index" in testpypi
             assert "pypi dataforge-07-dbt --by-name --wait-for-index" in pypi
+        elif package == "dataforge_07":
+            assert "installed-release-gate.yml" in pypi
+            assert "RELEASE_VERSION" in pypi
         else:
             assert "PACKAGE_VERSION" in testpypi
             assert "PACKAGE_VERSION" in pypi

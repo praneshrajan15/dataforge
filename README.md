@@ -4,6 +4,14 @@ DataForge detects potential errors in tables, checks proposed repairs against
 constraints, and journals writes. A value can satisfy a constraint and still be
 wrong for the record. The installed version matters when deciding to enable writes.
 
+## Identifying an installed core release
+
+Core 0.1.4 reports its installed version in `dataforge --version` and in newly
+emitted attestations. The public 0.1.3 wheel can report 0.1.2 on both surfaces.
+To identify an older installation, run `python -m pip show dataforge-07` in
+the environment that ran the CLI.
+[0.1.4 PyPI verification](docs/evidence/pypi/dataforge_07-pypi-0.1.4-verification.json)
+
 ## Before enabling writes in PyPI 0.1.0
 
 Check the distributions in the environment that runs your CLI, dbt dispatcher, or
@@ -62,6 +70,10 @@ approval directory private to the operator. It contains the reviewed values and
 CSV recovery bytes. This is a local authority boundary. Processes with the same
 filesystem access can change the approval record. Reuse one approval directory
 for a target. Stop external writers while applying or undoing a CSV batch.
+Keep older DataForge writers stopped while upgrading. Core 0.1.4 takes an
+operating-system lock on a stable guard file under `.dataforge/locks` on
+local filesystems. Leave the guard file in place so successive operators
+lock the same file.
 
 When a reviewed value is stale, the command reports the conflict without
 writing any edit. Review the new state before approving again. Use a new
