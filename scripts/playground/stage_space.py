@@ -1,8 +1,7 @@
 """Assemble the authoritative Hugging Face Space deploy tree.
 
-This script stages the minimum repo snapshot needed to build the API-only
-playground backend on Hugging Face Spaces while keeping the monorepo as the
-single source of truth.
+This script stages the public files required to build the shared playground
+image on Hugging Face Spaces.
 """
 
 from __future__ import annotations
@@ -34,6 +33,13 @@ def stage_space(output_dir: Path) -> None:
     shutil.copy2(SPACE_README, output_dir / "README.md")
     shutil.copy2(SPACE_DOCKERFILE, output_dir / "Dockerfile")
     shutil.copy2(PROJECT_ROOT / "pyproject.toml", output_dir / "pyproject.toml")
+
+    docs_source = PROJECT_ROOT / "docs"
+    docs_output = output_dir / "docs"
+    docs_output.mkdir()
+    for filename in ("requirements.txt", "mkdocs.yml", "build_csp.py"):
+        shutil.copy2(docs_source / filename, docs_output / filename)
+    _copy_tree(docs_source / "docs", docs_output / "docs")
 
     api_output_dir = output_dir / "playground" / "api"
     api_output_dir.mkdir(parents=True)

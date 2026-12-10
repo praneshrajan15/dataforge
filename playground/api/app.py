@@ -3270,6 +3270,7 @@ if docs_csp or (WEB_DIST.is_dir() and WEB_INDEX.is_file()):
     app.add_middleware(SecurityHeadersMiddleware, docs_csp=docs_csp)
 
 if WEB_DIST.is_dir() and WEB_INDEX.is_file():
+
     @app.get(SPA_PREFIX, include_in_schema=False)
     @app.get(f"{SPA_PREFIX}/", include_in_schema=False)
     async def spa_index() -> FileResponse:
