@@ -31,6 +31,11 @@
   `scripts/ci/benchmark_truth.py --check` passes; hospital heuristic F1 preserved at
   0.7926.
 
+## 0.1.4
+
+- Report the installed core distribution version in the CLI and in newly emitted
+  attestations. The public 0.1.3 wheel can report 0.1.2 on both surfaces.
+
 ## 0.1.3
 
 - Start deterministic repair from default CLI and MCP installs without optional

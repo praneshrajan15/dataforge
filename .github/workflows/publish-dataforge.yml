@@ -5,83 +5,130 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: Intended dataforge-07 release version
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: dataforge-core-pypi
+  cancel-in-progress: false
+
 jobs:
+  release:
+    name: Check release version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: version
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          requested = os.environ["DISPATCH_VERSION"]
+          if os.environ["GITHUB_REF_TYPE"] == "tag":
+              tag_version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+              if requested and requested != tag_version:
+                  raise SystemExit("Dispatch version disagrees with the release tag")
+              requested = tag_version
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", requested):
+              raise SystemExit(f"Expected a stable version, received {requested!r}")
+          if (project["name"], project["version"]) != ("dataforge_07", requested):
+              raise SystemExit("Checkout package identity disagrees with the requested release")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+              print(f"version={requested}", file=outputs)
+          PY
+
+  qualify:
+    name: Qualify the installed wheel
+    needs: release
+    uses: ./.github/workflows/installed-release-gate.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+
   publish:
-    runs-on: ubuntu-latest
+    name: Publish the qualified distributions
+    needs: [release, qualify]
+    runs-on: ubuntu-24.04
     environment: pypi
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/download-artifact@v4
         with:
-          python-version: "3.12"
-
-      - name: Install release gate dependencies
+          name: candidate-wheel-${{ github.run_attempt }}
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-sdist-${{ github.run_attempt }}
+          path: dist
+      - name: Confirm the two distribution digests before upload
+        env:
+          WHEEL: ${{ needs.qualify.outputs.wheel }}
+          WHEEL_SHA256: ${{ needs.qualify.outputs.sha256 }}
+          SDIST: ${{ needs.qualify.outputs.sdist }}
+          SDIST_SHA256: ${{ needs.qualify.outputs.sdist_sha256 }}
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
-
-      - name: Refuse prerelease versions on PyPI
-        run: |
-          python - <<'PY'
-          import tomllib
-          from pathlib import Path
-
-          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-          prerelease_markers = ("a", "b", "rc", ".dev")
-          if any(marker in version for marker in prerelease_markers):
-              raise SystemExit(f"Refusing to publish prerelease version {version!r} to PyPI.")
-          PY
-
-      - name: Qualify the release candidate
-        run: python -m dataforge.release.gate --candidate --json
-
-      - name: Build package
-        run: |
-          python -m build
-
+          printf '%s  %s\n' "$WHEEL_SHA256" "dist/$WHEEL" "$SDIST_SHA256" "dist/$SDIST" | sha256sum --check --strict
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
   pypi-smoke:
-    needs: publish
-    runs-on: ubuntu-latest
+    name: Verify the installed PyPI wheel and delivered attestation
+    needs: [release, qualify, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RELEASE_VERSION: ${{ needs.release.outputs.version }}
+      WHEEL: ${{ needs.qualify.outputs.wheel }}
+      SHA256: ${{ needs.qualify.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install from PyPI outside source checkout
+      - name: Install from production PyPI in a fresh environment
         run: |
-          python -m pip install --upgrade pip
-          PACKAGE_VERSION="$(python - <<'PY'
-          import tomllib
-          from pathlib import Path
-
-          print(tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])
-          PY
-          )"
-          for attempt in 1 2 3 4 5; do
-            python -m pip install "dataforge_07[bench]==${PACKAGE_VERSION}" && break
-            if [ "$attempt" = "5" ]; then
-              exit 1
+          python -I -m venv "$RUNNER_TEMP/dataforge-pypi"
+          exe="$RUNNER_TEMP/dataforge-pypi/bin/python"
+          mkdir observations
+          for attempt in 1 2 3 4 5 6; do
+            if "$exe" -I -m pip --isolated install --no-cache-dir \
+                --index-url https://pypi.org/simple/ --only-binary=dataforge-07 \
+                --report observations/install.json "dataforge-07==$RELEASE_VERSION"; then
+              break
             fi
-            sleep 30
+            if [ "$attempt" = 6 ]; then exit 1; fi
+            sleep 15
           done
-
-      - name: Smoke installed PyPI artifact
-        run: python scripts/ci/installed_cli_smoke.py --output pypi-installed-cli-smoke.json
-
+          "$exe" -I -m pip check
+          "$exe" -I scripts/ci/installed_release_gate.py capture observations ubuntu-3.12
+          "$exe" -I scripts/ci/installed_release_gate.py verify-pypi observations observations/verification.json \
+            --version "$RELEASE_VERSION" --wheel "$WHEEL" --sha256 "$SHA256"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: dataforge-pypi-installed-cli-smoke
-          path: pypi-installed-cli-smoke.json
+          name: dataforge-pypi-verification-${{ github.run_attempt }}
+          path: observations/
+          if-no-files-found: error
