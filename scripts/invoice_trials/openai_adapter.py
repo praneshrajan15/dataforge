@@ -8,7 +8,7 @@ import sys
 from urllib.request import Request, urlopen
 
 MODEL = "gpt-5.4-2026-03-05"
-MAX_INPUT_BYTES = 12_000
+MAX_INPUT_BYTES = 11_000
 MAX_OUTPUT_TOKENS = 768
 INSTRUCTIONS = (
     "Act as the operator's delegate on this disposable invoice fixture. "
@@ -51,6 +51,8 @@ def parse(response: dict) -> dict:
     return {
         "model": response["model"],
         "tokens": response["usage"]["total_tokens"],
+        "input_tokens": response["usage"]["input_tokens"],
+        "output_tokens": response["usage"]["output_tokens"],
         "action": json.loads(messages[0]),
     }
 

@@ -1,0 +1,54 @@
+name: Invoice agent pilot
+
+on:
+  push:
+    branches: ["codex/verified-invoice-agent-pilot"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: invoice-agent-pilot
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 155
+    environment: dataforge-model-trials
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the candidate
+        run: python -m pip install .
+      - name: Check the scripted reference policies before using the model
+        run: python -m scripts.invoice_trials --reference --output reference.json
+      - name: Run the bounded paired agent pilot
+        env:
+          OPENAI_API_KEY: ${{ secrets.DATAFORGE_OPENAI_API_KEY }}
+        run: |
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo 'The approved dataforge-model-trials environment needs DATAFORGE_OPENAI_API_KEY.' >&2
+            exit 1
+          fi
+          python -m scripts.invoice_trials \
+            --agent scripts/invoice_trials/openai_adapter.py --python-agent \
+            --model gpt-5.4-2026-03-05 --output pilot.json
+      - name: Retain experimental manifests and scores
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: invoice-agent-pilot
+          path: |
+            reference.json
+            reference.manifest.json
+            pilot.json
+            pilot.manifest.json
+          if-no-files-found: error

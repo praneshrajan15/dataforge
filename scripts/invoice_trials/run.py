@@ -330,6 +330,8 @@ def attempt(case: Case, arm: str, command: list[str], model: str) -> Record:
     history: list[Record] = []
     answer: Record = {"decision": "error"}
     tokens = 0
+    token_split = {"input_tokens": 0, "output_tokens": 0}
+    complete_split = True
     error = None
     deadline = session.started + TIMEOUT
     with tempfile.TemporaryDirectory() as workspace:
@@ -356,6 +358,15 @@ def attempt(case: Case, arm: str, command: list[str], model: str) -> Record:
                 if type(used) is not int or used < 0:
                     raise ValueError("Missing token usage")
                 tokens += used
+                if all(
+                    type(response.get(key)) is int and response[key] >= 0 for key in token_split
+                ):
+                    if sum(response[key] for key in token_split) != used:
+                        raise ValueError("Inconsistent token usage")
+                    for key in token_split:
+                        token_split[key] += response[key]
+                else:
+                    complete_split = False
                 action = response["action"]
                 if not isinstance(action, dict):
                     raise ValueError("Malformed action")
@@ -378,4 +389,9 @@ def attempt(case: Case, arm: str, command: list[str], model: str) -> Record:
         ) as exc:
             # Never persist adapter stderr, exception text, file paths or arbitrary model outputs.
             error = type(exc).__name__
-    return {**session.grade(answer), "tokens": tokens, "error": error}
+    return {
+        **session.grade(answer),
+        "tokens": tokens,
+        "token_split": token_split if complete_split else None,
+        "error": error,
+    }

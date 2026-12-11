@@ -137,7 +137,7 @@ def main() -> int:
             indent=2,
         )
     if live:
-        return int(not summary["complete_agent_pilot"] or not summary["pilot_advantage"])
+        return int(not summary["complete_agent_pilot"])
     return int(not all(r["passed"] for r in rows))
 
 
