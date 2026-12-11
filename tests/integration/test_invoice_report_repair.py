@@ -268,6 +268,20 @@ def test_read_only_verification_includes_issuance_evidence(tmp_path: Path) -> No
     assert files.staged.read_bytes() == FULL
 
 
+def test_delivery_token_pins_even_a_valid_replacement_authorization(tmp_path: Path) -> None:
+    files = report_files(tmp_path)
+    auth = authorize(files)
+    old_token = run(auth)["stage_token"]
+    auth.write_text(
+        json.dumps({**json.loads(auth.read_bytes()), "authorization_id": "close-2"}),
+        encoding="utf-8",
+    )
+    assert run(auth, "--expect-stage-token", old_token)["code"] == "staging_changed"
+    new_token = run(auth)["stage_token"]
+    assert run(auth, "--expect-stage-token", new_token)["status"] == "verified_delivery"
+    assert files.staged.read_bytes() == files.recipient.read_bytes() == FULL
+
+
 def test_empty_report_is_not_write_authority(tmp_path: Path) -> None:
     files = report_files(tmp_path, expected=(), staged_bytes=invoice_csv(()))
     auth = authorize(files, keys=(), allowed=())

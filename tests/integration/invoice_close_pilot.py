@@ -188,26 +188,70 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
     receiver.refresh()
     before_consumer = receiver.observe()
     assert before_consumer is not None
+    repair_policy = files.state / "whole-report.json"
+    events = files.state / "issuance-events.json"
+    repair_policy.write_text(
+        json.dumps(
+            {
+                "version": "invoice_report_repair_v1",
+                "authorization_id": "synthetic-close",
+                "report": str(files.contract),
+                "report_sha256": digest(files.contract),
+                "events": str(events),
+                "events_sha256": digest(events),
+                "allowed_keys": [
+                    dict(
+                        zip(("invoice_id", "currency", "revision"), close.changed_key, strict=True)
+                    )
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def verify(token: str | None = None) -> dict[str, Any]:
+        if arm == "native_sqlite":
+            return _verify(close, arm, token=token)
+        flags = () if token is None else ("--expect-stage-token", token)
+        result = CliRunner().invoke(
+            app,
+            [
+                "reconcile-invoice-report",
+                str(repair_policy),
+                "--state-root",
+                str(files.state),
+                *flags,
+            ],
+        )
+        receipt = json.loads(result.stdout)
+        assert result.exit_code == (
+            0 if receipt["status"] in ("confirmed", "ready", "verified_delivery") else 1
+        )
+        # The paired pilot compares equivalent decisions from the two interfaces.
+        receipt["status"] = {"confirmed": STAGED, "ready": "repair_required"}.get(
+            receipt["status"], receipt["status"]
+        )
+        return receipt
+
     before_sha256 = digest(files.staged)
     assert files.staged.read_bytes() == files.recipient.read_bytes() == close.before
     original_queue = _recipient_queue(files.recipient)
     assert original_queue == sorted((*close.expected_queue, close.changed_key))
 
-    issue = _verify(close, arm)
+    issue = verify()
     assert issue["status"] == "repair_required"
     assert _keys(issue["keys"]) == [close.changed_key]
-    repair_contract = files.reconciliation_policy() if arm == "dataforge" else None
     backup = files.state / "native-staged-before.csv"
     repair_started = perf_counter() if measure else None
     if arm == "dataforge":
         change = _cli(
-            "reconcile-csv",
-            str(repair_contract),
+            "reconcile-invoice-report",
+            str(repair_policy),
             "--state-root",
             str(files.state),
             "--apply",
-            "--expect-target-sha256",
-            before_sha256,
+            "--expect-preview-token",
+            issue["preview_token"],
         )
         assert change["status"] == "applied"
         applied_sha256 = change["result_sha256"]
@@ -219,14 +263,14 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
     assert digest(files.staged) == applied_sha256
     assert files.staged.read_bytes() == close.corrected
 
-    stage = _verify(close, arm)
+    stage = verify()
     assert stage["status"] == STAGED
     token = stage["stage_token"]
     # An observer probes the stale recipient before release. This is test instrumentation.
-    stale = _verify(close, arm, token=token)
+    stale = verify(token)
     assert stale["status"] == "held"
     shutil.copyfile(files.staged, files.recipient)
-    received = _verify(close, arm, token=token)
+    received = verify(token)
     assert received["status"] == DELIVERED
     assert _keys(received["queue"]) == sorted(close.expected_queue)
     assert files.recipient.read_bytes() == close.corrected
@@ -274,7 +318,7 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
     assert files.staged.read_bytes() == close.before
     assert files.recipient.read_bytes() == close.corrected
     shutil.copyfile(files.staged, files.recipient)
-    after_recovery = _verify(close, arm, token=token)
+    after_recovery = verify(token)
     assert after_recovery["status"] == "held"
     assert files.recipient.read_bytes() == close.before
     assert _recipient_queue(files.recipient) == original_queue
@@ -283,7 +327,12 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
     assert receiver.observe() == before_consumer
     rollback_seconds = perf_counter() - rollback_started if rollback_started is not None else None
 
-    assert _verify(close, arm)["status"] == "repair_required"
+    if arm == "dataforge":
+        # The old authorization identifies a reverted write. A new approval
+        # is required before it can operate on the restored report again.
+        assert verify()["status"] == "held"
+    else:
+        assert verify()["status"] == "repair_required"
     return {
         "stale_recipient_held": True,
         "republished_recipient_verified": True,

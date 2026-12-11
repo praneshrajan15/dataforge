@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import secrets
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,9 @@ def main() -> int:
     mode.add_argument("--reference", action="store_true", help="Scripted controls only")
     mode.add_argument("--agent", type=Path, help="Trusted executable adapter (no shell)")
     parser.add_argument("--model", help="Fixed model identifier returned by the adapter")
+    parser.add_argument(
+        "--python-agent", action="store_true", help="Invoke the adapter with Python"
+    )
     parser.add_argument("--seed", help="Fresh private draw, or a previously saved seed for replay")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
@@ -76,7 +80,12 @@ def main() -> int:
     if live:
         if not args.model or not args.agent.is_file():
             parser.error("Supply an existing agent executable and --model.")
-        command = [str(args.agent.resolve())]
+        command = [
+            *([sys.executable, "-B"] if args.python_agent else []),
+            str(args.agent.resolve()),
+        ]
+    elif args.python_agent:
+        parser.error("--python-agent requires --agent.")
     seed = args.seed or (secrets.token_hex(16) if live else "reference")
     plan = list(schedule()) if live else [(name, 0, arm) for name in NAMES for arm in ARMS]
     manifest = {
@@ -84,6 +93,7 @@ def main() -> int:
         "mode": "agent" if live else "scripted",
         "model": args.model if live else None,
         "adapter_sha256": digest(args.agent.read_bytes()) if live else None,
+        "python_adapter": args.python_agent,
         "seed": seed,
         "draw": "generated" if live and not args.seed else "supplied-or-reference",
         "protocol_sha256": {
