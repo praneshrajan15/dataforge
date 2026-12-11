@@ -55,6 +55,9 @@ jobs:
           pip install -e ".[dev]"
           pip install -e "./dataforge-mcp[dev]"
           pip install -r playground/api/requirements.txt
+      - name: Check generated OpenAPI contracts before the test suite
+        if: matrix.python-version == '3.12'
+        run: python scripts/ci/openapi_contract.py --check
       - name: Lint
         run: make lint
       - name: Type-check
