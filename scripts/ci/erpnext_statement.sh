@@ -50,6 +50,9 @@ bench setup requirements --python --dev
 bench pip install -e 'apps/frappe[test]'
 redis-server config/redis_cache.conf --daemonize yes
 redis-server config/redis_queue.conf --daemonize yes
+# Frappe's test-record bootstrap renders internal email templates even when
+# outbound delivery is muted. Use the same Frappe asset build as upstream CI.
+CI=Yes bench build --app frappe
 bench new-site test_site --db-host 127.0.0.1 --db-port 3307 \
     --mariadb-user-host-login-scope '%' --db-root-password "$MARIADB_ROOT_PASSWORD" \
     --admin-password "$(openssl rand -hex 24)" --install-app payments --install-app erpnext
