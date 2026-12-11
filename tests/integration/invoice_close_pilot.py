@@ -19,6 +19,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, Literal
 
+from invoice_close_consumer import Consumer
 from invoice_close_fixture import BillingClose, build_close
 from invoice_close_native import apply_native, undo_native
 from invoice_report_sqlite import check as check_native
@@ -182,6 +183,11 @@ def _score_controls(directory: Path, arm: Arm) -> dict[str, Any]:
 
 def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
     files = close.files
+    receiver = Consumer(files.contract, files.recipient.parent / "recipient.sqlite")
+    approved = receiver.approved(close.corrected)
+    receiver.refresh()
+    before_consumer = receiver.observe()
+    assert before_consumer is not None
     before_sha256 = digest(files.staged)
     assert files.staged.read_bytes() == files.recipient.read_bytes() == close.before
     original_queue = _recipient_queue(files.recipient)
@@ -225,6 +231,9 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
     assert _keys(received["queue"]) == sorted(close.expected_queue)
     assert files.recipient.read_bytes() == close.corrected
     assert _recipient_queue(files.recipient) == sorted(close.expected_queue)
+    assert not receiver.consumed(approved, delivered=True)
+    receiver.refresh(replacing=before_consumer)
+    assert receiver.consumed(approved, delivered=True)
     repair_through_delivery_seconds = (
         perf_counter() - repair_started if repair_started is not None else None
     )
@@ -269,6 +278,9 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
     assert after_recovery["status"] == "held"
     assert files.recipient.read_bytes() == close.before
     assert _recipient_queue(files.recipient) == original_queue
+    assert receiver.observe() == approved
+    receiver.refresh(replacing=approved)
+    assert receiver.observe() == before_consumer
     rollback_seconds = perf_counter() - rollback_started if rollback_started is not None else None
 
     assert _verify(close, arm)["status"] == "repair_required"
@@ -277,6 +289,9 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
         "republished_recipient_verified": True,
         "later_edit_preserved": True,
         "undo_restored_both_copies_and_queue": True,
+        "stale_sqlite_import_rejected": True,
+        "fresh_sqlite_import_verified": True,
+        "sqlite_queue_recovery_observed": True,
         "dirty_snapshot_rejected_for_release": True,
         "repair_through_delivery_seconds": repair_through_delivery_seconds,
         "rollback_seconds": rollback_seconds,

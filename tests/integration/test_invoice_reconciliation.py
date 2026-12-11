@@ -300,7 +300,7 @@ def test_mcp_generic_reference_requires_explicit_mapping_for_apply(tmp_path: Pat
     assert target.read_bytes() == BEFORE
 
 
-def stdio_call(root: Path, tool: str, inputs: dict, flags: list[str]):
+def stdio_call(root: Path, tool: str, inputs: dict, flags: list[str], *, expected_tools=None):
     import asyncio
     import os
     import sys
@@ -330,7 +330,10 @@ def stdio_call(root: Path, tool: str, inputs: dict, flags: list[str]):
             ClientSession(reader, writer) as session,
         ):
             await session.initialize()
-            if tool == "dataforge_reconcile_csv":
+            if expected_tools is not None:
+                tools = await session.list_tools()
+                assert {t.name for t in tools.tools} == expected_tools
+            elif tool == "dataforge_reconcile_csv":
                 tools = await session.list_tools()
                 assert {t.name for t in tools.tools} == {
                     "dataforge_apply_approved_batch",

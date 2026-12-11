@@ -70,6 +70,12 @@ dataforge verify-invoice-report /absolute/operator/report.json --state-root /abs
 
 [Report authorization and delivery checks](specs/SPEC_invoice_report.md)
 
+For a full-period repair, `reconcile-invoice-report` checks the complete
+report against an independently obtained issuance history before it allows
+any amount changes. Use the preview token to apply and check delivery
+separately after refreshing the recipient.
+[Whole-report repair and recovery](specs/SPEC_invoice_report_repair.md)
+
 ## Approve an exact batch in 0.1.1
 
 Use this workflow when several edits must land together. The data owner chooses

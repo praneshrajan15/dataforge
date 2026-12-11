@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import re
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Self
@@ -254,6 +255,20 @@ def reconcile_invoice_csv(
     expected_target_sha256: str | None = None,
 ) -> InvoiceReconciliationReceipt:
     """Use authorized evidence to reconcile an entire CSV, or hold it untouched."""
+    return _reconcile_invoice_csv(
+        policy, state_root=state_root, mode=mode, expected_target_sha256=expected_target_sha256
+    )
+
+
+def _reconcile_invoice_csv(
+    policy: InvoiceSourceAuthorization,
+    *,
+    state_root: Path,
+    mode: Mode,
+    expected_target_sha256: str | None,
+    check_report: Callable[[], None] | None = None,
+) -> InvoiceReconciliationReceipt:
+    """Share the journal and locked pre-write check with whole-report repairs."""
     target = Path(policy.target)
     digest = snapshot = None
     try:
@@ -354,6 +369,8 @@ def reconcile_invoice_csv(
 
             def check_source() -> None:
                 _read_source(policy)
+                if check_report is not None:
+                    check_report()
 
             status, result_sha256 = _execute_reconciled_csv(
                 batch,

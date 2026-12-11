@@ -2,12 +2,13 @@ name: Invoice reconciliation
 
 on:
   push:
-    branches: ["codex/invoice-reconciliation"]
+    branches: ["codex/invoice-reconciliation", "codex/verified-invoice-repair"]
   pull_request:
     paths:
       - "dataforge/invoice_reconciliation.py"
       - "dataforge/invoice_proof.py"
       - "dataforge/invoice_report.py"
+      - "dataforge/invoice_report_repair.py"
       - "dataforge/approved_batch.py"
       - "dataforge/gazetteer.py"
       - "dataforge/cli/**"
@@ -15,10 +16,15 @@ on:
       - "tests/integration/test_invoice_reconciliation.py"
       - "tests/integration/test_invoice_proof.py"
       - "tests/integration/test_invoice_report.py"
+      - "tests/integration/test_invoice_report_repair.py"
+      - "tests/integration/test_invoice_close_consumer.py"
+      - "tests/integration/test_invoice_trials.py"
+      - "scripts/invoice_trials/**"
       - "tests/integration/test_invoice_report_sqlite.py"
       - "tests/integration/invoice_report_sqlite.py"
       - "tests/integration/invoice_close_*.py"
       - "specs/SPEC_invoice_report.md"
+      - "specs/SPEC_invoice_report_repair.md"
       - ".github/workflows/invoice-reconciliation.yml"
 
 permissions:
@@ -51,6 +57,9 @@ jobs:
         run: >-
           python -m pytest -o addopts="" -q
           tests/integration/test_invoice_report.py
+          tests/integration/test_invoice_report_repair.py
+          tests/integration/test_invoice_close_consumer.py
+          tests/integration/test_invoice_trials.py
           tests/integration/test_invoice_report_sqlite.py
           tests/integration/test_invoice_proof.py
           tests/integration/test_invoice_reconciliation.py
@@ -62,6 +71,8 @@ jobs:
         run: >-
           python tests/integration/invoice_close_pilot.py --measure --pairs 6
           --output invoice-close.json
+      - name: Exercise both agent tool sets with scripted reference policies
+        run: python -m scripts.invoice_trials --reference --output invoice-reference.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -69,3 +80,5 @@ jobs:
           path: |
             reconciliation.xml
             invoice-close.json
+            invoice-reference.json
+            invoice-reference.manifest.json
