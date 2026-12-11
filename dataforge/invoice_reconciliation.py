@@ -154,15 +154,14 @@ def _amount(value: str, key: InvoiceKey) -> Decimal:
     return Decimal(value.replace(",", ""))
 
 
-def _derive_edits(
-    policy: InvoiceSourceAuthorization, source: bytes, target: bytes
-) -> tuple[list[ApprovedEdit], list[InvoiceKey]]:
-    fields = (*_KEYS, "amount")
+def _issuer_amounts(
+    source: bytes, *, issuer: str, edition: str
+) -> dict[InvoiceKey, tuple[Decimal, str]]:
     references: dict[InvoiceKey, tuple[Decimal, str]] = {}
-    invoice_currencies: set[tuple[str, str]] = set()
-    for row in _rows(source, (*fields, "issuer", "edition", "amount_basis"), "Issuer export"):
+    fields = (*_KEYS, "amount", "issuer", "edition", "amount_basis")
+    for row in _rows(source, fields, "Issuer export"):
         key = _key(row)
-        if row["issuer"] != policy.issuer or row["edition"] != policy.edition:
+        if row["issuer"] != issuer or row["edition"] != edition:
             raise _ReconciliationError(
                 "stale_edition", "Issuer or edition differs from its authorization.", key
             )
@@ -183,11 +182,27 @@ def _derive_edits(
                 "duplicate_source", "The issuer export repeats an invoice identity.", key
             )
         references[key] = amount, raw
-        invoice_currencies.add(key[:2])
+    return references
+
+
+def _check_target_scope(row: dict[str, str], *, issuer: str, edition: str) -> None:
+    for field, expected in (("issuer", issuer), ("edition", edition), ("amount_basis", _BASIS)):
+        if field in row and row[field] != expected:
+            raise _ReconciliationError(
+                "target_scope_mismatch",
+                f"The target's {field} differs from the authorized invoice scope.",
+                _key(row),
+            )
+
+
+def _derive_edits(
+    policy: InvoiceSourceAuthorization, source: bytes, target_rows: list[dict[str, str]]
+) -> tuple[list[ApprovedEdit], list[InvoiceKey]]:
+    references = _issuer_amounts(source, issuer=policy.issuer, edition=policy.edition)
+    invoice_currencies = {key[:2] for key in references}
 
     edits, changed_keys = [], []
     seen: set[InvoiceKey] = set()
-    target_rows = _rows(target, fields, "Invoice CSV")
     if not target_rows:
         raise _ReconciliationError("empty_target", "The invoice CSV has no records to reconcile.")
     for position, row in enumerate(target_rows):
@@ -260,6 +275,9 @@ def reconcile_invoice_csv(
             source = _read_source(policy)
             before = target.read_bytes()
             snapshot = _sha(before)
+            target_rows = _rows(before, (*_KEYS, "amount"), "Invoice CSV")
+            for row in target_rows:
+                _check_target_scope(row, issuer=policy.issuer, edition=policy.edition)
             if previous and observed and previous.contract_sha256 == contract_sha:
                 if observed["status"] == "reverted":
                     raise _ReconciliationError(
@@ -290,7 +308,7 @@ def reconcile_invoice_csv(
                 raise _ReconciliationError(
                     "target_changed", "The invoice CSV changed since preview."
                 )
-            edits, keys = _derive_edits(policy, source, before)
+            edits, keys = _derive_edits(policy, source, target_rows)
             if not edits:
                 return InvoiceReconciliationReceipt(
                     status="confirmed",

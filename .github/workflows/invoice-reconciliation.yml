@@ -6,11 +6,16 @@ on:
   pull_request:
     paths:
       - "dataforge/invoice_reconciliation.py"
+      - "dataforge/invoice_report.py"
       - "dataforge/approved_batch.py"
       - "dataforge/gazetteer.py"
       - "dataforge/cli/**"
       - "dataforge-mcp/**"
       - "tests/integration/test_invoice_reconciliation.py"
+      - "tests/integration/test_invoice_report.py"
+      - "tests/integration/test_invoice_report_sqlite.py"
+      - "scripts/ci/invoice_report_sqlite.py"
+      - "specs/SPEC_invoice_report.md"
       - ".github/workflows/invoice-reconciliation.yml"
 
 permissions:
@@ -39,9 +44,11 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the candidate core and MCP distributions
         run: python -m pip install . ./dataforge-mcp pytest pytest-xdist duckdb
-      - name: Check reconciliation and existing write decisions
+      - name: Check report verification, reconciliation and existing write decisions
         run: >-
           python -m pytest -o addopts="" -q
+          tests/integration/test_invoice_report.py
+          tests/integration/test_invoice_report_sqlite.py
           tests/integration/test_invoice_reconciliation.py
           tests/integration/test_approved_batch.py
           tests/integration/test_autoapply_decision_table.py
