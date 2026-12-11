@@ -35,4 +35,21 @@ In this stdio session, `dataforge_reconcile_csv` accepts `mode` (`preview` or `a
 
 Generic CSV reference writes against exports with more than two columns require explicit `--gazetteer-key` and `--gazetteer-value` options or their MCP list arguments. Those general tools evaluate independent proposals. Use reconciliation to require a complete, amount-only decision and preserve untouched CSV tokens and records.
 
+### Verify an applied repair at the receiver
+
+Save the JSON result from the CLI or MCP when it reports `applied`. Its
+`invoice_proof` binds the issuer edition, the original and result digests, and
+the changed invoice keys. Give the receiver the original CSV, the corrected CSV,
+and the authorized issuer export. Obtain the issuer digest from the operator
+through a separate trusted channel.
+
+```sh
+dataforge attest verify-invoice receipt.json --before original.csv --data received.csv --issuer-export issuer.csv --expect-issuer-sha256 ISSUER_SHA256
+```
+
+Verification reconstructs the authorized amount changes and compares the exact
+result bytes, including untouched fields. It uses the receiver's supplied files
+and can run without access to the writer's private journal. Use the original
+operator-designated input and issuer evidence for the replay.
+
 For a closed invoice population and separate recipient readback, use [invoice report verification](SPEC_invoice_report.md).

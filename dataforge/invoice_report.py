@@ -26,6 +26,7 @@ from dataforge.invoice_reconciliation import (
     _ReconciliationError,
     _rows,
     _sha,
+    _unique_object,
 )
 
 ReportPhase = Literal["staged", "delivered"]
@@ -39,15 +40,6 @@ _CUTOFF = re.compile(
     rf"{_DAY}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}(?:\.[0-9]{{1,6}})?"
     r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 )
-
-
-def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for name, value in pairs:
-        if name in result:
-            raise ValueError(f"JSON repeats the {name!r} field.")
-        result[name] = value
-    return result
 
 
 def _resolved(path: Path) -> Path:

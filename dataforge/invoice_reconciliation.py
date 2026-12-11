@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import re
 from decimal import Decimal
 from pathlib import Path
@@ -33,6 +34,15 @@ Mode = Literal["preview", "apply"]
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f"JSON repeats the {name!r} field.")
+        result[name] = value
+    return result
 
 
 class InvoiceSourceAuthorization(BaseModel):
@@ -68,7 +78,9 @@ class InvoiceSourceAuthorization(BaseModel):
         contract_path = contract_path.resolve()
         if not contract_path.is_relative_to(root) or not contract_path.is_file():
             raise ValueError("Keep the authorization file inside the operator state directory.")
-        policy = cls.model_validate_json(contract_path.read_bytes())
+        policy = cls.model_validate(
+            json.loads(contract_path.read_bytes(), object_pairs_hook=_unique_object)
+        )
         source, target = Path(policy.source), Path(policy.target)
         if not source.is_relative_to(root) or target.is_relative_to(root):
             raise ValueError(
@@ -196,9 +208,9 @@ def _check_target_scope(row: dict[str, str], *, issuer: str, edition: str) -> No
 
 
 def _derive_edits(
-    policy: InvoiceSourceAuthorization, source: bytes, target_rows: list[dict[str, str]]
+    source: bytes, target_rows: list[dict[str, str]], *, issuer: str, edition: str
 ) -> tuple[list[ApprovedEdit], list[InvoiceKey]]:
-    references = _issuer_amounts(source, issuer=policy.issuer, edition=policy.edition)
+    references = _issuer_amounts(source, issuer=issuer, edition=edition)
     invoice_currencies = {key[:2] for key in references}
 
     edits, changed_keys = [], []
@@ -308,7 +320,9 @@ def reconcile_invoice_csv(
                 raise _ReconciliationError(
                     "target_changed", "The invoice CSV changed since preview."
                 )
-            edits, keys = _derive_edits(policy, source, target_rows)
+            edits, keys = _derive_edits(
+                source, target_rows, issuer=policy.issuer, edition=policy.edition
+            )
             if not edits:
                 return InvoiceReconciliationReceipt(
                     status="confirmed",

@@ -4,6 +4,7 @@ from pathlib import Path
 from shutil import copyfile
 
 import pytest
+from invoice_report_sqlite import check
 from test_invoice_report import (
     FULL,
     I01,
@@ -15,8 +16,6 @@ from test_invoice_report import (
     report_files,
     verify_cli,
 )
-
-from scripts.ci.invoice_report_sqlite import check
 
 
 @pytest.mark.parametrize(

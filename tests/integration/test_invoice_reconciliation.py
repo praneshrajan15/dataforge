@@ -104,6 +104,17 @@ def test_existing_ambiguous_reference_cannot_change_revision(tmp_path: Path) -> 
         ),
         (export().replace(b"I01,", b"OTHER,"), "held", "missing_record"),
     ],
+    # Keep the existing IDs regardless of how pytest names bytes parameters.
+    ids=[
+        "reference0-confirmed-already_matches",
+        "reference1-confirmed-already_matches",
+        "reference2-applied-corrected",
+        "reference3-held-stale_revision",
+        "reference4-held-missing_record",
+        "reference5-held-contradictory_source",
+        "reference6-held-unsupported_amount_basis",
+        "reference7-held-missing_record",
+    ],
 )
 def test_cli_reconciles_one_target_or_holds_every_record(
     tmp_path: Path,
@@ -139,6 +150,17 @@ def reconcile(contract: Path, state: Path, *args: str) -> dict:
         app, ["reconcile-csv", str(contract), "--state-root", str(state), *args]
     )
     return json.loads(result.stdout)
+
+
+def test_duplicate_authorization_key_holds_before_write(tmp_path: Path) -> None:
+    target, _, contract, state = files(tmp_path, export())
+    authorization = contract.read_bytes()
+    contract.write_bytes(b'{"issuer": "different-seller", ' + authorization[1:])
+
+    receipt = reconcile(contract, state, "--apply")
+
+    assert (receipt["status"], receipt["code"]) == ("held", "invalid_authorization")
+    assert target.read_bytes() == BEFORE
 
 
 def test_preview_and_source_are_bound_at_commit(
@@ -241,6 +263,12 @@ def test_scoped_mcp_uses_same_authorized_reconciliation(
         status,
         code,
     )
+    if status == "applied":
+        proof = receipt.structuredContent["invoice_proof"]
+        assert proof["keys"] == [["I04", "USD", "R7"]]
+        assert proof["result_sha256"] == receipt.structuredContent["result_sha256"]
+    else:
+        assert "invoice_proof" not in receipt.structuredContent
     assert target.read_bytes() == (AFTER if status == "applied" else BEFORE)
     assert source.read_bytes() == source_bytes
     assert queue(target) == ([] if status == "applied" else ["I04"])

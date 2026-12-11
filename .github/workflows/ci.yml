@@ -78,6 +78,8 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      # The whole package imports FastAPI through its HTTP and OpenEnv modules.
+      - run: pip install -r playground/api/requirements.txt
       - name: Type-check with no cache
         run: python -m mypy --strict --no-incremental --cache-dir=/dev/null dataforge
 

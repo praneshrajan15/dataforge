@@ -108,6 +108,7 @@ def create_server(
             return {"status": status, "digest": digest}
 
         if invoice_authorization is not None:
+            from dataforge.cli.emit import invoice_repair_result
             from dataforge.invoice_reconciliation import (
                 InvoiceSourceAuthorization,
                 reconcile_invoice_csv,
@@ -125,12 +126,13 @@ def create_server(
                 mode: Literal["preview", "apply"] = "preview",
                 expected_target_sha256: str | None = None,
             ) -> dict[str, object]:
-                return reconcile_invoice_csv(
+                receipt = reconcile_invoice_csv(
                     policy,
                     state_root=state_root,
                     mode=mode,
                     expected_target_sha256=expected_target_sha256,
-                ).model_dump(mode="json")
+                )
+                return invoice_repair_result(receipt, policy)
 
         if invoice_report_authorization is not None:
             from dataforge.invoice_report import (

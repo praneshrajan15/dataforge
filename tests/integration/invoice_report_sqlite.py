@@ -1,4 +1,4 @@
-"""Compare synthetic billing CSVs with a native SQLite reconciliation procedure."""
+"""Provide a native SQLite comparison for the synthetic invoice fixtures."""
 
 from __future__ import annotations
 

@@ -1,10 +1,12 @@
 """Operator entry point for source-authorized CSV reconciliation."""
 
+import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from dataforge.cli.emit import invoice_repair_result
 from dataforge.invoice_reconciliation import (
     InvoiceReconciliationReceipt,
     InvoiceSourceAuthorization,
@@ -21,6 +23,7 @@ def reconcile_csv(
     ] = None,
 ) -> None:
     """Reconcile a disposable USD invoice CSV against its authorized export."""
+    policy = None
     try:
         policy = InvoiceSourceAuthorization.load(contract, state_root=state_root)
     except (OSError, ValueError) as exc:
@@ -34,6 +37,6 @@ def reconcile_csv(
             mode="apply" if apply else "preview",
             expected_target_sha256=expect_target_sha256,
         )
-    typer.echo(receipt.model_dump_json())
+    typer.echo(json.dumps(invoice_repair_result(receipt, policy)))
     if receipt.status in ("held", "unresolved"):
         raise typer.Exit(1)

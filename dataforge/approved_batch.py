@@ -10,7 +10,7 @@ import io
 import json
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
@@ -159,7 +159,11 @@ def _save_record(path: Path, record: dict[str, object]) -> None:
 
 
 def _csv_after_edits(
-    batch: ApprovedBatch, before: bytes, *, preserve_fields: bool = False
+    before: bytes,
+    edits: Sequence[ApprovedEdit],
+    *,
+    expected_sha256: str | None,
+    preserve_fields: bool = False,
 ) -> bytes:
     text = before.decode("utf-8-sig")
     stream = io.StringIO(text, newline="")
@@ -177,7 +181,7 @@ def _csv_after_edits(
         raise ValueError("CSV has a record with a different width from its header.")
     positions = {column: index for index, column in enumerate(columns)}
     conflicts = []
-    for edit in batch.edits:
+    for edit in edits:
         assert edit.row is not None
         position = positions.get(edit.column)
         if position is None or edit.row >= len(rows):
@@ -190,23 +194,23 @@ def _csv_after_edits(
             )
     if conflicts:
         raise ValueError("Stale batch. " + "; ".join(conflicts))
-    if hashlib.sha256(before).hexdigest() != batch.source_sha256:
+    if hashlib.sha256(before).hexdigest() != expected_sha256:
         raise ValueError("The CSV snapshot changed. Review its row positions again.")
 
     if preserve_fields:
         edits_by_row: dict[int, dict[int, str]] = {}
-        for edit in batch.edits:
+        for edit in edits:
             assert edit.row is not None
             edits_by_row.setdefault(edit.row, {})[positions[edit.column]] = edit.new_value
         chunks = [text[: boundaries[0]]]
         for row_index, (start, end) in enumerate(pairwise(boundaries)):
             raw = text[start:end]
-            edits = edits_by_row.get(row_index)
-            chunks.append(_replace_csv_fields(raw, len(columns), edits) if edits else raw)
+            row_edits = edits_by_row.get(row_index)
+            chunks.append(_replace_csv_fields(raw, len(columns), row_edits) if row_edits else raw)
         bom = codecs.BOM_UTF8 if before.startswith(codecs.BOM_UTF8) else b""
         return bom + "".join(chunks).encode("utf-8")
 
-    for edit in batch.edits:
+    for edit in edits:
         assert edit.row is not None
         rows[edit.row][positions[edit.column]] = edit.new_value
     output = io.StringIO(newline="")
@@ -285,7 +289,12 @@ def _execute_csv(
             record["status"] = "undo_pending"
         else:
             authority = record.get("source_authorization")
-            result = _csv_after_edits(batch, current, preserve_fields=authority is not None)
+            result = _csv_after_edits(
+                current,
+                batch.edits,
+                expected_sha256=batch.source_sha256,
+                preserve_fields=authority is not None,
+            )
             if check_source is not None:
                 check_source()
             record["before_bytes"] = base64.b64encode(current).decode("ascii")

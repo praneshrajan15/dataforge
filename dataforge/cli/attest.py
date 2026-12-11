@@ -141,6 +141,33 @@ def verify(
     _console.print("[green]Attestation verified[/green] (normative tier)")
 
 
+@attest_app.command(name="verify-invoice")
+def verify_invoice(
+    receipt: Path,
+    before: Annotated[Path, typer.Option(help="Original invoice CSV from before reconciliation.")],
+    data: Annotated[Path, typer.Option(help="Corrected CSV reopened by the receiver.")],
+    issuer_export: Annotated[Path, typer.Option(help="Operator-authorized issuer CSV.")],
+    expect_issuer_sha256: Annotated[
+        str, typer.Option(help="Issuer SHA-256 obtained independently from the operator.")
+    ],
+) -> None:
+    """Replay a source-authorized repair against the original and delivered CSVs."""
+    from dataforge.invoice_proof import verify_invoice_repair_proof
+
+    try:
+        proof = verify_invoice_repair_proof(
+            receipt.read_bytes(),
+            before=before.read_bytes(),
+            result=data.read_bytes(),
+            issuer_export=issuer_export.read_bytes(),
+            expected_issuer_sha256=expect_issuer_sha256,
+        )
+    except (ValueError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(proof.model_dump_json())
+
+
 def _load_private_key(path: Path) -> object:
     """Read a raw or PEM Ed25519 private key."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
