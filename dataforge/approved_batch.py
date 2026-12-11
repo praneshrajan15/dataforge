@@ -294,6 +294,11 @@ def _execute_csv(
         _save_record(path, record)
         try:
             atomic_write_bytes(target, result)
+            if record.get("source_authorization") is not None and target.read_bytes() != result:
+                raise BatchOutcomeUnknownError(
+                    "The target readback differs from the journaled result. "
+                    "Check batch-status before continuing."
+                )
             record["status"] = "reverted" if undo else "applied"
             _save_record(path, record)
         except OSError as exc:

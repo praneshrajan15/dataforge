@@ -390,3 +390,50 @@ def test_reference_misuse_holds_the_entire_export(tmp_path: Path, transform, exp
     target, _, contract, state = files(tmp_path, transform(export()))
     assert reconcile(contract, state, "--apply")["code"] == expected
     assert target.read_bytes() == BEFORE
+
+
+def test_successful_write_requires_matching_target_readback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataforge import approved_batch
+
+    target, _, contract, state = files(tmp_path, export())
+    original_write = approved_batch.atomic_write_bytes
+
+    def corrupt_target(path: Path, payload: bytes) -> None:
+        if path == target:
+            payload = payload.replace(b"final", b"collateral")
+        original_write(path, payload)
+
+    monkeypatch.setattr(approved_batch, "atomic_write_bytes", corrupt_target)
+    receipt = reconcile(contract, state, "--apply")
+    assert receipt["status"] == "unresolved"
+    status = CliRunner().invoke(
+        app, ["batch-status", receipt["digest"], "--state-root", str(state)]
+    )
+    observed = json.loads(status.stdout)
+    assert observed["recorded_phase"] == "apply_pending"
+    assert observed["observed_sha256"] != observed["intended_after_sha256"]
+
+
+def test_simultaneous_invocations_share_one_transaction(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from dataforge.invoice_reconciliation import InvoiceSourceAuthorization, reconcile_invoice_csv
+
+    target, _, contract, state = files(tmp_path, export())
+    policy = InvoiceSourceAuthorization.load(contract, state_root=state)
+    barrier = Barrier(2)
+
+    def run():
+        barrier.wait(timeout=5)
+        return reconcile_invoice_csv(policy, state_root=state, mode="apply")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.submit(run), pool.submit(run)
+        receipts = [first.result(timeout=12), second.result(timeout=12)]
+    assert {receipt.code for receipt in receipts} == {"corrected", "already_applied"}
+    assert receipts[0].digest == receipts[1].digest
+    assert receipts[0].result_sha256 == receipts[1].result_sha256
+    assert target.read_bytes() == AFTER
