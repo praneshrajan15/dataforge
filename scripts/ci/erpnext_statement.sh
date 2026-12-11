@@ -71,9 +71,12 @@ observe() {
 }
 git -C apps/erpnext switch --detach "$before"
 observe historical
-# Try the proposed single edit on the old edition before loading the upstream fix.
+# Observe both proposals on the old edition before loading the upstream fix.
 python "$scripts/erpnext_statement.py" --introduce-proposal "$module"
 observe proposal
+git -C apps/erpnext restore -- "${module#apps/erpnext/}"
+python "$scripts/erpnext_statement.py" --introduce-revised-proposal "$module"
+observe revised_proposal
 git -C apps/erpnext restore -- "${module#apps/erpnext/}"
 git -C apps/erpnext switch --detach "$after"
 observe fixed
