@@ -120,6 +120,9 @@ def test_report_apply_retry_delivery_and_undo(tmp_path: Path) -> None:
     assert applied["status"] == "applied" and applied["invoice_proof"]["keys"] == [list(I04)]
     assert files.staged.read_bytes() == CORRECT
     assert files.recipient.read_bytes() == FULL
+    clean = run(auth)
+    assert clean["status"] == "confirmed" and clean["stage_token"]
+    assert "invoice_proof" not in clean
     assert run(auth, *flags)["digest"] == applied["digest"]
     assert run(auth, "--apply", "--expect-preview-token", "0" * 64)["status"] == "held"
     stage = verify_cli(files)

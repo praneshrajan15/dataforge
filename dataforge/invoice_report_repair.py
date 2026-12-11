@@ -277,7 +277,13 @@ def reconcile_invoice_report(
             or review.token(result.target_sha256) != expected_preview_token
         ):
             return _held("preview_mismatch", "The supplied token does not identify this repair.")
-        output = invoice_repair_result(result, authority)
+        if mode == "preview" and result.status == "applied":
+            # The prior journal answers apply retries. This call describes the
+            # current stage and has performed no new write.
+            output = result.model_dump(mode="json")
+            output.update(status="confirmed", code="already_matches", reason="The stage matches.")
+        else:
+            output = invoice_repair_result(result, authority)
         output.update(
             report_id=policy.report_id,
             authorization_sha256=review.authorization,
