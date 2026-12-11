@@ -199,9 +199,9 @@ def _csv_after_edits(
             assert edit.row is not None
             edits_by_row.setdefault(edit.row, {})[positions[edit.column]] = edit.new_value
         chunks = [text[: boundaries[0]]]
-        for row, (start, end) in enumerate(pairwise(boundaries)):
+        for row_index, (start, end) in enumerate(pairwise(boundaries)):
             raw = text[start:end]
-            edits = edits_by_row.get(row)
+            edits = edits_by_row.get(row_index)
             chunks.append(_replace_csv_fields(raw, len(columns), edits) if edits else raw)
         bom = codecs.BOM_UTF8 if before.startswith(codecs.BOM_UTF8) else b""
         return bom + "".join(chunks).encode("utf-8")
