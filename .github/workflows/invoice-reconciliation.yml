@@ -17,6 +17,7 @@ on:
       - "tests/integration/test_invoice_report.py"
       - "tests/integration/test_invoice_report_sqlite.py"
       - "tests/integration/invoice_report_sqlite.py"
+      - "tests/integration/invoice_close_*.py"
       - "specs/SPEC_invoice_report.md"
       - ".github/workflows/invoice-reconciliation.yml"
 
@@ -57,8 +58,14 @@ jobs:
           tests/integration/test_autoapply_decision_table.py
           tests/unit/test_gazetteer.py
           --junitxml=reconciliation.xml
+      - name: Compare paired synthetic billing closes
+        run: >-
+          python tests/integration/invoice_close_pilot.py --measure --pairs 6
+          --output invoice-close.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: reconciliation-${{ matrix.os }}-${{ matrix.python }}
-          path: reconciliation.xml
+          path: |
+            reconciliation.xml
+            invoice-close.json

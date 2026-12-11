@@ -86,3 +86,19 @@ The local stdio tool `dataforge_verify_invoice_report` takes `phase` and, for
 delivery, `expected_stage_token`. The server loads the operator's contract on
 startup and rereads that same contract path on each call. Restrict the caller's
 filesystem access to preserve the private evidence boundary.
+
+## Reproduce the synthetic close trial
+
+The invoice reconciliation workflow runs a paired DataForge and SQLite trial
+from the candidate packages. Each arm gets the same simulated issuance events,
+issuer export, staged CSV, and recipient snapshots. A separate query checks the
+register against issuance, revision, cutoff, and cancellation events. The
+trial checks stale delivery, refresh, and byte-exact restoration of both copies.
+The workflow artifact `invoice-close.json` records the control outcomes,
+scripted actions, and hosted elapsed time for each arm.
+
+Both arms use the exact-byte delivery policy above. The artifact also counts
+an equivalent CSV that holds solely because the recipient changed its line
+endings. The timing covers automated work on disposable files. Register
+procurement, human intervention time, and shared production storage require
+separate observations.
