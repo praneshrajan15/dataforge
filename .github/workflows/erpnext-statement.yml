@@ -39,7 +39,7 @@ jobs:
             libcups2-dev libldap2-dev libsasl2-dev pkg-config cron
           python -m pip install frappe-bench==5.31.1 uv
           npm install --global yarn@1.22.22
-      - name: Observe original, corrected and overbroad statements on disposable data
+      - name: Observe the original, agent proposal, upstream fix and overbroad change
         run: bash scripts/ci/erpnext_statement.sh
       - name: Retain only the synthetic observations and their provenance
         if: always()
