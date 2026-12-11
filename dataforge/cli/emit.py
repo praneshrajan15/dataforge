@@ -30,8 +30,34 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from dataforge.engine.repair import RepairPipelineResult
+    from dataforge.invoice_reconciliation import (
+        InvoiceReconciliationReceipt,
+        InvoiceSourceAuthorization,
+    )
 
-__all__ = ["attest_result", "result_json", "write_attestation"]
+__all__ = ["attest_result", "invoice_repair_result", "result_json", "write_attestation"]
+
+
+def invoice_repair_result(
+    receipt: InvoiceReconciliationReceipt, policy: InvoiceSourceAuthorization | None
+) -> dict[str, Any]:
+    """Attach replay evidence when a reconciliation has a verified write to hand off."""
+    payload = receipt.model_dump(mode="json")
+    if receipt.status == "applied":
+        from dataforge.invoice_proof import InvoiceRepairProof
+
+        assert policy is not None
+        assert receipt.target_sha256 is not None and receipt.result_sha256 is not None
+        proof = InvoiceRepairProof(
+            issuer=policy.issuer,
+            edition=policy.edition,
+            issuer_sha256=policy.source_sha256,
+            before_sha256=receipt.target_sha256,
+            result_sha256=receipt.result_sha256,
+            keys=receipt.keys,
+        )
+        payload["invoice_proof"] = proof.model_dump(mode="json")
+    return payload
 
 
 def result_json(result: RepairPipelineResult, *, attestation: dict[str, Any] | None = None) -> str:

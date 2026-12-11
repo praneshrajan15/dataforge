@@ -10,7 +10,9 @@ import io
 import json
 import os
 import re
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal, Self
 
@@ -156,17 +158,30 @@ def _save_record(path: Path, record: dict[str, object]) -> None:
     atomic_write_bytes(path, json.dumps(record, sort_keys=True).encode("utf-8"))
 
 
-def _csv_after_edits(batch: ApprovedBatch, before: bytes) -> bytes:
-    reader = csv.reader(io.StringIO(before.decode("utf-8-sig"), newline=""), strict=True)
+def _csv_after_edits(
+    before: bytes,
+    edits: Sequence[ApprovedEdit],
+    *,
+    expected_sha256: str | None,
+    preserve_fields: bool = False,
+) -> bytes:
+    text = before.decode("utf-8-sig")
+    stream = io.StringIO(text, newline="")
+    reader = csv.reader(stream, strict=True)
     columns = next(reader, [])
-    rows = list(reader)
+    boundaries = [stream.tell()]
+    rows = []
+    for row in reader:
+        rows.append(row)
+        if preserve_fields:
+            boundaries.append(stream.tell())
     if not columns or len(set(columns)) != len(columns):
         raise ValueError("CSV must have a header with unique column names.")
     if any(len(row) != len(columns) for row in rows):
         raise ValueError("CSV has a record with a different width from its header.")
     positions = {column: index for index, column in enumerate(columns)}
     conflicts = []
-    for edit in batch.edits:
+    for edit in edits:
         assert edit.row is not None
         position = positions.get(edit.column)
         if position is None or edit.row >= len(rows):
@@ -179,10 +194,23 @@ def _csv_after_edits(batch: ApprovedBatch, before: bytes) -> bytes:
             )
     if conflicts:
         raise ValueError("Stale batch. " + "; ".join(conflicts))
-    if hashlib.sha256(before).hexdigest() != batch.source_sha256:
+    if hashlib.sha256(before).hexdigest() != expected_sha256:
         raise ValueError("The CSV snapshot changed. Review its row positions again.")
 
-    for edit in batch.edits:
+    if preserve_fields:
+        edits_by_row: dict[int, dict[int, str]] = {}
+        for edit in edits:
+            assert edit.row is not None
+            edits_by_row.setdefault(edit.row, {})[positions[edit.column]] = edit.new_value
+        chunks = [text[: boundaries[0]]]
+        for row_index, (start, end) in enumerate(pairwise(boundaries)):
+            raw = text[start:end]
+            row_edits = edits_by_row.get(row_index)
+            chunks.append(_replace_csv_fields(raw, len(columns), row_edits) if row_edits else raw)
+        bom = codecs.BOM_UTF8 if before.startswith(codecs.BOM_UTF8) else b""
+        return bom + "".join(chunks).encode("utf-8")
+
+    for edit in edits:
         assert edit.row is not None
         rows[edit.row][positions[edit.column]] = edit.new_value
     output = io.StringIO(newline="")
@@ -193,7 +221,37 @@ def _csv_after_edits(batch: ApprovedBatch, before: bytes) -> bytes:
     return bom + output.getvalue().encode("utf-8")
 
 
-def _execute_csv(batch: ApprovedBatch, path: Path, record: dict[str, object], *, undo: bool) -> str:
+_CSV_FIELD = re.compile(r'(?:"(?:[^"]|"")*"|[^,\r\n]*)(,|\r\n|\r|\n|$)')
+
+
+def _replace_csv_fields(record: str, width: int, edits: dict[int, str]) -> str:
+    """Replace only the authorized tokens in a previously parsed CSV record."""
+    pieces: list[str] = []
+    cursor = 0
+    for position in range(width):
+        match = _CSV_FIELD.match(record, cursor)
+        if match is None or (match[1] == ",") != (position < width - 1):
+            raise ValueError("Cannot preserve the original CSV field boundaries.")
+        if position in edits:
+            output = io.StringIO(newline="")
+            csv.writer(output).writerow([edits[position]])
+            pieces.extend((output.getvalue()[:-2], match[1]))
+        else:
+            pieces.append(match[0])
+        cursor = match.end()
+    if cursor != len(record):
+        raise ValueError("Cannot preserve the original CSV record boundary.")
+    return "".join(pieces)
+
+
+def _execute_csv(
+    batch: ApprovedBatch,
+    path: Path,
+    record: dict[str, object],
+    *,
+    undo: bool,
+    check_source: Callable[[], None] | None = None,
+) -> str:
     target = Path(batch.target)
     status = record["status"]
     if status in {"apply_pending", "undo_pending"}:
@@ -230,13 +288,26 @@ def _execute_csv(batch: ApprovedBatch, path: Path, record: dict[str, object], *,
                 raise ValueError("The recorded CSV snapshot does not match the approval.")
             record["status"] = "undo_pending"
         else:
-            result = _csv_after_edits(batch, current)
+            authority = record.get("source_authorization")
+            result = _csv_after_edits(
+                current,
+                batch.edits,
+                expected_sha256=batch.source_sha256,
+                preserve_fields=authority is not None,
+            )
+            if check_source is not None:
+                check_source()
             record["before_bytes"] = base64.b64encode(current).decode("ascii")
             record["after_sha256"] = hashlib.sha256(result).hexdigest()
             record["status"] = "apply_pending"
         _save_record(path, record)
         try:
             atomic_write_bytes(target, result)
+            if record.get("source_authorization") is not None and target.read_bytes() != result:
+                raise BatchOutcomeUnknownError(
+                    "The target readback differs from the journaled result. "
+                    "Check batch-status before continuing."
+                )
             record["status"] = "reverted" if undo else "applied"
             _save_record(path, record)
         except OSError as exc:
@@ -245,6 +316,35 @@ def _execute_csv(batch: ApprovedBatch, path: Path, record: dict[str, object], *,
                 "preserve the approval record for reconciliation."
             ) from exc
         return str(record["status"])
+
+
+def _execute_reconciled_csv(
+    batch: ApprovedBatch,
+    *,
+    state_root: Path,
+    source_authorization: dict[str, str],
+    check_source: Callable[[], None],
+) -> tuple[str, str]:
+    """Journal and execute edits derived from a validated issuer export."""
+    target = Path(batch.target)
+    if batch.backend != "csv" or target.resolve() != target:
+        raise ValueError("Reconciliation requires its original resolved CSV target.")
+    batch_id = batch.sha256()
+    path = _record_path(state_root, batch_id)
+    with source_path_lock(path):
+        if path.exists():
+            _, record = _read_record(path, batch_id)
+            if record.get("source_authorization") != source_authorization:
+                raise ValueError("The batch record has different source authority.")
+        else:
+            record = {
+                "batch": batch.model_dump(mode="json"),
+                "status": "approved",
+                "source_authorization": source_authorization,
+            }
+            _save_record(path, record)
+        status = _execute_csv(batch, path, record, undo=False, check_source=check_source)
+        return status, str(record["after_sha256"])
 
 
 def execute_approved_batch(
@@ -270,6 +370,8 @@ def execute_approved_batch(
         ):
             raise ValueError("The approved target does not match this invocation.")
         if batch.backend == "csv":
+            if not undo and record.get("source_authorization") is not None:
+                raise ValueError("Run reconcile-csv with the operator's source authorization.")
             return _execute_csv(batch, path, record, undo=undo)
 
         from dataforge.stores.approved_duckdb import apply_approved_duckdb, undo_approved_duckdb

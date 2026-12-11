@@ -12,6 +12,7 @@ from mcp.types import ToolAnnotations
 
 from dataforge_mcp.tools import (
     _allowed_roots,
+    _ensure_under_allowed_root,
     _resolve_csv_path,
     configure_mcp_security,
     dataforge_agent_repair,
@@ -42,9 +43,18 @@ _REVERSIBLE_WRITE_ANNOTATIONS = ToolAnnotations(
 
 
 def create_server(
-    *, host: str = "127.0.0.1", port: int = 8000, approval_root: Path | None = None
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    approval_root: Path | None = None,
+    invoice_authorization: Path | None = None,
+    invoice_report_authorization: Path | None = None,
 ) -> FastMCP:
     """Create a FastMCP server with all DataForge tools registered."""
+    if invoice_authorization is not None and approval_root is None:
+        raise ValueError("Invoice reconciliation requires an operator approval directory.")
+    if invoice_report_authorization is not None and approval_root is None:
+        raise ValueError("Invoice report verification requires an operator approval directory.")
     mcp = FastMCP(
         "DataForge",
         instructions=(
@@ -96,6 +106,77 @@ def create_server(
             except (OSError, ValueError, SourceLockError, csv.Error) as exc:
                 return {"status": "held", "reason": str(exc), "digest": digest}
             return {"status": status, "digest": digest}
+
+        if invoice_authorization is not None:
+            from dataforge.cli.emit import invoice_repair_result
+            from dataforge.invoice_reconciliation import (
+                InvoiceSourceAuthorization,
+                reconcile_invoice_csv,
+            )
+
+            policy = InvoiceSourceAuthorization.load(invoice_authorization, state_root=state_root)
+            _resolve_csv_path(policy.target)
+
+            @mcp.tool(
+                name="dataforge_reconcile_csv",
+                description="Reconcile the single CSV configured by the local operator.",
+                annotations=_REVERSIBLE_WRITE_ANNOTATIONS,
+            )
+            def reconcile_csv(
+                mode: Literal["preview", "apply"] = "preview",
+                expected_target_sha256: str | None = None,
+            ) -> dict[str, object]:
+                receipt = reconcile_invoice_csv(
+                    policy,
+                    state_root=state_root,
+                    mode=mode,
+                    expected_target_sha256=expected_target_sha256,
+                )
+                return invoice_repair_result(receipt, policy)
+
+        if invoice_report_authorization is not None:
+            from dataforge.invoice_report import (
+                InvoiceReportAuthorization,
+                InvoiceReportReceipt,
+                verify_invoice_report,
+            )
+
+            report_contract = invoice_report_authorization.absolute()
+
+            def load_report_policy() -> InvoiceReportAuthorization:
+                try:
+                    policy = InvoiceReportAuthorization.load(report_contract, state_root=state_root)
+                    for path in (policy.staged, policy.recipient):
+                        _ensure_under_allowed_root(Path(path))
+                except (OSError, RuntimeError) as exc:
+                    raise ValueError(f"Could not load invoice report authorization. {exc}") from exc
+                return policy
+
+            load_report_policy()
+
+            @mcp.tool(
+                name="dataforge_verify_invoice_report",
+                description="Verify the configured invoice report or read back its recipient copy.",
+                annotations=_READ_ANNOTATIONS,
+            )
+            def verify_report(
+                phase: Literal["staged", "delivered"] = "staged",
+                expected_stage_token: str | None = None,
+            ) -> dict[str, object]:
+                try:
+                    report_policy = load_report_policy()
+                except ValueError:
+                    return InvoiceReportReceipt(
+                        status="unverified",
+                        code="invalid_authorization",
+                        reason="The report authorization is unavailable or uses disallowed paths.",
+                    ).model_dump(mode="json")
+                return verify_invoice_report(
+                    report_policy,
+                    state_root=state_root,
+                    phase=phase,
+                    expected_stage_token=expected_stage_token,
+                ).model_dump(mode="json")
 
         return mcp
 
@@ -174,10 +255,30 @@ def serve(
     enable_apply: bool = False,
     allowed_roots: list[str] | None = None,
     approval_root: Path | None = None,
+    invoice_authorization: Path | None = None,
+    invoice_report_authorization: Path | None = None,
 ) -> None:
     """Run the DataForge MCP server."""
     configure_mcp_security(enable_apply=enable_apply, allowed_roots=allowed_roots)
-    server = create_server(host=host, port=port, approval_root=approval_root)
+    if invoice_authorization is not None and (
+        approval_root is None or enable_apply or transport != "stdio" or not allowed_roots
+    ):
+        raise ValueError(
+            "Invoice reconciliation requires stdio approval mode with an allowed root."
+        )
+    if invoice_report_authorization is not None and (
+        approval_root is None or enable_apply or transport != "stdio" or not allowed_roots
+    ):
+        raise ValueError(
+            "Invoice report verification requires stdio approval mode with an allowed root."
+        )
+    server = create_server(
+        host=host,
+        port=port,
+        approval_root=approval_root,
+        invoice_authorization=invoice_authorization,
+        invoice_report_authorization=invoice_report_authorization,
+    )
     server.run(transport=transport)
 
 
@@ -210,6 +311,16 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Serve only operator-approved writes from this local directory over stdio.",
     )
+    serve_parser.add_argument(
+        "--invoice-authorization",
+        type=Path,
+        help="Enable reconciliation using this operator-owned authorization file.",
+    )
+    serve_parser.add_argument(
+        "--invoice-report-authorization",
+        type=Path,
+        help="Enable invoice report verification using this operator-owned authorization file.",
+    )
     return parser
 
 
@@ -233,6 +344,8 @@ def main(argv: list[str] | None = None) -> None:
                 enable_apply=args.enable_apply,
                 allowed_roots=args.allowed_roots,
                 approval_root=args.approval_root,
+                invoice_authorization=args.invoice_authorization,
+                invoice_report_authorization=args.invoice_report_authorization,
             )
         except ValueError as exc:
             parser.error(str(exc))

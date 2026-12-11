@@ -79,7 +79,40 @@
   ],
   "dataforge/approved_batch.py": {
     "direct_tests": [
-      "tests/integration/test_approved_batch.py"
+      "tests/integration/test_approved_batch.py",
+      "tests/integration/test_invoice_reconciliation.py",
+      "tests/integration/test_invoice_proof.py"
+    ]
+  },
+  "dataforge/cli/reconcile_csv.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_reconciliation.py",
+      "tests/integration/test_invoice_proof.py",
+      "tests/integration/test_write_surfaces_emit_proof.py"
+    ]
+  },
+  "dataforge/cli/verify_invoice_report.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_report.py",
+      "tests/integration/test_invoice_report_sqlite.py"
+    ]
+  },
+  "dataforge/invoice_reconciliation.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_reconciliation.py",
+      "tests/integration/test_invoice_proof.py",
+      "tests/integration/test_invoice_report.py"
+    ]
+  },
+  "dataforge/invoice_proof.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_proof.py"
+    ]
+  },
+  "dataforge/invoice_report.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_report.py",
+      "tests/integration/test_invoice_report_sqlite.py"
     ]
   },
   "dataforge/stores/approved_duckdb.py": {

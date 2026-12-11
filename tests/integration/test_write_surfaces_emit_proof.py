@@ -44,7 +44,9 @@ _CLI_DIR = _REPO_ROOT / "dataforge" / "cli"
 # The one shared emitter. A surface that does not reach this module cannot be emitting a
 # statement, whatever else it prints.
 _EMITTER_MODULE = "dataforge.cli.emit"
-_EMITTER_NAMES = frozenset({"attest_result", "result_json", "write_attestation"})
+_EMITTER_NAMES = frozenset(
+    {"attest_result", "invoice_repair_result", "result_json", "write_attestation"}
+)
 
 
 def _write_commands() -> list[str]:

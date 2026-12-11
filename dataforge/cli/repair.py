@@ -60,6 +60,8 @@ def _resolve_gazetteer(
     gazetteer_path: Path | None,
     key_columns: list[str] | None,
     value_columns: list[str] | None,
+    *,
+    write_csv: bool,
 ) -> ReferenceGazetteer | None:
     """Resolve an optional ReferenceGazetteer CSV."""
     if gazetteer_path is None:
@@ -71,6 +73,7 @@ def _resolve_gazetteer(
         resolved,
         key_columns=key_columns or None,
         value_columns=value_columns or None,
+        require_explicit_write_mapping=write_csv,
     )
 
 
@@ -550,7 +553,12 @@ def repair(
     try:
         parsed_schema = _resolve_schema(schema)
         constraints_artifact, constraints_sha256 = _resolve_constraints(constraints)
-        resolved_gazetteer = _resolve_gazetteer(gazetteer, gazetteer_key, gazetteer_value)
+        resolved_gazetteer = _resolve_gazetteer(
+            gazetteer,
+            gazetteer_key,
+            gazetteer_value,
+            write_csv=apply and not is_table_store_uri(path),
+        )
         if is_table_store_uri(path):
             if constraints_artifact is not None:
                 raise typer.BadParameter(

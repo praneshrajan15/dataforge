@@ -361,12 +361,23 @@ def _load_optional_schema(raw_path: object) -> Schema | None:
     return load_schema(schema_path)
 
 
-def _load_optional_gazetteer(raw_path: str | None) -> ReferenceGazetteer | None:
+def _load_optional_gazetteer(
+    raw_path: str | None,
+    key_columns: list[str] | None,
+    value_columns: list[str] | None,
+    *,
+    write_csv: bool,
+) -> ReferenceGazetteer | None:
     """Load an optional ReferenceGazetteer CSV path under the MCP root allowlist."""
     if raw_path is None:
         return None
     gazetteer_path = _resolve_csv_path(raw_path)
-    return ReferenceGazetteer.from_csv(gazetteer_path)
+    return ReferenceGazetteer.from_csv(
+        gazetteer_path,
+        key_columns=key_columns,
+        value_columns=value_columns,
+        require_explicit_write_mapping=write_csv,
+    )
 
 
 def _issue_to_result(issue: Issue) -> IssueResult:
@@ -667,6 +678,8 @@ def dataforge_apply_repairs(
     mode: Literal["dry_run", "apply"],
     schema_path: str | None = None,
     gazetteer_path: str | None = None,
+    gazetteer_key: list[str] | None = None,
+    gazetteer_value: list[str] | None = None,
 ) -> TxnReceipt:
     """Detect, verify, and optionally apply DataForge repairs to a CSV file.
 
@@ -697,7 +710,9 @@ def dataforge_apply_repairs(
             mode=mode,
             schema=_load_optional_schema(schema_path),
             allow_llm=False,
-            gazetteer=_load_optional_gazetteer(gazetteer_path),
+            gazetteer=_load_optional_gazetteer(
+                gazetteer_path, gazetteer_key, gazetteer_value, write_csv=mode == "apply"
+            ),
         )
     )
     receipt = result.receipt
@@ -821,6 +836,8 @@ def dataforge_verify_and_apply(
     confirm: bool = False,
     allow_unproven: bool = False,
     gazetteer_path: str | None = None,
+    gazetteer_key: list[str] | None = None,
+    gazetteer_value: list[str] | None = None,
 ) -> VerifyAndApplyReceipt:
     """Verify externally-proposed cell fixes and apply only the proven ones.
 
@@ -847,7 +864,12 @@ def dataforge_verify_and_apply(
             "DATAFORGE_MCP_ENABLE_APPLY=1."
         )
     schema = _load_optional_schema(schema_path)
-    gazetteer = _load_optional_gazetteer(gazetteer_path)
+    gazetteer = _load_optional_gazetteer(
+        gazetteer_path,
+        gazetteer_key,
+        gazetteer_value,
+        write_csv=mode == "apply" and not is_table_store_uri(path),
+    )
     external_fixes = [_build_external_fix(spec) for spec in fixes]
     if is_table_store_uri(path):
         default_id = (

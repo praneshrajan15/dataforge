@@ -53,6 +53,30 @@ dataforge-mcp serve --allowed-root /path/to/csv/workspace --enable-apply
 
 ## Tools
 
+### Reconcile one authorized invoice export
+
+Install the candidate core and MCP wheels from the same checkout for the
+invoice tools in this section. Launch the local approval server with
+`--invoice-authorization` pointing to an operator-owned contract under
+`--approval-root`. The resulting
+`dataforge_reconcile_csv` tool previews or commits reconciliations for that
+contract. The client selects the mode from the tool arguments.
+[Authorization and commands](../specs/SPEC_invoice_reconciliation.md)
+
+### Verify a complete invoice report
+
+Start the local stdio server with a private report contract and an allowed data
+root that contains the staged and recipient CSVs.
+
+```bash
+dataforge-mcp serve --allowed-root /path/to/data --approval-root /path/to/operator-state --invoice-report-authorization /path/to/operator-state/report.json
+```
+
+Call `dataforge_verify_invoice_report` with `phase="staged"` to obtain the
+stage token. After delivery, call it with `phase="delivered"` and pass that token
+as `expected_stage_token`. The server checks the recipient path designated by
+the operator. [Report authorization and delivery checks](../specs/SPEC_invoice_report.md)
+
 ### Execute an approved batch
 
 Since 0.1.1, an operator can start a local stdio server that offers
@@ -144,3 +168,7 @@ dataforge-mcp-v*
 
 The package depends on `dataforge_07` and the official Python `mcp` SDK; it does
 not vendor DataForge or add MCP dependencies to the core package.
+
+Publish and verify the compatible core release before publishing its MCP
+companion. The invoice commands require core 0.1.5 or later. For candidate
+testing, install both wheels from the same checkout to exercise the intended pair.

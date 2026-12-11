@@ -136,12 +136,13 @@ class ReferenceGazetteer:
         key_columns: Sequence[str] | None = None,
         value_columns: Sequence[str] | None = None,
         name: str | None = None,
+        require_explicit_write_mapping: bool = False,
     ) -> ReferenceGazetteer:
         """Load and validate a governed reference gazetteer from a UTF-8 CSV file.
 
         When ``key_columns`` and ``value_columns`` are omitted, the first CSV header
         column is used as the determinant key and all remaining columns as dependent
-        value columns.
+        value columns. CSV writers can require an explicit mapping for wider files.
         """
         csv_path = Path(path)
         if csv_path.suffix.lower() in {".parquet", ".jsonl", ".ndjson"}:
@@ -155,6 +156,20 @@ class ReferenceGazetteer:
                 reader = csv.DictReader(handle)
                 fieldnames = [str(f).strip() for f in (reader.fieldnames or []) if str(f).strip()]
                 records = list(reader)
+        if (
+            require_explicit_write_mapping
+            and len(fieldnames) > 2
+            and not (
+                key_columns
+                and value_columns
+                and all(c.strip() for c in (*key_columns, *value_columns))
+            )
+        ):
+            raise ValueError(
+                "A reference with more than two columns requires explicit key and writable "
+                "columns for apply. Set --gazetteer-key and --gazetteer-value on CLI, "
+                "or gazetteer_key and gazetteer_value in MCP."
+            )
         resolved_keys = list(key_columns) if key_columns else fieldnames[:1]
         resolved_vals = (
             list(value_columns)

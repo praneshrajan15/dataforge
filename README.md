@@ -43,6 +43,33 @@ The guidance below applies to version 0.1.0 of each installed distribution.
 The following API and CLI examples describe the source checkout. Check the tools
 and commands exposed by an installed release before using them.
 
+## Reconcile a disposable invoice CSV
+
+Use one operator-authorized issuer export to compare gross USD invoice totals by
+invoice ID, currency and revision. Preview the result or apply supported corrections
+without reviewing each row. Missing or contradictory evidence holds the entire target.
+The CLI and local MCP server share the same operation and journal.
+
+```bash
+dataforge reconcile-csv /absolute/operator/reconciliation.json --state-root /absolute/operator
+```
+
+[Authorization, commands and recovery](specs/SPEC_invoice_reconciliation.md)
+
+## Verify a complete invoice report
+
+Check staging against an independent closed invoice register and the issuer's
+amount export. Save the stage token, then use it to verify the separate recipient
+CSV after delivery. The result identifies the observed bytes and the invoices
+that meet the review threshold.
+
+```bash
+dataforge verify-invoice-report /absolute/operator/report.json --state-root /absolute/operator
+dataforge verify-invoice-report /absolute/operator/report.json --state-root /absolute/operator --phase delivered --expect-stage-token STAGE_TOKEN
+```
+
+[Report authorization and delivery checks](specs/SPEC_invoice_report.md)
+
 ## Approve an exact batch in 0.1.1
 
 Use this workflow when several edits must land together. The data owner chooses
