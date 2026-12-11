@@ -1,0 +1,54 @@
+name: Invoice reconciliation
+
+on:
+  push:
+    branches: ["codex/invoice-reconciliation"]
+  pull_request:
+    paths:
+      - "dataforge/invoice_reconciliation.py"
+      - "dataforge/approved_batch.py"
+      - "dataforge/gazetteer.py"
+      - "dataforge/cli/**"
+      - "dataforge-mcp/**"
+      - "tests/integration/test_invoice_reconciliation.py"
+      - ".github/workflows/invoice-reconciliation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  disposable-csv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      DATAFORGE_RECONCILE_INSTALLED: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the candidate core and MCP distributions
+        run: python -m pip install . ./dataforge-mcp pytest pytest-xdist duckdb
+      - name: Check reconciliation and existing write decisions
+        run: >-
+          python -m pytest -o addopts="" -q
+          tests/integration/test_invoice_reconciliation.py
+          tests/integration/test_approved_batch.py
+          tests/integration/test_autoapply_decision_table.py
+          tests/unit/test_gazetteer.py
+          --junitxml=reconciliation.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reconciliation-${{ matrix.os }}-${{ matrix.python }}
+          path: reconciliation.xml

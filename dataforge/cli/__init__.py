@@ -49,6 +49,7 @@ _LAZY_COMMANDS: Final[dict[str, str]] = {
     "quickstart": "dataforge.cli.quickstart:quickstart",
     "repair": "dataforge.cli.repair:repair",
     "verify-apply": "dataforge.cli.verify_apply:verify_apply",
+    "reconcile-csv": "dataforge.cli.reconcile_csv:reconcile_csv",
     "approve-batch": "dataforge.cli.approved_batch:approve_batch",
     "apply-batch": "dataforge.cli.approved_batch:apply_batch",
     "undo-batch": "dataforge.cli.approved_batch:undo_batch",

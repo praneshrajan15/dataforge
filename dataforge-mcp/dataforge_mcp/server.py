@@ -42,9 +42,15 @@ _REVERSIBLE_WRITE_ANNOTATIONS = ToolAnnotations(
 
 
 def create_server(
-    *, host: str = "127.0.0.1", port: int = 8000, approval_root: Path | None = None
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    approval_root: Path | None = None,
+    invoice_authorization: Path | None = None,
 ) -> FastMCP:
     """Create a FastMCP server with all DataForge tools registered."""
+    if invoice_authorization is not None and approval_root is None:
+        raise ValueError("Invoice reconciliation requires an operator approval directory.")
     mcp = FastMCP(
         "DataForge",
         instructions=(
@@ -96,6 +102,31 @@ def create_server(
             except (OSError, ValueError, SourceLockError, csv.Error) as exc:
                 return {"status": "held", "reason": str(exc), "digest": digest}
             return {"status": status, "digest": digest}
+
+        if invoice_authorization is not None:
+            from dataforge.invoice_reconciliation import (
+                InvoiceSourceAuthorization,
+                reconcile_invoice_csv,
+            )
+
+            policy = InvoiceSourceAuthorization.load(invoice_authorization, state_root=state_root)
+            _resolve_csv_path(policy.target)
+
+            @mcp.tool(
+                name="dataforge_reconcile_csv",
+                description="Reconcile the single CSV configured by the local operator.",
+                annotations=_REVERSIBLE_WRITE_ANNOTATIONS,
+            )
+            def reconcile_csv(
+                mode: Literal["preview", "apply"] = "preview",
+                expected_target_sha256: str | None = None,
+            ) -> dict[str, object]:
+                return reconcile_invoice_csv(
+                    policy,
+                    state_root=state_root,
+                    mode=mode,
+                    expected_target_sha256=expected_target_sha256,
+                ).model_dump(mode="json")
 
         return mcp
 
@@ -174,10 +205,22 @@ def serve(
     enable_apply: bool = False,
     allowed_roots: list[str] | None = None,
     approval_root: Path | None = None,
+    invoice_authorization: Path | None = None,
 ) -> None:
     """Run the DataForge MCP server."""
     configure_mcp_security(enable_apply=enable_apply, allowed_roots=allowed_roots)
-    server = create_server(host=host, port=port, approval_root=approval_root)
+    if invoice_authorization is not None and (
+        approval_root is None or enable_apply or transport != "stdio" or not allowed_roots
+    ):
+        raise ValueError(
+            "Invoice reconciliation requires stdio approval mode with an allowed root."
+        )
+    server = create_server(
+        host=host,
+        port=port,
+        approval_root=approval_root,
+        invoice_authorization=invoice_authorization,
+    )
     server.run(transport=transport)
 
 
@@ -210,6 +253,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Serve only operator-approved writes from this local directory over stdio.",
     )
+    serve_parser.add_argument(
+        "--invoice-authorization",
+        type=Path,
+        help="Enable reconciliation using this operator-owned authorization file.",
+    )
     return parser
 
 
@@ -233,6 +281,7 @@ def main(argv: list[str] | None = None) -> None:
                 enable_apply=args.enable_apply,
                 allowed_roots=args.allowed_roots,
                 approval_root=args.approval_root,
+                invoice_authorization=args.invoice_authorization,
             )
         except ValueError as exc:
             parser.error(str(exc))

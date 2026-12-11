@@ -43,6 +43,14 @@ The guidance below applies to version 0.1.0 of each installed distribution.
 The following API and CLI examples describe the source checkout. Check the tools
 and commands exposed by an installed release before using them.
 
+## Reconcile a disposable invoice CSV
+
+Use one operator-authorized issuer export to compare gross USD invoice totals by
+invoice ID, currency and revision. Preview the result or apply supported corrections
+without reviewing each row. Missing or contradictory evidence holds the entire target.
+The CLI and local MCP server share the same operation and journal.
+[Authorization, commands and recovery](specs/SPEC_invoice_reconciliation.md)
+
 ## Approve an exact batch in 0.1.1
 
 Use this workflow when several edits must land together. The data owner chooses

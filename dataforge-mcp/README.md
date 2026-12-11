@@ -53,6 +53,14 @@ dataforge-mcp serve --allowed-root /path/to/csv/workspace --enable-apply
 
 ## Tools
 
+### Reconcile one authorized invoice export
+
+Launch the local approval server with `--invoice-authorization` pointing to an
+operator-owned contract under `--approval-root`. The resulting
+`dataforge_reconcile_csv` tool previews or commits reconciliations for that
+contract. The client selects the mode from the tool arguments.
+[Authorization and commands](../specs/SPEC_invoice_reconciliation.md)
+
 ### Execute an approved batch
 
 Since 0.1.1, an operator can start a local stdio server that offers
