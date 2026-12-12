@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 import urllib.request
 from collections import Counter, defaultdict
@@ -108,8 +109,6 @@ def audit(con):
     for name in LABELS:
         field = "NULL" if name == "null" else "record_id_eia"
         records = rows(f"select record_id_ferc1, {field} from labels_{name}")
-        import re
-
         for f, e in records:
             if not f:
                 raise ValueError("Missing FERC key")
@@ -201,6 +200,8 @@ def main():
         raise SystemExit("Hosted runner required")
     import duckdb
 
+    from .crosswalk import audit_crosswalk
+
     with tempfile.TemporaryDirectory() as tmp, duckdb.connect() as con:
         con.execute("set threads=2")
         con.execute("set memory_limit='3GB'")
@@ -215,6 +216,12 @@ def main():
             "counts": audit(con),
         }
         print(json.dumps(report["counts"], sort_keys=True))
+        report["alternate"] = audit_crosswalk(con, Path(tmp))
+        print(
+            json.dumps(
+                {k: v for k, v in report["alternate"].items() if k != "files"}, sort_keys=True
+            )
+        )
         Path("audit.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
 
