@@ -1,6 +1,6 @@
 // Runs only in the disposable hosted build. No networked bank, uploaded data or live site.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
@@ -13,16 +13,20 @@ const login = { password: randomUUID() };
 const browser = await chromium.launch();
 const trace = {
   revision: REVISION, candidate: GITHUB_SHA, run: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT,
-  browser: browser.version(), instance: randomUUID(), events: [],
+  browser: browser.version(), instance: randomUUID(), order:process.env.SPLIT_ORDER, events: [],
 };
+const digest = x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+trace.head=digest({...trace});
 const save = () => writeFileSync(OUT+'/incident.json', JSON.stringify(trace, null, 2));
 const event = (name, fields={}) => {
   console.log(name);
-  trace.events.push({name,...fields});
+  const record={name,...fields};
+  trace.head=digest([trace.head,record]);
+  trace.events.push(record);
   save();
 };
-async function waitFor(test, label) {
-  for(let i=0;i<100;i++){
+async function waitFor(test, label, attempts=100) {
+  for(let i=0;i<attempts;i++){
     const value = await test();
     if(value) return value;
     await sleep(200);
@@ -33,6 +37,7 @@ const date = new Date().toISOString().slice(0,10);
 const purchase = {transactionId:'booked-1',booked:true,date,postedDate:date,
   sortOrder:1, payeeName:'Corner Store', notes:'',transactionAmount:{amount:'-30.00',currency:'USD'}};
 let armed = false;
+let feed=[purchase];
 const arrivals = new Set();
 let exchangeBlocked = false;
 let file, account;
@@ -56,7 +61,7 @@ async function client(name) {
         while(arrivals.size<2 && armed) await sleep(25);
         exchangeBlocked=true;
       }
-      const all = batch || armed ? [purchase] : [];
+      const all = batch || armed ? feed : [];
       const response = {transactions:{all,booked:all,pending:[]},balances:[],startingBalance:all.length?7000:10000};
       return route.fulfill({json:{status:'ok',data:batch?{synthetic:response}:response}});
     }
@@ -106,7 +111,8 @@ async function incident(){
   }
   armed=true;
   await Promise.all([a.reload(),b.reload()]);
-  await waitFor(()=>arrivals.size===2,'two automatic requests');
+  // v26.11 checks once a minute and may mount before the linked accounts are ready.
+  await waitFor(()=>arrivals.size===2,'two automatic requests',475);
   const rows=await Promise.all([a,b].map(c=>waitFor(async()=>candidates(await c.txs())[0],'import '+c.name)));
   armed=false;
   assert.notEqual(rows[0].id,rows[1].id);
@@ -114,7 +120,19 @@ async function incident(){
     [a,b]=[b,a];
     rows.reverse();
   }
-  event('distinct local identities',{rows});
+  const initial = await Promise.all([a.read(),b.read()]);
+  const origins = rows.map((t,i)=>{
+    const link=initial[i].accounts.find(x=>x.id===account);
+    assert.equal(link.account_id,'synthetic');
+    assert.equal(t.amount,-3000);
+    assert.equal(t.imported_id,purchase.transactionId);
+    assert.equal(t.date,purchase.date);
+    return {row:t.id,source:{account,connection:link.bank,provider_id:purchase.transactionId,
+      amount:t.amount,date:purchase.date,currency:purchase.transactionAmount.currency,
+      payee:purchase.payeeName,posted:purchase.booked},
+      initial_notes:t.notes||null,initial_category:t.category||null};
+  });
+  event('distinct local identities',{rows,origins});
   const cats=(await a.call('api/categories-get',{})).filter(c=>!c.is_income&&!c.hidden);
   const categories=cats.slice(0,2);
   assert.equal(categories.length,2);
@@ -130,12 +148,35 @@ async function incident(){
   const observed=await a.read();
   event('merged budget',{observed,a:await a.txs(),b:await b.txs()});
   console.log('observed copies', candidates(await a.txs()).length);
-  return {a,b,account,rows,categories,file,client,purchase,event,observed};
+  return {a,b,account,rows,categories,file,client,purchase,event,observed,origins};
+}
+
+async function memoControl({a,b,account}) {
+  const second={...purchase,transactionId:'memo-2',payeeName:'Tea Shop',notes:'Provider memo',
+    transactionAmount:{currency:'USD',amount:'-1.00'}};
+  feed=[second];
+  const row=async c=>(await c.txs()).find(t=>t.imported_id===second.transactionId);
+  const download=async()=>{
+    const result=await a.call('simplefin-batch-sync',{ids:[account]});
+    assert.equal(result[0].res.errors.length,0);
+    return row(a);
+  };
+  const fresh=await download();
+  assert.equal(fresh.notes,second.notes);
+  await a.call('transactions-batch-update',{updated:[{id:fresh.id,notes:null}]});
+  assert.equal((await row(a)).notes,null);
+  const replayed=await download();
+  await a.call('sync');
+  await b.call('sync');
+  event('one writer cleared memo',{initial:fresh.notes,cleared:null,replayed:replayed.notes,
+     sameRow:replayed.id===fresh.id,peer:(await row(b)).notes});
 }
 try{
   const state=await incident();
   await recover(state);
+  if(REVISION.startsWith('dff3837')) await memoControl(state);
   event('incident completed');
+  console.log('Observation digest',trace.head);
 }finally{
   armed=false;
   exchangeBlocked=false;

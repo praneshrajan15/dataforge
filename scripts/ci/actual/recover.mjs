@@ -14,7 +14,7 @@ const active = s => s.transactions.filter(t=>!t.is_child && t.imported_id==='boo
 const balance = s => s.transactions.filter(t=>!t.is_child).reduce((v,t)=>v+t.amount,0);
 const note = r => r.notes || null;
 
-export async function recover({a,b,account,rows,categories,file,client,purchase,event,observed}) {
+export async function recover({a,b,account,rows,categories,file,client,purchase,event,observed,origins}) {
   const [left,right]=rows.map(t=>t.id);
   const sync = async () => { for(const c of [a,b,a,b]) await c.call('sync'); };
   const before=observed.transactions;
@@ -56,7 +56,7 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
   const historical=policies(input);
   event('retained fields',{input,historical});
   assert.equal(historical.dataforge.decision,'hold');
-  const instrumented={...input,origins:rows.map(t=>({row:t.id,source:source(t),initial_notes:note(t),initial_category:t.category||null}))};
+  const instrumented={...input,origins};
   const answers=policies(instrumented);
   event('with import records',{instrumented,answers});
   const readPair=async()=>{
@@ -65,9 +65,9 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
     return s;
   };
   const mutate = async diff => a.call('transactions-batch-update',diff);
-  const audit = async (arm,action,s) => {
+  const audit = async (arm,action,s,reader=b) => {
     event(arm+' '+action,{file,before:hash(before),actual:hash(s.transactions),outcome:classify(s),
-      transactions:s.transactions,receiver:await b.txs()});
+      transactions:s.transactions,receiver:await reader.txs()});
   };
   const restore=async post=>{
     const state=await readPair();
@@ -126,7 +126,7 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
   const third=await client('C');
   for(const c of [a,b,third]){
     const state=await c.read();
-    await audit(c.name,'reopen',state);
+    await audit(c.name,'reopen',state,c);
     assert.deepEqual(classify(state),expected);
   }
   const result=await a.call('simplefin-batch-sync',{ids:[account]});
@@ -136,7 +136,13 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
   await third.call('sync');
   for(const c of [a,b,third]){
     const state=await c.read();
-    await audit(c.name,'replay',state);
+    await audit(c.name,'replay',state,c);
     assert.deepEqual(classify(state),expected);
   }
+  await a.page.getByText('Checking',{exact:true}).first().click({timeout:12000});
+  const total=a.page.getByTestId('account-balance');
+  await total.waitFor({timeout:12000});
+  const table=a.page.getByTestId('transaction-table');
+  await table.getByText('Weekend shop',{exact:true}).first().waitFor({timeout:12000});
+  event('account screen',{balance:await total.innerText(),rows:await table.innerText()});
 }
