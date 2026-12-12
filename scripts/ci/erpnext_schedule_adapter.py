@@ -69,6 +69,7 @@ def snapshot(doc, payment, journal):
         or doc.is_return
         or doc.docstatus != 1
         or journal.docstatus != 2
+        or journal.company != doc.company
         or payment.docstatus != 1
         or payment.company != doc.company
         or len(payment.references) != 1
@@ -93,6 +94,16 @@ def snapshot(doc, payment, journal):
     )
     if [(dt, key, paise(amount), cur) for dt, key, amount, cur in entries] != expected:
         raise ScheduleConflictError("Unexpected ledger membership or amount")
+    if (
+        paise(ref.allocated_amount) != 1000
+        or paise(doc.grand_total) != 10000
+        or paise(doc.outstanding_amount) != 9000
+        or [r.payment_term for r in doc.payment_schedule]
+        != ["Basic Amount Receivable", "Tax Receivable"]
+        or [paise(r.payment_amount) for r in doc.payment_schedule] != [8475, 1525]
+        or ref.payment_term not in {r.payment_term for r in doc.payment_schedule}
+    ):
+        raise ScheduleConflictError("Source no longer matches this two-term experiment")
     terms = []
     for row in doc.payment_schedule:
         if (
@@ -219,8 +230,19 @@ def transact(doc, payment, journal, arm, approved, action, *, interrupt=False):
                 raise ScheduleConflictError("Missing or invalid repair")
             target = json.loads(canonical(current))
             for term in target["terms"]:
-                term["due"] = due[term["term"]]
-                term["paid"] = term["amount"] - term["due"]
+                # Check the submitted reference again at the last possible boundary.
+                # Even a faulty evaluator returning a balanced vector must not write it.
+                projected = due[term["term"]]
+                payment_ref = current["payments"][0]
+                credit = payment_ref["amount"] if payment_ref["term"] == term["term"] else 0
+                if (
+                    type(projected) is not int
+                    or projected < 0
+                    or projected + credit != term["amount"]
+                ):
+                    raise ScheduleConflictError("Proposal contradicts the submitted payment")
+                term["due"] = projected
+                term["paid"] = credit
         else:
             raise ValueError("Unknown operation")
         event = {

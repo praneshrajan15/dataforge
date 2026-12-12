@@ -244,6 +244,14 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
                 )
 
             previous = adapter.audit()
+            balanced_but_wrong = {"Basic Amount Receivable": 8000, "Tax Receivable": 1000}
+            with (
+                patch.object(adapter, "decide", return_value=("repair", balanced_but_wrong)),
+                self.assertRaisesRegex(adapter.ScheduleConflictError, "submitted payment"),
+            ):
+                write("apply")
+            self.assertEqual(reread(), before)
+            self.assertEqual(adapter.audit(), previous)
             with self.assertRaises(InterruptedError):
                 write("apply", interrupt=True)
             self.assertEqual(reread(), before)
@@ -315,6 +323,7 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
                 "events": adapter.audit()[0][len(previous[0]) :],
                 "journal_parent": previous[1],
                 "stale_approval_held": True,
+                "wrong_balanced_proposal_held": True,
                 "recovery_conflict_held": conflict,
                 "restored": restored,
                 "apply_seconds": duration,

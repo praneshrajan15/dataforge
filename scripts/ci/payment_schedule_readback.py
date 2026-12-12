@@ -31,6 +31,14 @@ def readback(folder):
     require((captured["payment_status"], captured["cancelled_status"]) == (1, 2), "statuses")
     reverse = read("reverse")
     require(reverse["original"] == reverse["both_cancelled"], "payment cancelled first")
+    require(
+        reverse["payment_cancelled"]["selector"] == [["Tax Receivable", 1000]], "reverse selector"
+    )
+    require(
+        reverse["both_cancelled"]["selector"]
+        == [["Basic Amount Receivable", 8475], ["Tax Receivable", 1525]],
+        "reverse final",
+    )
     previous = "0" * 64
     for label, kind in (("sales", "Sales Invoice"), ("purchase", "Purchase Invoice")):
         report = read(label)
@@ -39,6 +47,11 @@ def readback(folder):
             require(original == captured["history"]["cancelled"], "different source history")
         evidence = report["snapshot"]
         require(evidence["doctype"] == kind and evidence["complete"] is True, "scope")
+        require(evidence["currency"] == "INR" and evidence["gross"] == 10000, "gross")
+        require(
+            [row[1] for row in original["ledger"] if row[0] == kind] == [evidence["invoice"]],
+            "invoice identity",
+        )
         require(len(evidence["payments"]) == 1, "payment count")
         ref = evidence["payments"][0]
         require((ref["term"], ref["amount"]) == ("Tax Receivable", 1000), "attribution")
@@ -74,12 +87,18 @@ def readback(folder):
                 "operator readback",
             )
             require(trace["restored"] == original, "incomplete rollback")
-            require(trace["recovery_conflict_held"]["terms"][0][3] == 8474, "lost concurrent edit")
+            conflict = dict(
+                original,
+                terms=[["Basic Amount Receivable", 8475, 1, 8474], terms[1]],
+                selector=[["Basic Amount Receivable", 8474], expected[1]],
+            )
+            require(trace["recovery_conflict_held"] == conflict, "lost concurrent edit")
             require(trace["retry_writes"] == 0, "repeat write")
             for check in (
                 "interrupted_write_reverted",
                 "interrupted_recovery_reverted",
                 "stale_approval_held",
+                "wrong_balanced_proposal_held",
             ):
                 require(trace[check] is True, check)
             require(
