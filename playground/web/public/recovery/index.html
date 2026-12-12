@@ -4,7 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>One purchase, two devices · DataForge</title>
 <link rel="stylesheet" href="recovery.css">
-<script defer src="examples.js"></script><script defer src="receipts.js"></script><script defer src="recovery.js"></script>
+<script defer src="examples.js"></script><script defer src="receipts.js"></script>
+<script defer src="payee-results.js"></script><script defer src="recovery.js"></script>
 </head>
 <body>
 <header><div class="frame bar"><b><span class="mark">DF</span> DataForge</b><span>Financial repair &nbsp; / &nbsp; Actual Budget</span></div></header>
@@ -62,13 +63,25 @@
 <h3 id="decision"></h3><p id="detail"></p>
 <p class="hint" id="boundary"></p>
 <details><summary>Original split and note events</summary><ol id="events"></ol></details>
-<button id="save">Download snapshot</button> <button id="getlog">Download observations</button>
+<button id="save">Download snapshot</button> <button id="getlog">Download v1 observations</button>
 <pre id="json"></pre></div>
 </div></section>
+<section class="results" aria-labelledby="payee-title">
+<small>Actual Budget &nbsp; / &nbsp; Corrected payee experiment</small>
+<h2 id="payee-title">The balance was right. The name was wrong.</h2>
+<p>Every procedure below left $70.00 and the right note. Even when the stored purchase said Orchard Market, two stale split lines made Actual display Corner Store on all three lines.</p>
+<table id="observed">
+<caption id="observed-order"></caption>
+<thead><tr><th>Procedure</th><th>Stored purchase</th><th>Both splits</th><th>Account view</th></tr></thead>
+<tbody></tbody>
+</table>
+<p>Each link opens a hosted job. A script checked two reopened clients and a fresh client after another import, then read one account screen. The second native step corrected both lines. Ordinary Python and DataForge each did it in one batch. Both needed extra history.</p>
+<p class="hint">One synthetic incident in two ID orders. These results are fixed to the corrected payee case. Changing the case above only changes the preview.</p>
+</section>
 <section class="results">
 <small>Recorded in Actual &nbsp; · &nbsp; Two Chromium clients</small>
 <h2>A correct balance can hide a loss.</h2>
-<p>These observations cover the original split and note. The payee examples above are synthetic projections and are outside this table.</p>
+<p>This earlier experiment covers only the split and note. Neither device corrected the payee.</p>
 <div id="comparison"></div>
 <h3>Why ask how the row was created?</h3>
 <p>In a separate $1 test, the Duplicate command copied the bank ID and the complete bank response. The new row was uncleared. The original was cleared. Checking those two bank fields alone could erase a deliberate copy.</p>

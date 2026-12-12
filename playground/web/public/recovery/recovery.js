@@ -22,8 +22,37 @@ function save(data,name) {
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+function payeeComparison(order){
+  $('observed-order').textContent=(order==='first'?'Split':'Annotated')+' purchase has the smaller ID';
+  const body=$('observed').tBodies[0];
+  body.replaceChildren();
+  const before='48996748531', after='48997528780';
+  for(const [run,arm,title] of [
+    [after,'legacy','Original v1'],
+    [before,'native','Native Merge'],
+    [before,'ordinary','Python · parent only'],
+    [before,'dataforge','DataForge · parent only'],
+    [after,'manual','Merge + line correction'],
+    [after,'ordinary','Python · all lines'],
+    [after,'dataforge','DataForge · all lines'],
+  ]){
+    const observation=payeeResults[run][arm+'-'+order+'-base'];
+    const tr=body.insertRow();
+    const label=el('th','');
+    label.scope='row';
+    const link=el('a',title);
+    link.href='https://github.com/praneshrajan15/dataforge/actions/runs/'+run+'/job/'+observation.job;
+    label.append(link);
+    tr.append(label);
+    for(const field of ['parent','lines','screen']){
+      const value=observation[field];
+      tr.append(el('td',value,value==='Corner Store'?'lost':''));
+    }
+  }
+}
 function compare(){
   const order=$('order').value;
+  payeeComparison(order);
   const observed=receipts.base.grade;
   const table=$('comparison');
   table.replaceChildren();

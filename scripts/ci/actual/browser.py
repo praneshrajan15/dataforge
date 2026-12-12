@@ -20,6 +20,15 @@ with sync_playwright() as driver:
         expect(page.locator("#scenario")).to_have_value("payee")
         for order in ("first", "last"):
             page.locator("#order").select_option(order)
+            table = page.locator("#observed tbody tr")
+            expect(table).to_have_count(7)
+            expect(table.nth(3).locator("td")).to_have_text(
+                ["Orchard Market", "Corner Store", "Corner Store"]
+            )
+            expect(table.last.locator("td")).to_have_text(["Orchard Market"] * 3)
+            expect(page.locator("#observed-order")).to_contain_text(
+                "Split" if order == "first" else "Annotated"
+            )
             expect(page.locator("#legacy")).to_contain_text("Corner Store")
             expect(page.locator("#current")).to_contain_text("Orchard Market")
             page.locator("#run").click()

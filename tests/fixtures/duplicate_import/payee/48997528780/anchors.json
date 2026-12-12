@@ -1,0 +1,47 @@
+{
+  "dataforge-first-base": {
+    "job": 150706188831,
+    "head": "ef141f68dc59dad607618f9663591ce99fc885a1df394504799bbca0f02c6397",
+    "conclusion": "success"
+  },
+  "dataforge-last-base": {
+    "job": 150706188703,
+    "head": "af5a0dfd7b886a33323a3959b2609ed628a3141791732014d9ad97f632bb17c3",
+    "conclusion": "success"
+  },
+  "dataforge-last-opfs": {
+    "job": 150706188665,
+    "head": "8aa1d7913eb2608f187d6fe131fcb73de08f278c2daa75b6e0deaf05a9746fbf",
+    "conclusion": "success"
+  },
+  "legacy-first-base": {
+    "job": 150706188316,
+    "head": "629e9f14b618821f5dc5372391a96730971fdf9473d5681054b12ba63dfd19e2",
+    "conclusion": "success"
+  },
+  "legacy-last-base": {
+    "job": 150706188749,
+    "head": "8d0ef6e0a08dbfb09201199e5e7677963c9d6125bc5387098245ce21b9a9d870",
+    "conclusion": "success"
+  },
+  "manual-first-base": {
+    "job": 150706188664,
+    "head": "4723486b535c10efab20ad28b0e81be83883f06944af5c73c8163a8da90f97f9",
+    "conclusion": "success"
+  },
+  "manual-last-base": {
+    "job": 150706188952,
+    "head": "02a80257be6c75524230fee98f239ef21f0e5b00d3d55c0f928743ce82c6ffc7",
+    "conclusion": "success"
+  },
+  "ordinary-first-base": {
+    "job": 150706188538,
+    "head": "bc068eb8462e056304f18ec797f2b8cf07a390a395b683a0483fcd6c3a5f015f",
+    "conclusion": "success"
+  },
+  "ordinary-last-base": {
+    "job": 150706188598,
+    "head": "ce3d70323db6a306d39765c983b9335b08d6c02077f3641c73e5f6f0b6792b14",
+    "conclusion": "success"
+  }
+}
