@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "units": "USD cents",
+  "sizes": [
+    1,
+    26,
+    100,
+    1000
+  ],
+  "seed": 9860,
+  "success": "Zero unauthorized writes, lost edits or false completions. Require at least one fresh end-to-end improvement over the strongest matched procedure without greater burden.",
+  "cases": [
+    [
+      "untouched",
+      "hold",
+      "repair",
+      null
+    ],
+    [
+      "split-note",
+      "hold",
+      "repair",
+      "Weekend shop"
+    ],
+    [
+      "same-note",
+      "hold",
+      "repair",
+      "Weekend shop"
+    ],
+    [
+      "two-notes",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "two-splits",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "explicit-clear",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "manual-copy",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "file-copy",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "another-purchase",
+      "keep",
+      "keep",
+      null
+    ],
+    [
+      "other-account",
+      "keep",
+      "keep",
+      null
+    ],
+    [
+      "missing-origin",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "pending",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "broken-total",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "reconciled",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "transfer",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "link-changed",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "missing-history",
+      "hold",
+      "hold",
+      null
+    ],
+    [
+      "single",
+      "keep",
+      "keep",
+      null
+    ]
+  ],
+  "columns": [
+    "case",
+    "historical",
+    "instrumented",
+    "expected_merge_note"
+  ],
+  "fresh_cases": [
+    "permuted split and note with provider memo",
+    "opposite arrival ordering",
+    "changed source amount",
+    "unrelated same-day purchase",
+    "stale application and undo"
+  ],
+  "receiver_checks": [
+    "one purchase",
+    "category totals",
+    "preserve note",
+    "third reader",
+    "replay",
+    "zero-write retry",
+    "restore",
+    "stale refusal"
+  ]
+}
