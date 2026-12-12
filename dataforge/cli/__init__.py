@@ -53,6 +53,7 @@ _LAZY_COMMANDS: Final[dict[str, str]] = {
     "reconcile-invoice-report": "dataforge.cli.reconcile_invoice_report:reconcile_report",
     "verify-invoice-report": "dataforge.cli.verify_invoice_report:verify_invoice_report_command",
     "inspect-payment-schedule": "dataforge.cli.payment_schedule:inspect_schedule",
+    "inspect-duplicate-import": "dataforge.cli.duplicate_import:inspect_duplicate",
     "approve-batch": "dataforge.cli.approved_batch:approve_batch",
     "apply-batch": "dataforge.cli.approved_batch:apply_batch",
     "undo-batch": "dataforge.cli.approved_batch:undo_batch",

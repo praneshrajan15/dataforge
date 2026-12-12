@@ -1,0 +1,35 @@
+name: Duplicate decision checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/actual-recovery]
+    paths:
+      - ".github/workflows/duplicate-import.yml"
+      - "dataforge/**/duplicate_import.py"
+      - "dataforge/duplicate_import.py"
+      - "scripts/ci/actual/*.py"
+      - "tests/integration/test_duplicate_import.py"
+      - "playground/recovery/**"
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install . pytest pytest-asyncio
+      - run: python -m pytest -o addopts='' -q tests/integration/test_duplicate_import.py tests/integration/test_payment_schedule.py
+      - run: python -m scripts.ci.actual.compare
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparison
+          path: comparison.json
+          retention-days: 2
