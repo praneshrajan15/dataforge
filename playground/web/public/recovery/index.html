@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One purchase, two devices · DataForge</title>
+<link rel="stylesheet" href="recovery.css">
+<script defer src="examples.js"></script><script defer src="receipts.js"></script><script defer src="recovery.js"></script>
+</head>
+<body>
+<header><div class="frame bar"><b><span class="mark">DF</span> DataForge</b><span>Financial repair &nbsp; / &nbsp; Actual Budget</span></div></header>
+<main class="frame">
+<div class="intro">
+<div><small>Interactive case study &nbsp; · &nbsp; Synthetic USD</small>
+<h1>One purchase.<br>Two devices.</h1>
+<p>One device splits a $30 purchase. Another adds a note. When both copies appear, which work survives?</p></div>
+<section class="receipt" aria-label="Original purchase"><small>Corner Store &nbsp; / &nbsp; Booked</small><h2>−$30.00</h2>
+<div class="line"><span>Food</span><b>$20.00</b></div><div class="line"><span>General</span><b>$10.00</b></div>
+<div class="dashed"></div><div class="line"><span>Note</span><b>Weekend shop</b></div></section></div>
+<div class="bar nav"><div role="group" aria-label="View"><button id="budget" aria-pressed="true">My budget</button><button id="engineer" aria-pressed="false">Engineering evidence</button></div>
+<span id="mode">Recorded example</span></div>
+<section class="workspace">
+<aside>
+<label for="scenario">What evidence survives?</label>
+<select id="scenario">
+<option value="split">Both import records</option>
+<option value="missing">Historical rows only</option>
+<option value="conflict">Two conflicting notes</option>
+<option value="copy">One unconfirmed copy</option>
+</select>
+<label for="order">Which row has the smaller ID?</label>
+<select id="order"><option value="first">The split purchase</option><option value="last">The annotated purchase</option></select>
+<p class="hint">The proposed upstream patch keeps the smaller ID. Change the order to see the consequence.</p>
+<ol id="timeline"><li>Start with $100</li><li>Import on two devices</li><li id="edit">Split one copy, annotate the other</li><li>Synchronize the budget</li></ol>
+</aside>
+<div class="panel">
+<div id="customer">
+<small id="phase">After synchronization</small>
+<div class="bar"><h2 id="balance">$40.00</h2><strong id="copies">Two purchases</strong></div>
+<div id="ledger"></div>
+<div id="verdict" role="status" aria-live="polite"></div>
+<div class="actions"><button class="primary" id="run">Check this repair</button><button id="undo" hidden>Replay recovery</button><button id="reset">Start over</button></div>
+</div>
+<div id="technical" hidden><small>Evidence inspector</small>
+<h3 id="decision"></h3><p id="detail"></p>
+<button id="save">Download snapshot</button> <button id="getlog">Download observations</button>
+<pre id="json"></pre></div>
+</div></section>
+<section class="results">
+<small>Recorded in Actual &nbsp; · &nbsp; Two Chromium clients</small>
+<h2>A correct balance can hide a loss.</h2>
+<p>These results describe the original split and note. The controls above also explore hypothetical variations.</p>
+<div id="comparison"></div>
+<p id="source"></p></section>
+<footer>All accounts and purchases are synthetic. This page cannot access a bank or change your budget.</footer>
+</main></body></html>

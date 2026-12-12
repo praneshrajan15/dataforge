@@ -3218,6 +3218,28 @@ def _financial_example(evidence: _Evidence) -> ScheduleExample:
     )
 
 
+@app.get("/api/duplicate-import")
+@limiter.limit("30/minute")
+async def duplicate_import_example(
+    request: Request,
+    scenario: Literal["split", "missing", "conflict", "copy"] = "split",
+    order: Literal["first", "last"] = "first",
+) -> dict[str, Any]:
+    """Evaluate one built-in example. No user records or bank access."""
+    from dataforge.duplicate_import import decide, parse
+
+    if len(request.query_params.multi_items()) != len(
+        {"scenario", "order"} & set(request.query_params)
+    ):
+        raise HTTPException(status_code=422, detail="Choose a single scenario and ordering.")
+
+    def example() -> dict[str, Any]:
+        samples = json.loads((SAMPLES_DIR / "duplicate_import.json").read_bytes())
+        return decide(parse(json.dumps(samples[scenario][order]).encode()))
+
+    return await _run_with_timeout("duplicate_import", example)
+
+
 @app.get("/api/payment-schedule", response_model=ScheduleExample)
 @limiter.limit("30/minute")
 async def payment_schedule_example(

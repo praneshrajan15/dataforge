@@ -1,0 +1,23 @@
+{
+  "run": "48948402746",
+  "attempt": "1",
+  "candidate": "8cb6727301d551c54552d23d73e48fa0eaaedea6",
+  "jobs": {
+    "base": [
+      "150549584483",
+      "014461f3e41f0df8cf59f025f381654f073229a68c742ab956bcfb028a28e1af"
+    ],
+    "november": [
+      "150549584410",
+      "523db7fb9532af03a39b0c7e73db8d75eec16fc20efcce52099bd53b1df73bce"
+    ],
+    "first": [
+      "150549584509",
+      "dc941f548e3e60e372a35c1de8ec1a27b2070ccaa3ab2c947fe3764fb8951af1"
+    ],
+    "last": [
+      "150549584458",
+      "6a25a150661f14b09c528bc5563e4ec1bd92188b1dc0b5fc3944047e4edd8861"
+    ]
+  }
+}

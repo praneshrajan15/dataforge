@@ -1,0 +1,169 @@
+{
+  "history": {
+    "issued": {
+      "outstanding": 10000,
+      "terms": [
+        [
+          "Basic Amount Receivable",
+          8475,
+          0,
+          8475
+        ],
+        [
+          "Tax Receivable",
+          1525,
+          0,
+          1525
+        ]
+      ],
+      "ledger": [
+        [
+          "Sales Invoice",
+          "T-SINV-00001",
+          10000,
+          "INR"
+        ]
+      ],
+      "selector": [
+        [
+          "Basic Amount Receivable",
+          8475
+        ],
+        [
+          "Tax Receivable",
+          1525
+        ]
+      ]
+    },
+    "reconciled": {
+      "outstanding": 1000,
+      "terms": [
+        [
+          "Basic Amount Receivable",
+          8475,
+          8475,
+          0
+        ],
+        [
+          "Tax Receivable",
+          1525,
+          525,
+          1000
+        ]
+      ],
+      "ledger": [
+        [
+          "Journal Entry",
+          "ACC-JV-2026-00001",
+          -9000,
+          "INR"
+        ],
+        [
+          "Sales Invoice",
+          "T-SINV-00001",
+          10000,
+          "INR"
+        ]
+      ],
+      "selector": [
+        [
+          "Tax Receivable",
+          1000
+        ]
+      ]
+    },
+    "paid": {
+      "outstanding": 0,
+      "terms": [
+        [
+          "Basic Amount Receivable",
+          8475,
+          8475,
+          0
+        ],
+        [
+          "Tax Receivable",
+          1525,
+          1525,
+          0
+        ]
+      ],
+      "ledger": [
+        [
+          "Journal Entry",
+          "ACC-JV-2026-00001",
+          -9000,
+          "INR"
+        ],
+        [
+          "Payment Entry",
+          "ACC-PAY-2026-00001",
+          -1000,
+          "INR"
+        ],
+        [
+          "Sales Invoice",
+          "T-SINV-00001",
+          10000,
+          "INR"
+        ]
+      ],
+      "selector": []
+    },
+    "cancelled": {
+      "outstanding": 9000,
+      "terms": [
+        [
+          "Basic Amount Receivable",
+          8475,
+          1000,
+          7475
+        ],
+        [
+          "Tax Receivable",
+          1525,
+          0,
+          1525
+        ]
+      ],
+      "ledger": [
+        [
+          "Payment Entry",
+          "ACC-PAY-2026-00001",
+          -1000,
+          "INR"
+        ],
+        [
+          "Sales Invoice",
+          "T-SINV-00001",
+          10000,
+          "INR"
+        ]
+      ],
+      "selector": [
+        [
+          "Basic Amount Receivable",
+          7475
+        ],
+        [
+          "Tax Receivable",
+          1525
+        ]
+      ]
+    }
+  },
+  "payment": [
+    [
+      "Tax Receivable",
+      1000
+    ]
+  ],
+  "payment_status": 1,
+  "cancelled_status": 2,
+  "module_hashes": {
+    "erpnext.accounts.utils": "f4d298973bc0242a2b2f2d56cbccae291759275981a2080f869d40973ca21711",
+    "erpnext.accounts.doctype.payment_entry.payment_entry": "2c231bfacd076ca53d3df0d35ab7e66a35b44ad0b1f90b81b7b5a513258829e4",
+    "erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation": "ff826f56d3629dbd3af82bd08f879ad3dd9f13bc4000d4ba61531dfc6b4f3007"
+  },
+  "binding": "e31b01f0fd2467a2e664a55ff55bd65c1aadaead3faa272ae825fd31c235f444"
+}

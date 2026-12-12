@@ -163,6 +163,16 @@ def test_split_payments_against_exhaustive_three_term_oracle(case):
 CAPTURE = Path(__file__).parents[1] / "fixtures/payment_schedule/erpnext"
 
 
+def test_same_invoice_block_is_separate_from_wrong_control_amount():
+    from scripts.ci.payment_schedule_readback import readback
+
+    root = CAPTURE.parent / "bound"
+    observed = readback(root)
+    assert observed == json.loads((root / "result.json").read_bytes())
+    assert observed["target_blocked"] == "existing_payment_entry"
+    assert observed["release"] is False and observed["request_matches"] is False
+
+
 def test_replay_captured_schedule_decisions_and_release():
     from scripts.ci.payment_schedule_readback import readback
 

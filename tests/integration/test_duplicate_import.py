@@ -55,3 +55,43 @@ def test_altered_source_and_duplicate_child():
     data = sample("split-note", True)
     data["rows"][0]["splits"][1]["id"] = "a"
     assert inspect(data)["decision"] == "hold"
+
+
+def test_packaged_readback_rejects_substitution_and_preserves_losses():
+    from scripts.ci.actual.publish import grade, read_bundle
+
+    evidence = read_bundle()
+    for name, entry in evidence.items():
+        assert grade(name, entry["trace"]) == entry
+    assert evidence["first"]["grade"]["native_patch"] == {
+        "balance": 7000,
+        "split": True,
+        "note": False,
+        "parents": 1,
+    }
+    assert evidence["last"]["grade"]["native_patch"] == {
+        "balance": 7000,
+        "split": False,
+        "note": True,
+        "parents": 1,
+    }
+    trace = evidence["base"]["trace"]
+    trace["events"][-2] = evidence["november"]["trace"]["events"][-2]
+    with pytest.raises(ValueError, match="mixed evidence"):
+        grade("base", trace)
+
+
+def test_examples_match_the_engine():
+    from scripts.ci.actual.examples import examples
+    from scripts.ci.actual.publish import ROOT, WEB
+
+    inputs, outputs = examples()
+    assert inputs == json.loads(
+        (ROOT / "playground/api/samples/duplicate_import.json").read_bytes()
+    )
+    raw = (WEB / "examples.js").read_text(encoding="utf-8")
+    assert outputs == json.loads(raw.strip().removeprefix("const examples = ").removesuffix(";"))
+    for scenario, variants in outputs.items():
+        assert {v["result"]["decision"] for v in variants.values()} == (
+            {"repair"} if scenario == "split" else {"hold"}
+        )

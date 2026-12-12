@@ -1,0 +1,8 @@
+{
+  "first_due": 10000,
+  "unsent_request": 50000,
+  "release": false,
+  "submitted": false,
+  "invoice": "T-SINV-00002",
+  "binding": "5fd6a185e350ca982a9cf154b3f366d5cba064dfca0e035bf471d57949b3a26d"
+}

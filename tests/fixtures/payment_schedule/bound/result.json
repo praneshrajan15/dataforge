@@ -1,0 +1,9 @@
+{
+  "selector_verified": true,
+  "recovery_verified": true,
+  "request_matches": false,
+  "release": false,
+  "run": "48948118791",
+  "target_request_matches": false,
+  "target_blocked": "existing_payment_entry"
+}

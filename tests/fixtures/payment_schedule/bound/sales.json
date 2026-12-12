@@ -1,0 +1,682 @@
+{
+  "before": {
+    "outstanding": 9000,
+    "terms": [
+      [
+        "Basic Amount Receivable",
+        8475,
+        1000,
+        7475
+      ],
+      [
+        "Tax Receivable",
+        1525,
+        0,
+        1525
+      ]
+    ],
+    "ledger": [
+      [
+        "Payment Entry",
+        "ACC-PAY-2026-00001",
+        -1000,
+        "INR"
+      ],
+      [
+        "Sales Invoice",
+        "T-SINV-00001",
+        10000,
+        "INR"
+      ]
+    ],
+    "selector": [
+      [
+        "Basic Amount Receivable",
+        7475
+      ],
+      [
+        "Tax Receivable",
+        1525
+      ]
+    ]
+  },
+  "snapshot": {
+    "version": "payment_schedule_v1",
+    "company": "_Test Company",
+    "currency": "INR",
+    "doctype": "Sales Invoice",
+    "invoice": "T-SINV-00001",
+    "gross": 10000,
+    "ledger_due": 9000,
+    "invoice_due": 9000,
+    "terms": [
+      {
+        "term": "Basic Amount Receivable",
+        "amount": 8475,
+        "paid": 1000,
+        "due": 7475
+      },
+      {
+        "term": "Tax Receivable",
+        "amount": 1525,
+        "paid": 0,
+        "due": 1525
+      }
+    ],
+    "complete": true,
+    "payments": [
+      {
+        "reference": "l25u77b513",
+        "term": "Tax Receivable",
+        "amount": 1000
+      }
+    ]
+  },
+  "arms": {
+    "native": {
+      "applied": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            0,
+            8475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00001",
+            -1000,
+            "INR"
+          ],
+          [
+            "Sales Invoice",
+            "T-SINV-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8475
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "retry_writes": 0,
+      "interrupted_write_reverted": true,
+      "interrupted_recovery_reverted": true,
+      "events": [
+        {
+          "action": "apply",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "native",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Sales Invoice",
+          "invoice": "T-SINV-00001"
+        },
+        {
+          "action": "rollback",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "native",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Sales Invoice",
+          "invoice": "T-SINV-00001"
+        }
+      ],
+      "journal_parent": "0000000000000000000000000000000000000000000000000000000000000000",
+      "stale_approval_held": true,
+      "wrong_balanced_proposal_held": true,
+      "recovery_conflict_held": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1,
+            8474
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00001",
+            -1000,
+            "INR"
+          ],
+          [
+            "Sales Invoice",
+            "T-SINV-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8474
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "restored": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1000,
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            0,
+            1525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00001",
+            -1000,
+            "INR"
+          ],
+          [
+            "Sales Invoice",
+            "T-SINV-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525
+          ]
+        ]
+      },
+      "apply_seconds": 0.01284116599998697,
+      "apply_sql_calls": 56,
+      "protected_sha256": "af078566f6ec3c9306f3d3fde13e56aeea7c2fdb025643a26ba1c49f25f29e7b",
+      "journal_head": "c8ff9f982d24568093529a08a8bfde905a2c4f380d22c715f53d3109d01ad3aa",
+      "operator_seconds": null
+    },
+    "dataforge": {
+      "applied": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            0,
+            8475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00001",
+            -1000,
+            "INR"
+          ],
+          [
+            "Sales Invoice",
+            "T-SINV-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8475
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "retry_writes": 0,
+      "interrupted_write_reverted": true,
+      "interrupted_recovery_reverted": true,
+      "events": [
+        {
+          "action": "apply",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "dataforge",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Sales Invoice",
+          "invoice": "T-SINV-00001"
+        },
+        {
+          "action": "rollback",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "dataforge",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Sales Invoice",
+            "gross": 10000,
+            "invoice": "T-SINV-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "l25u77b513",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Sales Invoice",
+          "invoice": "T-SINV-00001"
+        }
+      ],
+      "journal_parent": "c8ff9f982d24568093529a08a8bfde905a2c4f380d22c715f53d3109d01ad3aa",
+      "stale_approval_held": true,
+      "wrong_balanced_proposal_held": true,
+      "recovery_conflict_held": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1,
+            8474
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00001",
+            -1000,
+            "INR"
+          ],
+          [
+            "Sales Invoice",
+            "T-SINV-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8474
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "restored": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1000,
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            0,
+            1525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00001",
+            -1000,
+            "INR"
+          ],
+          [
+            "Sales Invoice",
+            "T-SINV-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525
+          ]
+        ]
+      },
+      "apply_seconds": 0.3052741119999496,
+      "apply_sql_calls": 56,
+      "protected_sha256": "af078566f6ec3c9306f3d3fde13e56aeea7c2fdb025643a26ba1c49f25f29e7b",
+      "journal_head": "c5f7f736785addeff007993e22f718d7ad1306135955f12433250b128cea5956",
+      "operator_seconds": null
+    }
+  },
+  "draft": {
+    "observed": {
+      "outstanding": 9000,
+      "terms": [
+        [
+          "Basic Amount Receivable",
+          8475,
+          0,
+          8475
+        ],
+        [
+          "Tax Receivable",
+          1525,
+          1000,
+          525
+        ]
+      ],
+      "ledger": [
+        [
+          "Payment Entry",
+          "ACC-PAY-2026-00001",
+          -1000,
+          "INR"
+        ],
+        [
+          "Sales Invoice",
+          "T-SINV-00001",
+          10000,
+          "INR"
+        ]
+      ],
+      "selector": [
+        [
+          "Basic Amount Receivable",
+          8475
+        ],
+        [
+          "Tax Receivable",
+          525
+        ]
+      ]
+    },
+    "invoice": "T-SINV-00001",
+    "term": "Tax Receivable",
+    "submitted": false,
+    "blocked": "existing_payment_entry",
+    "amount": null
+  },
+  "binding": "3cde8a2cd41d43228fc7eeb689ef2fa967c98dc079c4e64020cce19a1d83f783"
+}
