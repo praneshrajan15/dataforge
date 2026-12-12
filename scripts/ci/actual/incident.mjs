@@ -11,8 +11,7 @@ import { capturePayee, payees, payeeTrial } from './payee.mjs';
 const {OUT, REVISION, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT} = process.env;
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 const origin = 'http://127.0.0.1:5006';
-// The December legacy storage worker failed to reload in the browser harness.
-// Qualify the alternate storage mode separately and retain the default failure.
+// Keep the default and alternate December backends as separate observations.
 const arm=process.env.PAYEE_ARM;
 const storage=process.env.ACTUAL_STORAGE || (REVISION.startsWith('50f3cd0')?'opfs':'default');
 const login = { password: randomUUID() };
@@ -51,6 +50,17 @@ let file, account;
 
 async function client(name) {
   const ctx = await browser.newContext({serviceWorkers:'block',viewport:{width:1250,height:840}});
+  let remaining;
+  ctx.on('response',response=>{
+    const url=new URL(response.url());
+    if(url.origin!==origin) return;
+    const count=response.headers()['ratelimit-remaining'];
+    if(count!==undefined) remaining=Number(count);
+    if(response.status()===429) console.log(name,'HTTP 429',url.pathname);
+    if(url.pathname.includes('indexeddb-main-thread-worker')){
+      console.log(name,'IndexedDB worker',response.status(),'remaining',remaining);
+    }
+  });
   if(storage!=='default') await ctx.addInitScript(mode=>{
     localStorage.setItem('actual:storage-backend',mode);
   },storage);
@@ -106,17 +116,22 @@ async function client(name) {
   const reload = async ()=>{
     // Start a new tab in the same storage profile. This also discards the old
     // worker's module cache, including failed dynamic imports during unload.
+    // The pinned server counts static chunks against a shared 500/minute limit.
+    // Playwright routing disables the ordinary HTTP cache. Pace the final
+    // cold loads, never switch storage or fetch a replacement budget.
+    if(!armed && storage==='default' && REVISION.startsWith('50f3cd0')){
+      console.log('Before cold reopen',name,'remaining',remaining);
+      await sleep(61000);
+    }
     await page.close();
-    // Give the December default worker time to release the closed tab's file.
-    // Never download a replacement budget to make a reopen look successful.
-    if(storage==='default' && REVISION.startsWith('50f3cd0')) await sleep(8000);
     page=await ctx.newPage();
     await page.goto(origin);
     await page.waitForFunction(()=>window.$send!==undefined);
     try {
       await waitFor(()=>read().then(s=>s.accounts?.length).catch(()=>false),'reopen '+name);
     } catch(error) {
-      console.log('Reopen screen',name, (await page.locator('body').innerText()).slice(0,400));
+      const body=await page.locator('body').innerText({timeout:2000}).catch(()=>'');
+      console.log('Reopen screen',name,body.slice(0,400));
       throw error;
     }
   };

@@ -346,7 +346,14 @@ def verify(item, anchor):
         and all(
             value in lines for value in (name, NOTE, "Food", "General", "20.00", "10.00", "30.00")
         )
-        and lines[lines.index(NOTE) - 1] == name
+        and all(
+            lines.count(label) == 1
+            and lines.index(label) > 0
+            and lines[lines.index(label) - 1] == name
+            for label in (NOTE, "Food", "General")
+        )
+        and lines[lines.index("Food") + 1 : lines.index("Food") + 2] == ["20.00"]
+        and lines[lines.index("General") + 1 : lines.index("General") + 2] == ["10.00"]
         and lines.count(name) == 3,
         "incorrect account screen",
     )

@@ -223,6 +223,8 @@ def test_payee_readback_distinguishes_controls(arm):
         "receiver",
         "directory",
         "screen",
+        "misplaced name",
+        "swapped amounts",
         "stale",
         "wrong digest",
     ],
@@ -285,6 +287,19 @@ def test_payee_readback_rejects_false_completion(damage):
             "Corner Store\n"
             + events["account screen"]["rows"].replace("Orchard Market\n", "")
             + "\nOrchard Market"
+        )
+    elif damage == "misplaced name":
+        screen = events["account screen"]
+        screen["rows"] = (
+            screen["rows"].replace("Orchard Market\nFood", "Corner Store\nFood")
+            + "\nOrchard Market"
+        )
+    elif damage == "swapped amounts":
+        screen = events["account screen"]
+        screen["rows"] = (
+            screen["rows"]
+            .replace("Food\n20.00", "Food\n10.00")
+            .replace("General\n10.00", "General\n20.00")
         )
     elif damage == "stale":
         events["guards"]["stale"] = False
