@@ -134,7 +134,7 @@ def audit_crosswalk(con, folder, *, examiner=None):
             if op is not None:
                 by_company.connect([("eia", b), ("operator", op)])
 
-    def counts(items):
+    def link_counts(items):
         return {
             "distinct_links": len(items),
             "epa_plants": len({p for p, *_ in items}),
@@ -157,8 +157,8 @@ def audit_crosswalk(con, folder, *, examiner=None):
         "camd_revision": CAMD,
         "oge_rows": len(mapping),
         "oge_records": dict(totals),
-        "eligible": counts(eligible),
-        "no_native_edge_in_overlap": counts(never_seen),
+        "eligible": link_counts(eligible),
+        "no_native_edge_in_overlap": link_counts(never_seen),
         "workbook_unit_generator_keys": len(positive),
         "workbook_exclusions": len(exclude),
         "workbook_excluded_plants": len({k[0] for k in exclude}),
