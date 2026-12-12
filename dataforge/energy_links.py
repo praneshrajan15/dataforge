@@ -37,6 +37,7 @@ class Observation:
     peak: float | None = None
     malformed: bool = False
     adjacent: tuple[tuple[int, Links], ...] = ()
+    peers: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,37 @@ def compatible(mw: float | None, other: float | None) -> bool:
     return bool(
         mw and other and mw > 0 and other > 0 and isclose(mw, other, rel_tol=0.04, abs_tol=0.5)
     )
+
+
+def cohort(o: Observation) -> Links:
+    """Recover an ID convention only if it explains the entire plant-year.
+
+    Do not impose one-to-one matching on an incomplete inventory, or sort
+    ambiguous names into a pairing. Every number must survive a round trip.
+    """
+    names = {g.key[1] for g in o.candidates if g.key[0] == o.plant}
+    if o.unit not in o.peers or len(names) != len(o.peers) or len(names) < 2:
+        return frozenset()
+    if names == o.peers:
+        return frozenset({(o.plant, o.unit)})
+
+    def sequence(values: frozenset[str] | set[str]) -> dict[str, str]:
+        result: dict[str, str] = {}
+        forms = set()
+        for name in values:
+            parsed = re.fullmatch(r"([A-Z]*)([0-9]+)([A-Z]*)", canonical(name))
+            if not parsed or parsed[2] in result:
+                return {}
+            forms.add((parsed[1], parsed[3]))
+            result[parsed[2]] = name
+        return result if len(forms) == 1 else {}
+
+    source = sequence(o.peers)
+    dest = sequence(names)
+    if not source or source.keys() != dest.keys():
+        return frozenset()
+    number = next(n for n, label in source.items() if label == o.unit)
+    return frozenset({(o.plant, dest[number])})
 
 
 def witnesses(label: str, mw: float | None, generators: tuple[Generator, ...]) -> Links:
@@ -137,15 +169,18 @@ def propose(o: Observation) -> Decision:
             return hold("unconfirmed-alias", possible)
         reason = "facility-identifiers" if direct else "corroborated-alias"
     else:
-        votes = {s for s in (same, boiler, historical, o.native, adjacent) if s}
+        if len(o.listed) > 1:
+            return hold("incomplete-facility-set")
+        pattern = cohort(o)
+        votes = {s for s in (same, boiler, historical, o.native, adjacent, pattern) if s}
         if len(votes) != 1:
             return hold("no-consensus", tuple(sorted(votes, key=sorted)))
         target = next(iter(votes))
         if not target <= choices.keys() or (
-            not historical and not boiler and not same and not adjacent
+            not historical and not boiler and not same and not adjacent and not pattern
         ):
             return hold("no-witness")
-        if not (boiler or historical or adjacent or o.peak) and len(local) > 1:
+        if not (boiler or historical or adjacent or o.peak or pattern) and len(local) > 1:
             return hold("unsupported-unit-identifier", (target,))
         reason = (
             "stable-history"
@@ -154,11 +189,18 @@ def propose(o: Observation) -> Decision:
             if boiler
             else "neighbor"
             if adjacent
+            else "plant-convention"
+            if pattern
             else "unit-identifier"
         )
-    # Require boiler corroboration for an inactive generator ID.
-    if target != boiler and any(
-        choices[k].status in {"retired", "proposed"} for k in target - o.existing
+    # A retirement-year association needs a matching boiler or, in the
+    # absence of a feasible facility list, a complete plant convention.
+    if any(choices[k].status == "proposed" for k in target - o.existing):
+        return hold("proposed-generator", (target,))
+    if (
+        target != boiler
+        and any(choices[k].status == "retired" for k in target - o.existing)
+        and (possible or target != cohort(o))
     ):
         return hold("status-conflict", (target,))
     return Decision("repair", target - o.existing, reason, (target,))

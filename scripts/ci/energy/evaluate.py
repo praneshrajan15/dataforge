@@ -44,6 +44,12 @@ def read_predictions(con, recorded, examples, seal):
             unseen.remove(key)
             if set(answer) != set(ARMS) or sorted(known.get(key, set())) != list(map(tuple, prior)):
                 raise ValueError("Baseline or arm mismatch")
+            if action not in {"hold", "keep", "repair"} or bool(answer["dataforge"]) != (
+                action == "repair"
+            ):
+                raise ValueError("Inconsistent action")
+            if any(len(keys) != len(set(map(tuple, keys))) for keys in answer.values()):
+                raise ValueError("Duplicate prediction")
             if key not in selected:
                 continue
             answers = {name: frozenset(map(tuple, keys)) for name, keys in answer.items()}
@@ -65,8 +71,8 @@ def main():
         raise ValueError("Unrecognized partition")
     if (
         seal["sha256"] != os.environ["PREDICTIONS"]
-        or seal["candidate"] != os.environ["GITHUB_SHA"]
-        or seal["run"] != os.environ["GITHUB_RUN_ID"]
+        or seal["candidate"] != os.environ.get("SOURCE_SHA", os.environ["GITHUB_SHA"])
+        or seal["run"] != os.environ.get("SOURCE_RUN", os.environ["GITHUB_RUN_ID"])
     ):
         raise ValueError("Wrong predictions")
     result = {}
@@ -80,7 +86,29 @@ def main():
         audit = audit_crosswalk(con, Path(tmp), examiner=examine)
         if not audit["qualified"] or any(audit["files"][k] != seal["inputs"][k] for k in TABLES):
             raise ValueError("Audit or source mismatch")
-    result.update({"seal": seal, "partition": split, "audit": audit})
+    result.update(
+        {
+            "seal": seal,
+            "partition": split,
+            "audit": audit,
+            "scoring_run": os.environ["GITHUB_RUN_ID"],
+        }
+    )
+    counts = result["methods"]["reviewed"]["counts"]
+    if (
+        counts["add_verified"] != counts["add"]
+        or not result["methods"]["native"]["counts"]["add_verified"]
+    ):
+        raise ValueError("Missing positive control")
+    if split == "dev":
+        df = result["methods"]["dataforge"]["counts"]
+        if not (
+            df["add_verified"]
+            and df["add_held"]
+            and df["preserve_verified"]
+            and df["excluded_verified"]
+        ):
+            raise ValueError("Development controls incomplete")
     Path(f"{split}.json").write_text(
         json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n"
     )

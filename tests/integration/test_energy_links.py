@@ -20,6 +20,22 @@ BOTH = frozenset({A.key, B.key})
 
 
 class EnergyTest(unittest.TestCase):
+    def test_plant_convention(self):
+        obs = replace(
+            PAIR,
+            unit="CT-01",
+            peers=frozenset(["CT-01", "CT-02"]),
+            listed=(),
+            candidates=(Generator((7, "G1"), 10), Generator((7, "G2"), 20)),
+        )
+        self.assertEqual(propose(obs).additions, {(7, "G1")})
+        self.assertFalse(propose(replace(obs, peers=frozenset(["CT-01"]))).additions)
+        self.assertFalse(propose(replace(obs, peers=frozenset(["CT-01", "X1"]))).additions)
+
+    def test_unresolved_slot_does_not_shrink_the_set(self):
+        obs = replace(PAIR, unit="A", listed=(("A", 20), ("missing", 700)), peak=21)
+        self.assertEqual(propose(obs).action, "hold")
+
     def test_atomic_increment(self):
         for existing in (frozenset(), frozenset([A.key]), BOTH):
             o = replace(PAIR, existing=existing)

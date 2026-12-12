@@ -7,7 +7,7 @@ from difflib import SequenceMatcher
 
 from scipy.optimize import linear_sum_assignment
 
-from dataforge.energy_links import explanations
+from dataforge.energy_links import cohort, explanations
 
 
 def rules(o):
@@ -114,6 +114,9 @@ def calibrated(o):
             ),
             set(),
         )
+    pattern = cohort(o)
+    if pattern and not o.listed and not boiler and (not candidate or candidate == pattern):
+        return pattern
     if (
         not candidate <= active
         or (boiler and boiler < candidate)

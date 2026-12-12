@@ -65,7 +65,7 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
     expected = reference(scope_rows(base | updates["reviewed"], sites, mw, units))
     target = signatures(expected)
     initial = signatures(reference(scope_rows(base, sites, mw, units)))
-    order = sorted(groups)
+    order = sorted(groups, key=lambda f: min(groups[f]))
     vectors = {}
     methods = {}
     for name, delta in updates.items():
@@ -76,6 +76,7 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
         effects = signatures(seen)
         stats = Counter()
         bands = defaultdict(Counter)
+        band_families = defaultdict(set)
         solved = {}
         max_mw = 0
         for k, (y, want) in examples.items():
@@ -106,11 +107,19 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
             stats["membership_restored"] += same and initial[key] != target[key]
             stats["membership_broken"] += not same and initial[key] == target[key]
             stats["direct_exact_group_wrong"] += got == want and not same
+            stats["correct_if_extra_allowed_direct_only"] += want <= got
             error = abs(affected_capacity(effects[key], mw) - affected_capacity(target[key], mw))
             stats["capacity_disagreements"] += error > 1e-6
             max_mw = max(max_mw, error)
             existing = set(map(tuple, ctx["prior"]))
             explicit = {(p, label) for label, _ in ctx["slots"]}
+            supplied = (
+                existing
+                | explicit
+                | answers["native"]
+                | set(map(tuple, ctx["nearby"]))
+                | set(map(tuple, ctx["boiler"]))
+            )
             for band in (
                 "multi" if len(want) > 1 else "single",
                 "all_in_history"
@@ -123,10 +132,18 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
                 "no_public_direct"
                 if not want & (existing | explicit | answers["native"])
                 else "some_public_direct",
+                "without_matching_source" if not want & supplied else "some_matching_source",
+                "no_source_or_same_id"
+                if not want & (supplied | {(p, u)})
+                else "has_source_or_same_id",
+                "reason_" + reason if name == "dataforge" else "all",
             ):
                 bands[band]["count"] += 1
                 bands[band]["verified"] += ok
                 bands[band]["unverified"] += bool(got - want)
+                band_families[band].add(family[p])
+        for band, members in band_families.items():
+            bands[band]["families"] = len(members)
         vector = [sum(solved[k] for k in groups[f]) / len(groups[f]) for f in order]
         if name != "reviewed":
             vectors[name] = vector

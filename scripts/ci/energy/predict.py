@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import resource
 import tempfile
 import time
 from collections import Counter, defaultdict
@@ -69,6 +68,10 @@ def observations(con, folder, files):
                     links[p, u.strip()].add((b, g.strip()))
     keys = con.execute("""select plant_id_epa,trim(emissions_unit_id_epa),report_year,
       max(max_gross_load_mw) from cems group by 1,2,3 order by 1,2,3""").fetchall()
+    peers = defaultdict(set)
+    for p, u, y, _ in keys:
+        if u:
+            peers[p, y].add(u)
     for p, u, y, peak in keys:
         u = u or ""
         pool = {k: g for b in sorted(plants[p] | {p}) for k, g in by_plant.get((b, y), {}).items()}
@@ -90,6 +93,7 @@ def observations(con, folder, files):
                 for t in (y - 2, y - 1, y + 1, y + 2)
                 if (neighbors := listed.get((p, u, t)))
             ),
+            frozenset(peers[p, y]),
         )
 
 
@@ -119,12 +123,16 @@ def decide(o, elapsed):
         {
             "slots": list(o.listed),
             "prior": sorted({k for _, s in o.history for k in s}),
+            "nearby": sorted({k for _, s in o.adjacent for k in s}),
+            "boiler": sorted(g.key for g in o.candidates if o.unit in g.boilers),
         },
     ]
 
 
 def main():
     hosted()
+    import resource
+
     import duckdb
 
     files = {}
