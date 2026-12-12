@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from openpyxl import load_workbook
 
 from .audit import BUCKET, Families, download
+from .population import population, summarize
 
 OGE = "9b28175f2825284ef229ef46b73587967ff07339"
 CAMD = "e52a3a533f745b98b88f0556473fee0d4cbcf96d"
@@ -53,6 +54,11 @@ def audit_crosswalk(con, folder):
     oge = folder / "corrections.csv"
     camd = folder / "manual.xlsx"
     files = {
+        "source_keys": download(
+            f"https://raw.githubusercontent.com/catalyst-cooperative/camd-eia-crosswalk-latest/{CAMD}/epa_eia_crosswalk.csv",
+            folder / "published.csv",
+            blob="fe76e41d838bdfccb8448a60ad228159b06e3638",
+        ),
         "oge": download(
             f"https://raw.githubusercontent.com/singularity-energy/open-grid-emissions/{OGE}/src/oge/reference_tables/epa_eia_crosswalk_manual.csv",
             oge,
@@ -74,6 +80,11 @@ def audit_crosswalk(con, folder):
     def key(row):
         return int(row["CAMD_PLANT_ID"]), norm(row["CAMD_UNIT_ID"]), norm(row["CAMD_GENERATOR_ID"])
 
+    with (folder / "published.csv").open(encoding="utf-8-sig", newline="") as stream:
+        raw_keys = {
+            key(row) for row in csv.DictReader(stream) if row["CAMD_PLANT_ID"] not in ("", "NA")
+        }
+
     exclude = {key(r) for r in source["unit_manual_excluded"]}
     positive = {key(r) for r in source["unit_manual_matches"]}
     matched = {
@@ -86,13 +97,12 @@ def audit_crosswalk(con, folder):
         "select plant_id_epa,emissions_unit_id_epa,report_year from cems"
     ).fetchall():
         active[p, norm(u)].add(y)
-    con.execute("create temp table wanted(b bigint, g varchar)")
-    con.executemany(
-        "insert into wanted values (?,?)", list({(b, g) for _, _, b, g, _, _ in mapping})
-    )
+    con.execute("create temp table wanted(b bigint)")
+    wanted = {p for a, _, b, *_ in mapping for p in (a, b)} | {a for a, _, _ in exclude}
+    con.executemany("insert into wanted values (?)", [(p,) for p in sorted(wanted)])
     generations = defaultdict(dict)
-    for p, g, y, op in con.execute("""select b,g,year(report_date),utility_id_eia
-        from gen join wanted on plant_id_eia=b and generator_id=g""").fetchall():
+    for p, g, y, op in con.execute("""select b,generator_id,year(report_date),utility_id_eia
+        from gen join wanted on plant_id_eia=b""").fetchall():
         generations[p, norm(g)][y] = op
     recorded = {
         (p, norm(u), b, norm(g), y)
@@ -132,7 +142,10 @@ def audit_crosswalk(con, folder):
             "with_operators": len({by_company.find(("epa", p)) for p, *_ in items}),
         }
 
+    exams, family = population(mapping, generations, active, recorded, exclude, raw_keys)
     return {
+        "population": summarize(exams, family),
+        "camd_source_keys": len(raw_keys),
         "files": files,
         "oge_revision": OGE,
         "camd_revision": CAMD,

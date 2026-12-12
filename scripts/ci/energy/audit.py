@@ -98,6 +98,8 @@ def inventory(con, folder):
 
 
 def audit(con):
+    from .membership import check_membership
+
     def rows(q):
         return con.execute(q).fetchall()
 
@@ -176,7 +178,20 @@ def audit(con):
         cases[f] = "no_match" if negative else "group" if group else "single"
     assert len(cases) + sum(excluded.values()) == len(covered)
     strict = family_counts(cases, ids)
+    membership, resolved = check_membership(con, cases, edges)
+    independent = rows("""
+        select count(distinct utility_id_ferc1), count(distinct record_id)
+        from ferc where record_id in (
+          select record_id_ferc1 from labels_null union all
+          select record_id_ferc1 from labels_train union all
+          select record_id_ferc1 from labels_one_to_many)""")[0]
+    if independent != (len({v[0] for v in raw.values()}), len(raw)):
+        raise ValueError("Independent respondent count differs")
     return {
+        "membership": membership,
+        "after_membership": family_counts(resolved, ids),
+        "sql_distinct_respondents": independent[0],
+        "sql_distinct_resolved_filing_keys": independent[1],
         "inputs": stats,
         "reviewed_union": len(covered),
         "filings_in_release": scalar("select count(*) from ferc"),
