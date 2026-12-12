@@ -1,0 +1,24 @@
+name: Annual crosswalk replay
+on:
+  push:
+    branches: [codex/ferc-eia]
+    paths:
+      - '.github/workflows/energy-predict.yml'
+      - 'scripts/ci/energy/**'
+      - 'dataforge/energy_links.py'
+      - 'tests/integration/test_energy*.py'
+permissions:
+  contents: read
+jobs:
+  predict:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install duckdb==1.4.3
+      - run: python -m scripts.ci.energy.sources

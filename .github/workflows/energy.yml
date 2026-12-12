@@ -5,8 +5,10 @@ on:
     branches: [codex/ferc-eia]
     paths:
       - '.github/workflows/energy.yml'
-      - 'scripts/ci/energy/**'
-      - 'tests/integration/test_energy*.py'
+      - 'scripts/ci/energy/audit.py'
+      - 'scripts/ci/energy/population.py'
+      - 'scripts/ci/energy/membership.py'
+      - 'scripts/ci/energy/crosswalk.py'
 permissions:
   contents: read
 jobs:

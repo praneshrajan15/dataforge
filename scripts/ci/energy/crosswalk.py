@@ -9,14 +9,10 @@ from openpyxl import load_workbook
 
 from .audit import BUCKET, Families, download
 from .population import partition, population, qualifies, summarize
+from .sources import TABLES
 
 OGE = "9b28175f2825284ef229ef46b73587967ff07339"
 CAMD = "e52a3a533f745b98b88f0556473fee0d4cbcf96d"
-TABLES = {
-    "cems": ("out_epacems__yearly_operational_characteristics", "dcc19e023151611e9168b0ee781391cd"),
-    "gen": ("core_eia860__scd_generators", "309f2048148f1ac981a56d9ab0eef57e"),
-    "native": ("core_epa__assn_eia_epacamd", "db760f55365cc703cbd8b2c301668a0b"),
-}
 
 
 def norm(value):
