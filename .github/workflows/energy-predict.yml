@@ -47,7 +47,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sealed
-      - run: python -m pip install duckdb==1.4.3 openpyxl==3.1.5
+      - run: python -m pip install duckdb==1.4.3 openpyxl==3.1.5 numpy==2.2.6 networkx==3.5 pandas==2.3.3
       - run: python -m scripts.ci.energy.evaluate
         env:
           PREDICTIONS: ${{ needs.predict.outputs.digest }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: development
+          path: dev.json
+          retention-days: 7
+          if-no-files-found: error

@@ -6,10 +6,11 @@ import hashlib
 import json
 import os
 import tempfile
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 from .crosswalk import audit_crosswalk
+from .measure import grade
 from .sources import TABLES, hosted
 
 ARMS = ("native", "rules", "agreement", "assignment", "shared", "dataforge")
@@ -54,80 +55,47 @@ def read_predictions(con, recorded, examples, seal):
     return rows
 
 
-def development(rows, examples):
-    for arm in ARMS:
-        counts = Counter()
-        for k, (_, expected) in examples.items():
-            answers, action, reason, size, prior, ctx = rows[k]
-            guess = answers[arm]
-            status = (
-                "exact"
-                if guess == expected
-                else "extra"
-                if guess - expected
-                else "partial"
-                if guess
-                else "miss"
-            )
-            counts[k[2] + "_" + status] += 1
-            if arm == "dataforge":
-                counts[reason + "_" + status] += 1
-                if status != "exact":
-                    p, u, _ = k
-
-                    def marks(
-                        key, p=p, u=u, ctx=ctx, answers=answers, expected=expected, guess=guess
-                    ):
-                        b, g = key
-                        return "".join(
-                            c
-                            for c, t in zip(
-                                "PUFHNEA",
-                                [
-                                    b == p,
-                                    g == u,
-                                    g in dict(ctx["slots"]),
-                                    list(key) in ctx["prior"],
-                                    key in answers["native"],
-                                    key in expected,
-                                    key in guess,
-                                ],
-                                strict=True,
-                            )
-                            if t
-                        )
-
-                    summary = sorted(
-                        (
-                            marks(tuple(key)),
-                            status,
-                            boiler,
-                            round(mw / ctx["peak"], 1) if mw and ctx["peak"] else -1,
-                        )
-                        for key, mw, status, boiler in ctx["pool"]
-                        if len(ctx["pool"]) < 10 or len(marks(tuple(key))) > 1
-                    )
-                    print("profile", reason, size, len(expected), str(summary)[:380])
-        print("summary", arm, dict(sorted(counts.items())))
-
-
 def main():
     hosted()
     import duckdb
 
     seal = json.loads(Path("seal.json").read_text())
-    if seal["sha256"] != os.environ["PREDICTIONS"] or seal["candidate"] != os.environ["GITHUB_SHA"]:
+    split = os.environ.get("PARTITION", "dev")
+    if split not in {"dev", "test"}:
+        raise ValueError("Unrecognized partition")
+    if (
+        seal["sha256"] != os.environ["PREDICTIONS"]
+        or seal["candidate"] != os.environ["GITHUB_SHA"]
+        or seal["run"] != os.environ["GITHUB_RUN_ID"]
+    ):
         raise ValueError("Wrong predictions")
+    result = {}
     with tempfile.TemporaryDirectory() as tmp, duckdb.connect() as con:
 
         def examine(splits, family, recorded):
-            examples = splits["dev"]
+            examples = splits[split]
             rows = read_predictions(con, recorded, examples, seal)
-            development(rows, examples)
+            result.update(grade(rows, examples, family, recorded, con, Path(tmp), seal, ARMS))
 
         audit = audit_crosswalk(con, Path(tmp), examiner=examine)
         if not audit["qualified"] or any(audit["files"][k] != seal["inputs"][k] for k in TABLES):
             raise ValueError("Audit or source mismatch")
+    result.update({"seal": seal, "partition": split, "audit": audit})
+    Path(f"{split}.json").write_text(
+        json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    )
+    print("score", split, result["checks"])
+    for name, arm in result["methods"].items():
+        counts = arm["counts"]
+        print(
+            "summary",
+            name,
+            arm["mean_family"],
+            {
+                k: counts[k]
+                for k in ("add_direct_exact", "add_verified", "unverified_cases", "review_queue")
+            },
+        )
 
 
 if __name__ == "__main__":
