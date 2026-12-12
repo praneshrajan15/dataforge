@@ -1,0 +1,34 @@
+{
+  "erpnext": "1e74f72b4b7061d9ce76287fe33dc3805b452e67",
+  "frappe": "47d176db47df6cca6d9f4d2b0f9b44fe206facd7",
+  "payments": "7411976eaefdcb69c06642932e568dbbbc58ec8b",
+  "run": "48942647558",
+  "payment": [
+    [
+      "Tax Receivable",
+      1000
+    ]
+  ],
+  "stored": [
+    [
+      "Basic Amount Receivable",
+      8475
+    ],
+    [
+      "Tax Receivable",
+      525
+    ]
+  ],
+  "selector": [
+    [
+      "Basic Amount Receivable",
+      8475
+    ],
+    [
+      "Tax Receivable",
+      525
+    ]
+  ],
+  "invoice_due": 9000,
+  "preserved": true
+}

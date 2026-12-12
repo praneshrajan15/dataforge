@@ -1,0 +1,2 @@
+2026-12-12T06:44:22.1849254Z FAIL: test_payment_request (erpnext.tests.test_dataforge_prevention.Prevention.test_payment_request)
+2026-12-12T06:44:22.1858097Z AssertionError: Lists differ: [50000, 50000] != [10000, 50000]

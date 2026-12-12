@@ -239,3 +239,34 @@ def test_request_control_is_discriminating(tmp_path):
     file.write_text(json.dumps(request), encoding="utf-8")
     # A blanket refusal would also pass the observed negative case.
     assert readback(root)["release"] is True
+
+
+def test_upstream_controls_separate_prevention_from_request_amount():
+    """Cross-check the archived upstream observations, including the failed precondition."""
+    controls = CAPTURE.parent / "prevention"
+    for name in ("current", "journal-57973", "request-70342"):
+        folder = controls / name
+        capture = json.loads((folder / "cancellation.json").read_bytes())
+        assert capture["payment"] == [["Tax Receivable", 1000]]
+        assert capture["stored"] == capture["selector"]
+        assert sum(due for _, due in capture["stored"]) == capture["invoice_due"] == 9000
+        respects_payment = capture["selector"] == [
+            ["Basic Amount Receivable", 8475],
+            ["Tax Receivable", 525],
+        ]
+        assert capture["preserved"] is respects_payment
+        assert respects_payment == (name == "journal-57973")
+        if name == "journal-57973":
+            # No draft amount exists for this job. Never count it as a success.
+            assert not (folder / "request.json").exists()
+            failure = (folder / "request-assertion.txt").read_text(encoding="utf-8")
+            assert "FAIL: test_payment_request" in failure
+            assert "[50000, 50000] != [10000, 50000]" in failure
+        else:
+            request = json.loads((folder / "request.json").read_bytes())
+            assert request["submitted"] is False
+            assert request["first_due"] == 10000
+            assert request["unsent_request"] == (10000 if name == "request-70342" else 50000)
+            assert request["amount_matches"] == (request["first_due"] == request["unsent_request"])
+            for field in ("run", "erpnext", "frappe", "payments"):
+                assert request[field] == capture[field]

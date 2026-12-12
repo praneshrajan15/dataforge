@@ -76,6 +76,19 @@ any amount changes. Use the preview token to apply and check delivery
 separately after refreshing the recipient.
 [Whole-report repair and recovery](specs/SPEC_invoice_report_repair.md)
 
+## Inspect an installment allocation
+
+A ₹90 invoice balance can hide a ₹10 payment credited to the wrong installment.
+This experimental command reads a single INR snapshot and proposes changes
+only when the surviving references determine every balance. It performs no
+ERP writes.
+
+```sh
+dataforge inspect-payment-schedule playground/api/samples/payment_schedule.json
+```
+
+[Reproduce the ERPNext case, the simpler Python comparison and the blocked payment request](specs/SPEC_payment_schedule.md)
+
 ## Approve an exact batch in 0.1.1
 
 Use this workflow when several edits must land together. The data owner chooses

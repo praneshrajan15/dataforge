@@ -1,0 +1,10 @@
+{
+  "erpnext": "17d208356b657566317f5b178c2c884783567c36",
+  "frappe": "caad8b153b5254081725b5b6c0e7e8a7d6273798",
+  "payments": "e6db79b84393893a2460eda630ad3fc04c811fb1",
+  "run": "48942647558",
+  "first_due": 10000,
+  "unsent_request": 10000,
+  "amount_matches": true,
+  "submitted": false
+}
