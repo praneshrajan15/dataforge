@@ -13,8 +13,16 @@ from erpnext.accounts import utils
 from erpnext.accounts.doctype.payment_entry import payment_entry
 from erpnext.accounts.doctype.payment_reconciliation import test_payment_reconciliation as fixtures
 from erpnext.tests import erpnext_schedule_adapter as adapter
+from erpnext.tests.payment_schedule_readback import bind
 
 OUT = Path(os.environ["SCHEDULE_OBSERVATIONS"])
+REVISIONS = json.loads((OUT / "revisions.json").read_bytes())
+
+
+def capture(name, payload):
+    (OUT / f"{name}.json").write_text(
+        json.dumps(bind(name, payload, REVISIONS), indent=2), encoding="utf-8"
+    )
 
 
 def paise(value):
@@ -116,7 +124,7 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
                 for m in (utils, payment_entry, fixtures)
             },
         }
-        (OUT / "native.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        capture("native", result)
         self.assertEqual(history["cancelled"]["outstanding"], 9000)
         self.assertEqual(payment.docstatus, 1)
         self.assertEqual(journal.docstatus, 2)
@@ -149,12 +157,9 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
         intermediate = observe(doc)
         journal.reload().cancel()
         after = observe(doc)
-        (OUT / "reverse.json").write_text(
-            json.dumps(
-                {"original": original, "payment_cancelled": intermediate, "both_cancelled": after},
-                indent=2,
-            ),
-            encoding="utf-8",
+        capture(
+            "reverse",
+            {"original": original, "payment_cancelled": intermediate, "both_cancelled": after},
         )
         self.assertEqual(intermediate["outstanding"], 1000)
         self.assertEqual(after, original)
@@ -286,6 +291,30 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
                 self.assertEqual(write("apply"), 2)
             duration = perf_counter() - start
             applied = reread()
+            if arm == "dataforge" and label == "sales":
+                from erpnext.accounts.doctype.payment_request.payment_request import (
+                    make_payment_request,
+                )
+
+                row = next(
+                    r for r in doc.reload().payment_schedule if r.payment_term == "Tax Receivable"
+                )
+                draft = make_payment_request(
+                    dt=doc.doctype,
+                    dn=doc.name,
+                    mute_email=1,
+                    submit_doc=0,
+                    return_doc=1,
+                    schedules=json.dumps([{"name": row.name}]),
+                )
+                self.assertEqual(draft.docstatus, 0)
+                results["draft"] = {
+                    "observed": reread(),
+                    "invoice": draft.reference_name,
+                    "term": row.payment_term,
+                    "submitted": False,
+                    "amount": paise(draft.grand_total),
+                }
             self.assertEqual(applied["selector"], expected)
             self.assertEqual([r[2:] for r in applied["terms"]], [[0, 8475], [1000, 525]])
             self.assertEqual(protected(), original)
@@ -332,7 +361,7 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
                 "journal_head": adapter.audit()[1],
                 "operator_seconds": None,
             }
-            (OUT / f"{label}.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+            capture(label, results)
 
     def payment_request_control(self):
         """Read the amount of an unsent, unsubmitted request in a different case."""
@@ -390,6 +419,6 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
             "release": amount == 10000,
             "submitted": False,
         }
-        (OUT / "request.json").write_text(json.dumps(result), encoding="utf-8")
+        capture("request", dict(result, invoice=doc.name))
         self.assertEqual(amount, 50000)
         self.assertFalse(result["release"])

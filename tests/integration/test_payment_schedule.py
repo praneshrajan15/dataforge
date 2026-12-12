@@ -238,7 +238,61 @@ def test_request_control_is_discriminating(tmp_path):
     request.update(unsent_request=request["first_due"], release=True)
     file.write_text(json.dumps(request), encoding="utf-8")
     # A blanket refusal would also pass the observed negative case.
-    assert readback(root)["release"] is True
+    assert readback(root)["request_matches"] is True
+    assert readback(root)["release"] is False
+    other = json.loads((CAPTURE.parent / "prevention/request-70342/request.json").read_bytes())
+    other["release"] = other.pop("amount_matches")
+    file.write_text(json.dumps(other), encoding="utf-8")
+    with pytest.raises(ValueError, match="mixed"):
+        readback(root)
+
+
+def test_only_bound_same_invoice_draft_can_clear_release(tmp_path):
+    from scripts.ci.payment_schedule_readback import bind, readback
+
+    def get(name):
+        return json.loads((CAPTURE / f"{name}.json").read_bytes())
+
+    def put(name, payload):
+        (tmp_path / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    rev = dict(get("revisions"), instance="sandbox", attempt="1")
+    put("revisions", rev)
+    for name in ("native", "sales", "purchase", "reverse", "request"):
+        data = get(name)
+        if name == "request":
+            data.update(invoice="control", unsent_request=10000, release=True)
+        if name == "sales":
+            data["draft"] = {
+                "invoice": data["snapshot"]["invoice"],
+                "term": "Tax Receivable",
+                "amount": 525,
+                "submitted": False,
+                "observed": data["arms"]["dataforge"]["applied"],
+            }
+        put(name, bind(name, data, rev))
+    assert readback(tmp_path)["release"] is True
+    for key in ("attempt", "instance", "candidate", "run", "erpnext", "payments", "frappe"):
+        put(
+            "request",
+            bind("request", dict(get("request"), invoice="control"), {**rev, key: "other"}),
+        )
+        with pytest.raises(ValueError, match="binding"):
+            readback(tmp_path)
+    put(
+        "request",
+        bind(
+            "request",
+            dict(get("request"), invoice="control", unsent_request=10000, release=True),
+            rev,
+        ),
+    )
+    sales = json.loads((tmp_path / "sales.json").read_bytes())
+    sales.pop("binding")
+    sales["draft"]["observed"] = sales["before"]
+    put("sales", bind("sales", sales, rev))
+    with pytest.raises(ValueError, match="wrong subject"):
+        readback(tmp_path)
 
 
 def test_upstream_controls_separate_prevention_from_request_amount():

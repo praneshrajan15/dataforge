@@ -19,9 +19,29 @@ def require(condition, label):
         raise ValueError(label)
 
 
+def bind(name, payload, revisions):
+    """Correlate observations at capture time. This digest is not a signature."""
+    fields = ("candidate", "run", "attempt", "instance", "erpnext", "frappe", "payments")
+    scope = {k: revisions.get(k) for k in fields}
+    require(all(isinstance(v, str) and v for v in scope.values()), "incomplete binding")
+    body = canonical([scope, name, payload]).encode()
+    return dict(payload, binding=hashlib.sha256(body).hexdigest())
+
+
 def readback(folder):
+    rev = json.loads((folder / "revisions.json").read_bytes())
+    bound = "instance" in rev or "attempt" in rev
+
     def read(name):
-        return json.loads((folder / f"{name}.json").read_bytes())
+        data = json.loads((folder / f"{name}.json").read_bytes())
+        if bound:
+            require(
+                data == bind(name, {k: v for k, v in data.items() if k != "binding"}, rev),
+                "missing or inconsistent binding",
+            )
+        else:
+            require("binding" not in data, "mixed capture versions")
+        return data
 
     def digest(value):
         return hashlib.sha256(canonical(value).encode()).hexdigest()
@@ -40,12 +60,25 @@ def readback(folder):
         "reverse final",
     )
     previous = "0" * 64
+    target_matches = False
     for label, kind in (("sales", "Sales Invoice"), ("purchase", "Purchase Invoice")):
         report = read(label)
         original = report["before"]
         if label == "sales":
             require(original == captured["history"]["cancelled"], "different source history")
         evidence = report["snapshot"]
+        if label == "sales":
+            subject = evidence["invoice"]
+            if bound and "draft" in report:
+                draft = report["draft"]
+                require(
+                    draft["observed"] == report["arms"]["dataforge"]["applied"]
+                    and draft["invoice"] == subject
+                    and draft["term"] == "Tax Receivable"
+                    and draft["submitted"] is False,
+                    "wrong subject or state",
+                )
+                target_matches = draft["amount"] == 525
         require(evidence["doctype"] == kind and evidence["complete"] is True, "scope")
         require(evidence["currency"] == "INR" and evidence["gross"] == 10000, "gross")
         require(
@@ -129,6 +162,11 @@ def readback(folder):
         )
 
     request = read("request")
+    fields = {"first_due", "submitted", "unsent_request", "release"}
+    if bound:
+        fields.update(("invoice", "binding"))
+        require(bool(request.get("invoice")) and request["invoice"] != subject, "control subject")
+    require(set(request) == fields, "mixed request source")
     require(request["first_due"] == 10000 and request["submitted"] is False, "unsubmitted control")
     release = request["unsent_request"] == request["first_due"]
     require(request["release"] is release, "false release claim")
@@ -136,8 +174,9 @@ def readback(folder):
         "selector_verified": True,
         "recovery_verified": True,
         "request_matches": release,
-        "release": release,
-        "run": read("revisions")["run"],
+        "release": release and target_matches,
+        "run": rev["run"],
+        **({"target_request_matches": target_matches} if bound else {}),
     }
 
 
