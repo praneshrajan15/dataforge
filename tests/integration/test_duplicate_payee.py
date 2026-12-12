@@ -19,6 +19,7 @@ def pair():
     for row, origin in zip(data["rows"], data["origins"], strict=True):
         initial = {"id": "local-" + row["id"], "name": "Corner Store"}
         row["local_payee"] = initial.copy()
+        row["inherited_payees"] = {c["id"]: initial.copy() for c in row["splits"]}
         origin["initial_payee"] = initial.copy()
     return data
 
@@ -50,6 +51,7 @@ def test_intended_payee_and_split_survive_independent_of_order(edit):
         "drop": "b",
         "amount": -3000,
         "payee": intended,
+        "split_payees": {c["id"]: intended["id"] for c in data["rows"][0]["splits"]},
         "notes": "Weekend shop",
         "category": None,
         "splits": data["rows"][0]["splits"],
@@ -152,6 +154,7 @@ def test_changed_assignment_alone_cannot_identify_the_editors_choice(case):
 def test_payee_change_cannot_bypass_filter_or_use_deletion_only_path(monkeypatch):
     data = pair()
     data["rows"][0]["splits"] = []
+    data["rows"][0]["inherited_payees"] = {}
     data["rows"][1]["notes"] = None
     select_payee(data["rows"][1], {"id": "p3", "name": "South Market"})
     assert inspect_pair(data)["proposal"]["payee"]["id"] == "p3"

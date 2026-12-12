@@ -79,6 +79,9 @@ class Payee(Record):
 class PayeePurchase(Purchase):
     local_payee: Payee | None
     payee_choice: Payee | None = None
+    # Only include children observed inheriting this assignment at creation
+    # and still following it. An independently assigned child must not move.
+    inherited_payees: dict[Key, Payee] = Field(default_factory=dict, max_length=32)
 
 
 class PayeeOrigin(Origin):
@@ -140,6 +143,10 @@ def _allowed(
                 return False
             if payee != r.local_payee:
                 patch(i, "payee", r.local_payee.id, payee.id)
+            for j, child in enumerate(r.splits, start=len(rows)):
+                previous = r.inherited_payees[child.id]
+                if previous != payee:
+                    patch(j, "payee", previous.id, payee.id)
     return (
         all(gate.evaluate(p, None, context).verdict == SafetyVerdict.ALLOW for p in patches)
         and gate.evaluate_batch(patches, context).verdict == SafetyVerdict.ALLOW
@@ -246,7 +253,11 @@ def decide(snapshot: Snapshot) -> dict[str, Any]:
                 "same checkpoint",
                 "one charge",
                 "same split, note and unrelated records",
-                *(["resolved local payee"] if check_payee else []),
+                *(
+                    ["payee on the parent, inherited split lines and account screen"]
+                    if check_payee
+                    else []
+                ),
                 "new client and next import",
                 "conditional rollback",
             ]
@@ -360,6 +371,15 @@ def decide(snapshot: Snapshot) -> dict[str, Any]:
                 witnesses=[{"row": key, "payee": p.model_dump()} for key, p in choices.items()],
             )
         payee = next(iter(choices.values()), current[keep.id])
+        for row in rows:
+            if not isinstance(row, PayeePurchase) or (
+                set(row.inherited_payees) != {c.id for c in row.splits}
+                or any(value != starts[row.id] for value in row.inherited_payees.values())
+            ):
+                return answer(
+                    "unverified_split_payees",
+                    missing="Confirm the original inherited payee on every split line",
+                )
     try:
         if not _forced(rows, origins, keep, note, payee):
             return answer("unproven_projection")
@@ -377,6 +397,13 @@ def decide(snapshot: Snapshot) -> dict[str, Any]:
             "category": keep.category,
             "splits": [c.model_dump() for c in keep.splits],
             "amount": keep.amount,
-            **({"payee": payee.model_dump()} if payee is not None else {}),
+            **(
+                {
+                    "payee": payee.model_dump(),
+                    "split_payees": {c.id: payee.id for c in keep.splits},
+                }
+                if payee is not None
+                else {}
+            ),
         },
     )

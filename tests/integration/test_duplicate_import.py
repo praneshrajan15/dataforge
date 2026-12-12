@@ -155,6 +155,7 @@ def test_payee_replay_projection_and_cli(order, tmp_path):
         projected["version"] = "actual_pair_v1"
         for row in projected["rows"]:
             del row["local_payee"]
+            row.pop("inherited_payees", None)
             row.pop("payee_choice", None)
         for origin in projected["origins"]:
             del origin["initial_payee"]

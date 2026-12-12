@@ -62,6 +62,8 @@ def ordinary(s):
             return no
         assigned = None
         for row, old, new in zip(rows, before, after, strict=True):
+            if row.get("inherited_payees", {}) != {c["id"]: old for c in row["splits"]}:
+                return no
             choice = row.get("payee_choice")
             if old == new and choice is None:
                 continue
@@ -75,7 +77,7 @@ def ordinary(s):
                 return no
             assigned = new
         payee = assigned or kept["local_payee"]
-    elif any("local_payee" in t or "payee_choice" in t for t in rows) or any(
+    elif any(set(t) & {"local_payee", "payee_choice", "inherited_payees"} for t in rows) or any(
         "initial_payee" in t for t in imports.values()
     ):
         return no
@@ -88,5 +90,9 @@ def ordinary(s):
         "category": kept["category"],
         "splits": kept["splits"],
         "amount": kept["amount"],
-        **({"payee": payee} if payee else {}),
+        **(
+            {"payee": payee, "split_payees": {c["id"]: payee["id"] for c in kept["splits"]}}
+            if payee
+            else {}
+        ),
     }

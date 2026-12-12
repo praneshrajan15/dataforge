@@ -35,6 +35,9 @@ def examples():
                         "name": "Corner Store",
                     }
                 split["local_payee"] = {"id": "import-" + split["id"], "name": "Corner Store"}
+                split["inherited_payees"] = {
+                    c["id"]: split["local_payee"].copy() for c in split["splits"]
+                }
                 plain["local_payee"] = {"id": "orchard", "name": "Orchard Market"}
                 # Supply synthetic editor events separately from the synchronized rows.
                 if name in ("payee", "payee_conflict"):

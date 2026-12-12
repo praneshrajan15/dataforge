@@ -664,6 +664,16 @@
           "local_payee": {
             "id": "import-a",
             "name": "Corner Store"
+          },
+          "inherited_payees": {
+            "c": {
+              "id": "import-a",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-a",
+              "name": "Corner Store"
+            }
           }
         },
         {
@@ -800,6 +810,16 @@
           "local_payee": {
             "id": "import-b",
             "name": "Corner Store"
+          },
+          "inherited_payees": {
+            "c": {
+              "id": "import-b",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-b",
+              "name": "Corner Store"
+            }
           }
         }
       ],
@@ -885,6 +905,16 @@
             "id": "grocer",
             "name": "Green Grocer"
           },
+          "inherited_payees": {
+            "c": {
+              "id": "import-a",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-a",
+              "name": "Corner Store"
+            }
+          },
           "payee_choice": {
             "id": "grocer",
             "name": "Green Grocer"
@@ -1024,6 +1054,16 @@
           "local_payee": {
             "id": "grocer",
             "name": "Green Grocer"
+          },
+          "inherited_payees": {
+            "c": {
+              "id": "import-b",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-b",
+              "name": "Corner Store"
+            }
           },
           "payee_choice": {
             "id": "grocer",
@@ -1112,6 +1152,16 @@
           "local_payee": {
             "id": "import-a",
             "name": "Corner Store"
+          },
+          "inherited_payees": {
+            "c": {
+              "id": "import-a",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-a",
+              "name": "Corner Store"
+            }
           }
         },
         {
@@ -1240,6 +1290,16 @@
           "local_payee": {
             "id": "import-b",
             "name": "Corner Store"
+          },
+          "inherited_payees": {
+            "c": {
+              "id": "import-b",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-b",
+              "name": "Corner Store"
+            }
           }
         }
       ],
@@ -1324,6 +1384,16 @@
           "local_payee": {
             "id": "import-a",
             "name": "Corner Store"
+          },
+          "inherited_payees": {
+            "c": {
+              "id": "import-a",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-a",
+              "name": "Corner Store"
+            }
           }
         },
         {
@@ -1452,6 +1522,16 @@
           "local_payee": {
             "id": "import-b",
             "name": "Corner Store"
+          },
+          "inherited_payees": {
+            "c": {
+              "id": "import-b",
+              "name": "Corner Store"
+            },
+            "d": {
+              "id": "import-b",
+              "name": "Corner Store"
+            }
           }
         }
       ],

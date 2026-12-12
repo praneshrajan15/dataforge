@@ -85,6 +85,11 @@ def _control(arm="dataforge"):
         record("starting " + c, start={"transactions": [opening]})
         record("automatic download " + c)
     record("distinct local identities", rows=api([first, second]))
+    record(
+        "inherited split payees",
+        parent="a",
+        lines=[{"id": c["id"], "payee": "one"} for c in children],
+    )
     record("before payee edit", initial=initial, selected=selected)
     record("payee evidence", initial=initial, selected=selected, editor="Orchard Market")
     record(
@@ -120,7 +125,15 @@ def _control(arm="dataforge"):
         snapshot["origins"].append(
             {"row": row["id"], "source": source, "initial_notes": None, "initial_category": None}
         )
-    proposal = {"keep": "a", "drop": "b", "notes": "Weekend shop", "amount": -3000, "splits": parts}
+    trace["events"][4]["origins"] = deepcopy(snapshot["origins"])
+    proposal = {
+        "keep": "a",
+        "drop": "b",
+        "notes": "Weekend shop",
+        "amount": -3000,
+        "splits": parts,
+        "category": None,
+    }
     answers = {
         method: {"decision": "repair", "proposal": proposal} for method in ("ordinary", "dataforge")
     }
@@ -130,32 +143,52 @@ def _control(arm="dataforge"):
         return trace
     snapshot["version"] = "actual_pair_v2"
     snapshot["rows"][1]["payee_choice"] = selected
+    snapshot["rows"][0]["inherited_payees"] = {c["id"]: initial[0] for c in children}
     for i, payee in enumerate(initial):
         snapshot["rows"][i]["local_payee"] = selected if i else payee
         snapshot["origins"][i]["initial_payee"] = payee
     proposal["payee"] = selected
+    proposal["split_payees"] = {c["id"]: selected["id"] for c in children}
     record("decisions", input=snapshot, answers=answers)
     surviving = initial[0] if arm == "legacy" else selected
-    if arm == "native":
-        after = [opening, dict(edited, is_parent=True), *[dict(c, parent_id="b") for c in children]]
+    corrected = [dict(c, payee=surviving["id"]) for c in children]
+    if arm == "manual":
+        interim = [
+            opening,
+            dict(edited, is_parent=True),
+            *[dict(c, parent_id="b") for c in children],
+        ]
+        after = [
+            opening,
+            dict(edited, is_parent=True),
+            *[dict(c, parent_id="b") for c in corrected],
+        ]
     else:
-        after = [opening, dict(split, payee=surviving["id"], notes=edited["notes"]), *children]
+        after = [opening, dict(split, payee=surviving["id"], notes=edited["notes"]), *corrected]
     phases = ["fresh", "apply", "restored", "reapply"]
     phases.extend(f"{c} {step}" for step in ("reopen", "replay") for c in "BAC")
     for phase in phases:
+        if phase == "reapply":
+            record("guards", stale=True, retry=True, conflict=True)
+        if phase in ("apply", "reapply") and arm == "manual":
+            record(
+                "native merge" if phase == "apply" else "native repeat",
+                transactions=interim,
+                receiver=api(interim),
+                payees=directory,
+            )
         rows = before if phase in ("fresh", "restored") else after
         record(phase, transactions=rows, receiver=api(rows), payees=directory)
-    record("guards", stale=True, retry=True, conflict=True)
     record(
         "account screen",
         balance="70.00",
-        rows=surviving["name"] + "\nWeekend shop\nFood\n20.00\nGeneral\n10.00\n30.00",
+        rows=f"{surviving['name']}\nWeekend shop\n{surviving['name']}\nFood\n20.00\n{surviving['name']}\nGeneral\n10.00\n30.00",
     )
     record("incident completed")
     return trace
 
 
-@pytest.mark.parametrize("arm", ["dataforge", "ordinary", "native", "legacy", "probe"])
+@pytest.mark.parametrize("arm", ["dataforge", "ordinary", "manual", "legacy", "probe"])
 def test_payee_readback_distinguishes_controls(arm):
     trace = _control(arm)
     result = verify(trace, _seal(trace))
@@ -163,13 +196,20 @@ def test_payee_readback_distinguishes_controls(arm):
         assert result["legacy_drops_edited_row"] and "restored" not in result
     else:
         assert result["payee_preserved"] is (arm != "legacy")
-        assert result["child_payees"] == ["Corner Store", "Corner Store"]
+        assert result["child_payees"] == [result["parent_payee"]] * 2
 
 
 @pytest.mark.parametrize(
     "damage",
     [
         "edit",
+        "late authority",
+        "hidden category",
+        "changed origin",
+        "proposal category",
+        "inherited line",
+        "missing line plan",
+        "stale split",
         "choice",
         "bank",
         "legacy projection",
@@ -192,6 +232,24 @@ def test_payee_readback_rejects_false_completion(damage):
     events = {e["name"]: e for e in trace["events"]}
     if damage == "edit":
         events["payee evidence"]["editor"] = "Corner Store"
+    elif damage == "late authority":
+        trace["events"].remove(events["payee evidence"])
+        trace["events"].insert(-1, events["payee evidence"])
+    elif damage == "hidden category":
+        events["distinct local identities"]["rows"][1]["category"] = "Expenses"
+    elif damage == "changed origin":
+        events["distinct local identities"]["origins"][1]["initial_notes"] = "secret"
+    elif damage == "proposal category":
+        events["decisions"]["answers"]["ordinary"]["proposal"]["category"] = "Coffee"
+    elif damage == "inherited line":
+        events["inherited split payees"]["lines"][1]["payee"] = "two"
+    elif damage == "missing line plan":
+        events["decisions"]["answers"]["dataforge"]["proposal"]["split_payees"].clear()
+    elif damage == "stale split":
+        for e in events.values():
+            if "transactions" in e and e["name"] not in ("fresh", "restored"):
+                e["transactions"][2]["payee"] = "one"
+                e["receiver"][1]["subtransactions"][0]["payee"] = "one"
     elif damage == "choice":
         del events["decisions"]["input"]["rows"][1]["payee_choice"]
     elif damage == "bank":

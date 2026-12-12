@@ -69,7 +69,7 @@ export async function payeeTrial(state,arm) {
   }
   console.log('Both legacy policies drop the edited row. Same snapshot before and after payee change.');
   if(arm==='probe') return;
-  assert.ok(['native','legacy','ordinary','dataforge'].includes(arm));
+  assert.ok(['manual','legacy','ordinary','dataforge'].includes(arm));
   const book=async c=>(await payees(c)).sort((x,y)=>x.id.localeCompare(y.id));
   const checkpoint=async()=>{
     const [x,y,p,q]=await Promise.all([a.read(),b.read(),book(a),book(b)]);
@@ -79,10 +79,19 @@ export async function payeeTrial(state,arm) {
   };
   const start=await checkpoint();
   assert.deepEqual(start.transactions,observed.transactions);
+  // The fixture created each split with the first parent's payee. Require
+  // the same value at review, with no independent assignments or flags.
+  const inherited={};
+  for(const t of start.transactions.filter(t=>t.parent_id===left)){
+    assert.ok(!t.reconciled && !t.schedule && !t.transfer_id);
+    assert.equal(t.payee,evidence.initial[0].id);
+    inherited[t.id]=lookup(start.payees,t.payee);
+  }
+  assert.equal(Object.keys(inherited).length,2);
   const input={
     ...snapshot,version:'actual_pair_v2',
     rows:snapshot.rows.map(row=>({
-      ...row,...(row.id===right?{payee_choice:evidence.selected}:{}),
+      ...row,...(row.id===right?{payee_choice:evidence.selected}:{inherited_payees:inherited}),
       local_payee:lookup(start.payees,start.transactions.find(t=>t.id===row.id).payee),
     })),
     origins:origins.map((origin,i)=>({...origin,initial_payee:evidence.initial[i]})),
@@ -96,9 +105,18 @@ export async function payeeTrial(state,arm) {
   }
   await record('fresh',b);
   const execute=async()=>{
-    if(arm==='native'){
-      // Equal dates. Select the intended payee as the survivor, moving the split.
+    if(arm==='manual'){
+      // Informed operator: native Merge, then explicitly correct the two
+      // inherited lines. Observe the unassisted merge before the second action.
       await a.call('transactions-merge',[{id:left},{id:right}]);
+      await sync();
+      await record(post?'native repeat':'native merge',b);
+      const lines=(await checkpoint()).transactions.filter(t=>t.parent_id===right);
+      assert.equal(lines.length,2);
+      assert.ok(lines.every(t=>t.payee===evidence.initial[0].id && !t.reconciled && !t.schedule && !t.transfer_id));
+      await a.call('transactions-batch-update',{
+        updated:lines.map(t=>({id:t.id,payee:evidence.selected.id})),
+      });
     }else{
       const answer=arm==='legacy'?legacy.dataforge:answers[arm];
       assert.equal(answer.decision,'repair');
@@ -110,7 +128,15 @@ export async function payeeTrial(state,arm) {
         assert.deepEqual(p.payee,lookup(start.payees,p.payee.id));
         patch.payee=p.payee.id;
       }
-      await a.call('transactions-batch-update',{updated:[patch],deleted:[{id:p.drop}]});
+      const updates=[patch];
+      if(arm!=='legacy'){
+        assert.deepEqual(Object.keys(p.split_payees).sort(),Object.keys(inherited).sort());
+        for(const [id,payee] of Object.entries(p.split_payees)){
+          assert.equal(payee,p.payee.id);
+          updates.push({id,payee});
+        }
+      }
+      await a.call('transactions-batch-update',{updated:updates,deleted:[{id:p.drop}]});
     }
     await sync();
   };
@@ -130,6 +156,10 @@ export async function payeeTrial(state,arm) {
     if(!post || !equal(await checkpoint(),post)) return false;
     await a.call('undo');
     await sync();
+    if(arm==='manual'){
+      await a.call('undo');
+      await sync();
+    }
     assert.deepEqual(await checkpoint(),start);
     return true;
   };

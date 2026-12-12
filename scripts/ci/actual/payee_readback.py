@@ -54,6 +54,7 @@ def _verify_input(event, before, left, right, initial, selected, children):
         if legacy:
             check(
                 "initial_payee" not in origin
+                and "inherited_payees" not in row
                 and "local_payee" not in row
                 and "payee_choice" not in row,
                 "legacy leakage",
@@ -61,6 +62,11 @@ def _verify_input(event, before, left, right, initial, selected, children):
         else:
             check(origin["initial_payee"] == initial[key], "unbound initial payee")
             check(row.get("payee_choice") == (selected if key == right else None), "unbound choice")
+            check(
+                row.get("inherited_payees", {})
+                == ({c["id"]: initial[left] for c in children} if key == left else {}),
+                "unbound inherited lines",
+            )
             check(
                 row["local_payee"] == (selected if key == right else initial[left]), "unbound edit"
             )
@@ -99,14 +105,23 @@ def _verify_input(event, before, left, right, initial, selected, children):
             proposal["keep"] == left
             and proposal["drop"] == right
             and proposal["notes"] == NOTE
-            and proposal["amount"] == -3000
+            and proposal["category"] is rows[left]["category"] is None
+            and type(proposal["amount"]) is int
+            and proposal["amount"] == before[left]["amount"] == -3000
             and _index(proposal["splits"]) == _index(rows[left]["splits"]),
             "incorrect proposal",
         )
         if legacy:
-            check("payee" not in proposal, "incorrect legacy control")
+            check(
+                "payee" not in proposal and "split_payees" not in proposal,
+                "incorrect legacy control",
+            )
         else:
             check(proposal["payee"] == selected, "lost payee in proposal")
+            check(
+                proposal["split_payees"] == {c["id"]: selected["id"] for c in children},
+                "incorrect proposed line payees",
+            )
 
 
 def verify(item, anchor):
@@ -119,10 +134,39 @@ def verify(item, anchor):
     events = _index(item["events"], "name")
     check(item["events"][-1]["name"] == "incident completed", "unfinished run")
     arm = header["arm"]
-    check(arm in {"ordinary", "legacy", "native", "dataforge", "probe"}, "unknown arm")
+    check(arm in {"ordinary", "legacy", "manual", "dataforge", "probe"}, "unknown arm")
     order = header["order"]
     check(order in ("first", "last"), "unknown order")
+    # The editor must establish authority before either policy sees the snapshot.
+    # Download order and the A/B read order after reopening are intentionally free.
+    sequence = [
+        "distinct local identities",
+        "inherited split payees",
+        "before payee edit",
+        "payee evidence",
+        "separate edits",
+        "merged budget",
+        "legacy decisions",
+    ]
+    if arm != "probe":
+        sequence.extend(["decisions", "fresh", "apply", "restored", "guards", "reapply"])
+    check([k for k in events if k in sequence] == sequence, "missing or reordered authority")
+    positions = {k: i for i, k in enumerate(events)}
+    check(
+        all(
+            positions[f"starting {c}"]
+            < positions[f"automatic download {c}"]
+            < positions["distinct local identities"]
+            for c in "AB"
+        ),
+        "reordered import",
+    )
     imported = events["distinct local identities"]["rows"]
+    check(
+        _index(events["distinct local identities"]["origins"], "row")
+        == _index(events["legacy decisions"]["input"]["origins"], "row"),
+        "changed import origins",
+    )
     left, right = (row["id"] for row in imported)
     check(left != right and (left < right) == (order == "first"), "wrong ordering")
     evidence = events["payee evidence"]
@@ -139,6 +183,7 @@ def verify(item, anchor):
             and raw["account"] == row["account"]
             and raw["transactionAmount"] == {"amount": "-30.00", "currency": "USD"}
             and row["amount"] == -3000
+            and row["category"] is None
             and not row["notes"]
             and not row["subtransactions"]
             and initial[row["id"]] == {"id": row["payee"], "name": IMPORTED}
@@ -170,6 +215,18 @@ def verify(item, anchor):
         "opening balance",
     )
     children = [row for row in before.values() if row["is_child"]]
+    creation = events["inherited split payees"]
+    check(
+        creation["parent"] == left
+        and _index(creation["lines"])
+        == {c["id"]: {"id": c["id"], "payee": initial[left]["id"]} for c in children}
+        and all(
+            c["payee"] == initial[left]["id"]
+            and not any(c.get(k) for k in ("reconciled", "schedule", "transfer_id"))
+            for c in children
+        ),
+        "unverified split inheritance",
+    )
     categories = [cat["id"] for cat in edits["categories"]]
     check(
         len(before) == 5
@@ -207,7 +264,7 @@ def verify(item, anchor):
         return {"arm": arm, "order": order, "editor": SELECTED, "legacy_drops_edited_row": True}
     _verify_input(events["decisions"], before, left, right, initial, selected, children)
     for field, extras, key in (
-        ("rows", {"local_payee", "payee_choice"}, "id"),
+        ("rows", {"local_payee", "payee_choice", "inherited_payees"}, "id"),
         ("origins", {"initial_payee"}, "row"),
     ):
         newer = events["decisions"]["input"][field]
@@ -231,7 +288,8 @@ def verify(item, anchor):
     check(
         observed[:4] == phases[:4]
         and set(observed[4:7]) == set(phases[4:7])
-        and set(observed[7:]) == set(phases[7:]),
+        and set(observed[7:]) == set(phases[7:])
+        and positions[observed[-1]] < positions["account screen"],
         "incomplete or reordered readback",
     )
     guard = events["guards"]
@@ -246,7 +304,7 @@ def verify(item, anchor):
     check(len(after) == 4 and len(parents) == 1, "incorrect purchase count")
     parent = parents[0]
     kept = parent["id"]
-    check(kept in (left, right) and (arm == "native" or kept == left), "wrong survivor")
+    check(kept == (right if arm == "manual" else left), "wrong survivor")
     check(
         parent == dict(before[kept], is_parent=True, notes=NOTE, payee=parent["payee"]),
         "changed purchase or missing note",
@@ -254,15 +312,32 @@ def verify(item, anchor):
     actual_children = _index([t for t in after.values() if t["is_child"]], "category")
     for child in children:
         result = actual_children[child["category"]]
-        expected = dict(child, parent_id=kept)
-        if arm == "native":
+        expected = dict(
+            child, parent_id=kept, payee=initial[left]["id"] if arm == "legacy" else selected["id"]
+        )
+        if arm == "manual":
             expected.update(id=result["id"])
         check(result == expected, "changed split or unrelated edit")
+    if arm == "manual":
+        for label, previous, following in (
+            ("native merge", "fresh", "apply"),
+            ("native repeat", "guards", "reapply"),
+        ):
+            check(positions[previous] < positions[label] < positions[following], "merge order")
+            interim, _ = observe(label)
+            check(
+                interim
+                == {
+                    k: dict(v, payee=initial[left]["id"]) if v["is_child"] else v
+                    for k, v in after.items()
+                },
+                "unexpected native merge result",
+            )
     name = payees[parent["payee"]]["name"]
     preserved = parent["payee"] == selected["id"] and name == SELECTED
     if arm == "legacy":
         check(parent["payee"] == initial[left]["id"], "legacy loss not reproduced")
-    elif arm != "native":
+    else:
         check(preserved, "lost selected payee")
     screen = events["account screen"]
     lines = screen["rows"].splitlines()
@@ -271,7 +346,8 @@ def verify(item, anchor):
         and all(
             value in lines for value in (name, NOTE, "Food", "General", "20.00", "10.00", "30.00")
         )
-        and lines[lines.index(NOTE) - 1] == name,
+        and lines[lines.index(NOTE) - 1] == name
+        and lines.count(name) == 3,
         "incorrect account screen",
     )
     return {

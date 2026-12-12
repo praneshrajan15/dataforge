@@ -155,6 +155,8 @@ async function incident(){
   const children=categories.map((c,i)=>({id:randomUUID(),account,date,amount:i?-1000:-2000,
     category:c.id,is_child:true,parent_id:left.id,payee:left.payee,cleared:true}));
   await a.call('transactions-batch-update',{updated:[{id:left.id,is_parent:true,category:null}],added:children});
+  if(arm) event('inherited split payees',{parent:left.id,lines:children.map(
+    ({id,payee})=>({id,payee}))});
   await b.call('transactions-batch-update',{updated:[{id:right.id,notes:'Weekend shop'}]});
   const evidence=arm ? await capturePayee(a,b,rows,event) : null;
   event('separate edits',{a:await a.txs(),b:await b.txs(),categories});

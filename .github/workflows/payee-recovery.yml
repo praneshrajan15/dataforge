@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [legacy, native, ordinary, dataforge]
+        arm: [legacy, manual, ordinary, dataforge]
         split: [first, last]
         storage: [base]
         include:
