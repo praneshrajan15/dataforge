@@ -2,25 +2,22 @@
 
 **12 December 2026 · Reproducible application experiment**
 
-A budget starts with $100. Two clients independently download one $30 purchase.
-The first copy is split between Food ($20) and General ($10). The other carries
-the note “Weekend shop”. After sync the budget shows $40.
-
-In [five hosted browser jobs](https://github.com/praneshrajan15/dataforge/actions/runs/48949444755),
-the proposed upstream correction restored $70 while discarding one of the edits.
-The choice depended on the generated transaction IDs. A reviewer selecting the
-pair for native Merge could preserve both. Two automated procedures with the
-same additional evidence could also preserve both.
+Two clients independently download one $30 purchase against a $100 balance.
+One splits the charge between Food ($20) and General ($10). The other adds
+“Weekend shop”. After sync the account shows $40. In the second experiment
+the person adding the note also picks Orchard Market in the payee editor.
+The bank still calls the merchant Corner Store.
 
 ## Try it
 
 Open [the replay](../playground/web/public/recovery/index.html) in a browser from
-this checkout. It works offline. Choose a different surviving ID, remove the
-import records, or give the two copies conflicting notes. The order of two
+this checkout. It works offline. Preview the corrected payee, undo it, then
+choose **Unverified split line**. The same two purchases now require review.
+Switch which transaction ID sorts first and compare the linked jobs. The order of two
 independent edits carries no authority. The example illustrates this by changing
 the timeline while keeping the same decision input.
 
-The engineering view downloads one CLI input and a bundle of synthetic receipts.
+The engineering view downloads the chosen CLI input and the original v1 receipts.
 With this checkout installed, run the following on a downloaded example.
 
 ```sh
@@ -33,7 +30,104 @@ The Playground service offers `GET /api/duplicate-import` with fixed scenario
 and ordering choices. The page labels live evaluations and recorded examples.
 There is no connection to an external budget.
 
-## What was observed
+## When the parent row passes and the account screen fails
+
+The [browser driver](../scripts/ci/actual/payee.mjs) chose an existing
+payee in Actual, declined a separate directory change and checked the cell
+and the local ID. It recorded intent before either decision ran. The bank
+response and the v1 input remained unchanged. On sync, both clients could
+see the correction on the row that v1 proposed removing.
+
+The table covers two ID orders per procedure on Actual
+`dff38379a67656f77bbd36adb255bf80c5485a68`. Every row ended with one
+purchase, $70, both categories and the note. These are separate executions
+of one constructed incident. “Screen” checks the purchase and both lines.
+
+| Procedure | Stored parent | Both stored lines | Screen shows selected name |
+|---|---|---|---:|
+| Original v1 | Corner Store | Corner Store | 0/2 |
+| Native Merge keeping the edited parent | Orchard Market | Corner Store | 0/2 |
+| Python or DataForge changing the parent only | Orchard Market | Corner Store | 0/2 each |
+| Merge then correct both lines | Orchard Market | Orchard Market | 2/2 |
+| Python or DataForge changing parent and inherited lines | Orchard Market | Orchard Market | 2/2 each |
+
+The [first run](https://github.com/praneshrajan15/dataforge/actions/runs/48996748531)
+failed the screen check on all six parent-only base jobs. In the
+[second run](https://github.com/praneshrajan15/dataforge/actions/runs/48997528780)
+the informed native procedure used two operations. The other two procedures
+used one native batch each. A script supplied the pair and the correction.
+No operator time was measured. The v1 control passes its regression check
+only when it reproduces the loss. Neither run passed the whole storage matrix.
+
+Each procedure ran against its own fresh budget. The harness exercised
+stale input, retry without another write, a later edit blocking undo,
+native undo, reapplication, two reopened clients, a fresh third client,
+and another download. It compared database views and the grouped API on all
+three, then inspected one account screen. This is a controlled two-writer
+experiment. A check followed by a batch cannot exclude another writer
+between those calls. The harness supplies no production transaction guarantee.
+
+### Inspect the failed result
+
+Run `python -m scripts.ci.actual.payee_evidence` from the checkout with
+the standard library. It reads [18 archived traces](../tests/fixtures/duplicate_import/payee)
+and checks the table used by the replay. For example, compare the
+[first attempt](../tests/fixtures/duplicate_import/payee/48996748531/dataforge-first-base.json)
+with the [line correction](../tests/fixtures/duplicate_import/payee/48997528780/dataforge-first-base.json).
+Find `payee evidence`, `C replay` and `account screen` in that order.
+For each run, `anchors.json` stores job IDs, conclusions and digests
+from the capture logs. Checking the chain detects a changed observation
+against those anchors. It cannot authenticate a dishonest recorder.
+
+The [shared checks](../scripts/ci/actual/payee_evidence.py) reconstruct the
+observed discrepancy even for failed jobs. The stricter
+[v2 grader](../scripts/ci/actual/payee_readback.py) also verifies the new
+inheritance event, proposed edits, preserved fields, order, guards and
+recovery on the second set. The earlier captures lack that event.
+The [hosted workflow](../.github/workflows/payee-recovery.yml) pins the
+application and includes separate December OPFS and default-storage jobs.
+The two December OPFS captures are additional single-order checks, one before
+and one after. The command separately verifies a nineteenth trace, the
+[default backend](../tests/fixtures/duplicate_import/payee/48999388728/dataforge-last-default.json)
+from a [repeat with ten successful checks](https://github.com/praneshrajan15/dataforge/actions/runs/48999388728).
+
+An [earlier cold reopen](https://github.com/praneshrajan15/dataforge/actions/runs/48998384989/job/150708949194)
+failed to load the IndexedDB worker on both clients. The
+[pinned server](https://github.com/actualbudget/actual/blob/50f3cd0c43cf728ea6d3902bc0b71db97b7cd237/packages/sync-server/src/app.ts)
+limits requests to 500 per minute and [Playwright routing](https://playwright.dev/docs/api/class-browsercontext#browser-context-route)
+disables the HTTP cache. In the [paced job](https://github.com/praneshrajan15/dataforge/actions/runs/48999388728/job/150712215008)
+the last response on B showed 96 remaining. After a 61-second wait before
+reopening, the worker fetched successfully on both clients. Both reopened
+their original storage profiles. Only C downloaded a fresh budget. The failed
+capture lacks an HTTP status, so the original cause remains an inference.
+
+### What v2 can decide
+
+`actual_pair_v1` covers classification and note. It rejects v2 payee
+fields. `actual_pair_v2` separates the provider description, original
+local identity, current identity, explicit choice and the original assignment
+of each inherited line. The caller must establish a complete history and
+authenticate it. Equal visible names alone cannot establish inheritance.
+Omit a line with an independent edit and the decision holds. Missing origins,
+an unexplained reassignment, an ambiguous rename or competing choices also
+block automatic repair. The inspector never edits the directory or a budget.
+The preview uses fixed samples. The bulk deletion path accepts only its
+original unedited v1 cases.
+
+On the [hosted decision run](https://github.com/praneshrajan15/dataforge/actions/runs/48998834485)
+both implementations matched the [expected decisions and exact proposals](../tests/fixtures/duplicate_import/payee-comparison.json).
+Each produced 256 repairs, 128 keeps and 640 holds. The generator crossed
+64 seeds with 16 histories, from two to 32 split lines. These related
+variants test a bounded contract. They supply no estimate of field accuracy.
+One timed pass including the same parser took 88 ms for ordinary Python
+and 815 ms for DataForge. The latter includes its solver, safety checks
+and receipt. Neither time includes evidence capture, review or application I/O.
+
+## Original experiment with the split and note only
+
+In [five hosted browser jobs](https://github.com/praneshrajan15/dataforge/actions/runs/48949444755)
+the draft upstream correction restored $70 while discarding one of these edits.
+Which edit survived depended on ID order.
 
 The [December report](https://github.com/actualbudget/actual/issues/9860) describes
 26 duplicate pairs in three accounts. The split and note are our synthetic

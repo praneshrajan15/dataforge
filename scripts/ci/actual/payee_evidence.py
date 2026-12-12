@@ -125,7 +125,29 @@ def javascript(results):
     return "const payeeResults = " + json.dumps(results, indent=2) + ";\n"
 
 
+def december_default():
+    """Replay the missing storage cell from the later, paced run."""
+    run = "48999388728"
+    folder = ARCHIVE / run
+    record = json.loads((folder / "results.json").read_bytes())["dataforge-last-default"]
+    trace = json.loads((folder / "dataforge-last-default.json").read_bytes())
+    check(
+        trace["run"] == run
+        and trace["attempt"] == "1"
+        and trace["candidate"] == "64b2951206ec47da4c6bd9591d969646c033a595"
+        and trace["revision"] == DECEMBER
+        and trace["storage"] == "default"
+        and trace["order"] == "last"
+        and trace["arm"] == "dataforge",
+        "wrong storage trial",
+    )
+    grade = verify(trace, record["head"])
+    check(grade == record["grade"] and grade["payee_preserved"], "December default drift")
+    return grade
+
+
 if __name__ == "__main__":
+    print("December default", december_default())
     results = replay()
     check(OUTPUT.read_text(encoding="utf-8") == javascript(results), "stale browser results")
     for run, cases in results.items():

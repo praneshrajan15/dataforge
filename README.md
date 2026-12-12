@@ -13,11 +13,14 @@ subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
 
 ## Can a correct balance hide a lost edit?
 
-Two Actual Budget clients imported the same synthetic $30 purchase. A draft
-upstream change restored the $70 balance while dropping either the category split
-or the note. Native Merge, a short Python procedure and DataForge each preserved
-both edits in the tested example. The ordinary procedure matched DataForge's
-decisions and ran faster. No production budget access is included.
+Two Actual Budget clients imported the same synthetic $30 purchase. One
+split it and the other selected Orchard Market. After an initial repair the
+stored purchase said Orchard Market and the balance was correct. The account
+screen still showed Corner Store. The two split lines had kept the old payee.
+
+Updating the verified inherited lines preserved the edit through another import.
+A short Python procedure matched DataForge and ran faster. Native Merge plus
+a second correction also worked. The checkout's inspector is read-only.
 
 Open [the interactive case](playground/web/public/recovery/index.html) in a browser
 from this checkout. [Read the experiment and replay instructions](specs/SPEC_duplicate_import.md)

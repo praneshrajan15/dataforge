@@ -1,0 +1,212 @@
+{
+  "dataforge-first-base": {
+    "job": 150712214939,
+    "head": "bb850792a96cbcc866bb94189081fb642278fc7b1d6cd77fc79f570cc99665d4",
+    "grade": {
+      "arm": "dataforge",
+      "order": "first",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "dataforge-last-base": {
+    "job": 150712214868,
+    "head": "1a8248c5043d15cd4dd275fc956920ebf6339ae38a7f87ca75a9c0264e5b158c",
+    "grade": {
+      "arm": "dataforge",
+      "order": "last",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "dataforge-last-default": {
+    "job": 150712215008,
+    "head": "7fb1a72f61e8c22e4d101a6d71053ceaa8ea38e5029ac9b2605f04e49215cca4",
+    "grade": {
+      "arm": "dataforge",
+      "order": "last",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "dataforge-last-opfs": {
+    "job": 150712214943,
+    "head": "be559efd5f53c7e3bfbf4babc4a93e765538f91f517a0ff33a14e03a85b0a030",
+    "grade": {
+      "arm": "dataforge",
+      "order": "last",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "legacy-first-base": {
+    "job": 150712215000,
+    "head": "9c3149f0912af336bb2ae3b60954b26c31fe12ffd830ce4db270aa5281b73a0a",
+    "grade": {
+      "arm": "legacy",
+      "order": "first",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Corner Store",
+      "payee_preserved": false,
+      "child_payees": [
+        "Corner Store",
+        "Corner Store"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "legacy-last-base": {
+    "job": 150712214968,
+    "head": "f2cf37b1a53623dc73b6fa638118da1786cebfe768448f9a6de42292ca447943",
+    "grade": {
+      "arm": "legacy",
+      "order": "last",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Corner Store",
+      "payee_preserved": false,
+      "child_payees": [
+        "Corner Store",
+        "Corner Store"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "manual-first-base": {
+    "job": 150712214925,
+    "head": "0a21887502f2b174cbabc7ffaa0b1dd90579b31222d63f7dc9b8af527d35477b",
+    "grade": {
+      "arm": "manual",
+      "order": "first",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "manual-last-base": {
+    "job": 150712214673,
+    "head": "1e2ce6646fd5250f7635e4f9a0d25990eeb967e347ac0c4265a9a8f72cdaf37d",
+    "grade": {
+      "arm": "manual",
+      "order": "last",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "ordinary-first-base": {
+    "job": 150712214931,
+    "head": "7ebecbd3921d5ad43b160118c513695f8c04c844b361e76a770fd6ad7519a7f5",
+    "grade": {
+      "arm": "ordinary",
+      "order": "first",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  },
+  "ordinary-last-base": {
+    "job": 150712215021,
+    "head": "2bdd8852a43f688430c5112a3a7b13d0d26756d2479596f3f7094f910f9b2ee0",
+    "grade": {
+      "arm": "ordinary",
+      "order": "last",
+      "balance": 7000,
+      "parents": 1,
+      "split": true,
+      "note": true,
+      "expected_payee": "Orchard Market",
+      "parent_payee": "Orchard Market",
+      "payee_preserved": true,
+      "child_payees": [
+        "Orchard Market",
+        "Orchard Market"
+      ],
+      "restored": true,
+      "replay_clients": 3
+    }
+  }
+}
