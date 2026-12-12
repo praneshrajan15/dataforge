@@ -18,6 +18,8 @@ with sync_playwright() as driver:
         page.goto(url)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         expect(page.locator("#comparison .lost")).to_have_text("Lost")
+        page.locator("#edits").select_option("note")
+        expect(page.locator("#verdict")).to_contain_text("Weekend shop” → Split")
         page.locator("#run").click()
         expect(page.locator("#run")).to_have_text("Preview the repair")
         if url != root:

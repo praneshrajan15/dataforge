@@ -30,7 +30,9 @@
 <label for="order">Which row has the smaller ID?</label>
 <select id="order"><option value="first">The split purchase</option><option value="last">The annotated purchase</option></select>
 <p class="hint">The proposed upstream patch keeps the smaller ID. Change the order to see the consequence.</p>
-<ol id="timeline"><li>Start with $100</li><li>Import on two devices</li><li id="edit">Split one copy, annotate the other</li><li>Synchronize the budget</li></ol>
+<label for="edits">Which edit happens first?</label>
+<select id="edits"><option value="split">Split the purchase</option><option value="note">Add the note</option></select>
+<ol id="timeline"><li>Start with $100</li><li>Import on two devices</li><li id="edit"></li><li id="later"></li><li>Synchronize the budget</li></ol>
 </aside>
 <div class="panel">
 <div id="customer">
@@ -42,6 +44,7 @@
 </div>
 <div id="technical" hidden><small>Evidence inspector</small>
 <h3 id="decision"></h3><p id="detail"></p>
+<details><summary>Recorded application events</summary><ol id="events"></ol></details>
 <button id="save">Download snapshot</button> <button id="getlog">Download observations</button>
 <pre id="json"></pre></div>
 </div></section>

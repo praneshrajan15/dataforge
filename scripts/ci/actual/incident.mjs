@@ -181,6 +181,29 @@ async function memoControl({a,b,account}) {
   await b.call('sync');
   event('one writer cleared memo',{initial:fresh.notes,cleared:null,replayed:replayed.notes,
      sameRow:replayed.id===fresh.id,peer:(await row(b)).notes});
+  // Stagger the second bank download until that client has received the first row.
+  const secondResult=await b.call('simplefin-batch-sync',{ids:[account]});
+  assert.equal(secondResult[0].res.errors.length,0);
+  await b.call('sync');
+  await a.call('sync');
+  const matches=(await a.txs()).filter(t=>t.imported_id===second.transactionId);
+  assert.deepEqual(matches.map(t=>t.id),[fresh.id]);
+  event('staggered bank download',{row:fresh.id,remaining:matches.length});
+  const before=await a.txs();
+  const table=a.page.getByTestId('transaction-table');
+  const item=table.getByTestId('row').filter({hasText:'Provider memo'}).first();
+  await item.getByTestId('select').click({timeout:10000});
+  await a.page.getByTestId('transactions-select-button').click({timeout:10000});
+  await a.page.getByTestId('transactions-select-tooltip').getByRole('button',{name:/Duplicate/}).click({timeout:10000});
+  const copy=await waitFor(async()=>(await a.txs()).find(t=>!before.some(p=>p.id===t.id)),'manual copy');
+  assert.equal(copy.amount,fresh.amount);
+  const audit=await a.read();
+  event('intentional copy',{original:replayed,copy,history:audit.changes.filter(
+    msg=>[copy.id,fresh.id].includes(msg.row))});
+  await a.call('undo');
+  await a.call('sync');
+  await b.call('sync');
+  assert.deepEqual(await a.txs(),before);
 }
 try{
   const state=await incident();

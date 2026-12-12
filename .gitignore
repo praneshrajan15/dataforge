@@ -85,6 +85,8 @@ DESIGN_PARTNERS.md
 .hf-space-repo/
 .hf-space-stage-plan/
 .dataforge/canonical_cache/
+.dataforge/actual-[0-9]*/
+.dataforge/erp-[0-9]*/
 .wrangler/
 node_modules/
 playground/web/playwright-report/

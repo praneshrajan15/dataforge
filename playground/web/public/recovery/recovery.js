@@ -42,7 +42,9 @@ function compare(){
   const source=$('source');
   const link=el('a','Hosted browser observations');
   link.href='https://github.com/praneshrajan15/dataforge/actions/runs/'+receipts.base.run;
-  source.replaceChildren(link,document.createTextNode(' · Native Merge was selected manually. Both automated procedures used the additional import records. Only the final DataForge state was reopened and reimported. In a separate control, a deliberately cleared memo returned on the next import.'));
+  source.replaceChildren(link,document.createTextNode(' · A script selected the two rows for native Merge. Both automated procedures used the additional import records. Only the final DataForge state was reopened and reimported. In a separate control, a deliberately cleared memo returned on the next import.'));
+  const events=receipts.base.trace.events.map(e=>el('li',e.name+(e.outcome?' · '+money(e.outcome.balance):'')));
+  $('events').replaceChildren(...events);
 }
 function draw(){
   const {input,result}=sample;
@@ -62,8 +64,11 @@ function draw(){
   const msg=$('verdict');
   msg.className=ready&&held?'hold':ready||applied?'ok':'';
   const conflict=$('scenario').value==='conflict';
-  $('edit').textContent=conflict?'Each device writes a different note':'Split one copy, annotate the other';
-  msg.textContent=step==='start'?'Two rows carry the same bank ID. Is there enough evidence to remove one?':
+  const changes=[conflict?'Split and add “For Sam”':'Split $20 and $10','Add “Weekend shop”'];
+  if($('edits').value==='note')changes.reverse();
+  $('edit').textContent=changes[0];
+  $('later').textContent=changes[1];
+  msg.textContent=step==='start'?'Two rows carry the same bank ID. '+changes.join(' → ')+'. The edits happened independently. Is it safe to remove a row?':
     step==='restored'?'Recovery returns the budget to its previous state, including the duplicate.':
     applied?'One $30 purchase remains with both categories and the note. This is a replay. No budget was changed.':
     held?conflict?'Hold both rows. “For Sam” and “Weekend shop” disagree. Which note did you intend to keep?':
@@ -123,6 +128,7 @@ $('undo').onclick=()=>{step='restored';draw()};
 $('reset').onclick=reset;
 $('scenario').onchange=reset;
 $('order').onchange=reset;
+$('edits').onchange=reset;
 $('engineer').onclick=()=>selectView(true);
 $('budget').onclick=()=>selectView(false);
 $('save').onclick=()=>save(sample.input,'snapshot');

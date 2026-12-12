@@ -69,6 +69,7 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
     event(arm+' '+action,{file,before:hash(before),actual:hash(s.transactions),outcome:classify(s),
       transactions:s.transactions,receiver:await reader.txs()});
   };
+  const changeLog=async()=>hash((await readPair()).changes);
   const restore=async post=>{
     const state=await readPair();
     if(!equal(state.transactions,post.transactions)) return false;
@@ -105,7 +106,9 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
     };
     await b.call('transactions-batch-update',{updated:[{id:right,notes:'Later edit'}]});
     await sync();
+    const stale=await changeLog();
     assert.equal(await apply(),'stale');
+    assert.equal(await changeLog(),stale);
     await b.call('undo');
     await sync();
     assert.equal(await apply(),'applied');
@@ -114,12 +117,14 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
     assert.deepEqual((await readPair()).changes,post.changes);
     await b.call('transactions-batch-update',{updated:[{id:left,notes:'Later edit'}]});
     await sync();
+    const conflict=await changeLog();
     assert.equal(await restore(post),false);
+    assert.equal(await changeLog(),conflict);
     await b.call('undo');
     await sync();
     assert.ok(await restore(post));
     await audit(arm,'restored',await readPair());
-    event(arm+' retry and conflicts verified');
+    event(arm+' retry and conflicts verified',{stale,conflict,after:hash(post.changes)});
     if(arm==='dataforge') assert.equal(await apply(),'applied');
   }
   await Promise.all([a.reload(),b.reload()]);
