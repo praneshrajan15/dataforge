@@ -111,6 +111,12 @@ def decide(o, elapsed):
         [sorted(s) for s in d.alternatives],
         len(o.listed),
         [list(x) for x in sorted(o.existing)],
+        {
+            "slots": list(o.listed),
+            "pool": [[g.key, g.mw, g.status, o.unit in g.boilers] for g in o.candidates],
+            "prior": sorted({k for _, s in o.history for k in s}),
+            "peak": o.peak,
+        },
     ]
 
 
