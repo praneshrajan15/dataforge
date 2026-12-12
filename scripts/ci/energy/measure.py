@@ -49,6 +49,21 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
     begin = time.monotonic()
     make, source = load_pudl(folder)
     mw, units = inventory(con, folder, seal)
+    # Independently check the dates of the reviewed targets, even if none of
+    # the predictors proposed them. Keep every case in the primary outcome.
+    prior_retirements = {
+        (b, g.strip(), y)
+        for b, g, y in con.execute("""
+        select plant_id_eia,generator_id,year(report_date) from gen
+        where year(generator_retirement_date)<year(report_date)
+        and generator_id is not null""").fetchall()
+    }
+    loaded = {
+        (p, (u or "").strip(), y)
+        for p, u, y in con.execute("""
+        select plant_id_epa, emissions_unit_id_epa,report_year from cems
+        where max_gross_load_mw>0""").fetchall()
+    }
     base = {(p, u, y, b, g) for p, u, b, g, y in recorded if b and g}
     updates = {name: set() for name in (*arms, "reviewed")}
     groups = defaultdict(list)
@@ -120,7 +135,14 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
                 | set(map(tuple, ctx["nearby"]))
                 | set(map(tuple, ctx["boiler"]))
             )
+            retired = any((b, g, y) in prior_retirements for b, g in want)
+            stats["proposed_after_retirement"] += any(
+                (b, g, y) in prior_retirements for b, g in got
+            )
             for band in (
+                "target_retired" if retired else "no_prior_retirement",
+                ("retired_" if retired else "other_")
+                + ("positive_load" if key in loaded else "no_positive_load"),
                 "multi" if len(want) > 1 else "single",
                 "all_in_history"
                 if want <= existing
@@ -156,6 +178,12 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
         }
     comparisons = uncertainty(vectors)
     df = methods["dataforge"]["counts"]
+    blocked = {
+        k
+        for k, (y, want) in examples.items()
+        if any((b, g, y) in prior_retirements for b, g in want)
+    }
+    ceiling = sum(1 - len(set(groups[f]) & blocked) / len(groups[f]) for f in order) / len(order)
     gates = {
         "test_size": len(order) >= 100,
         "margin": all(item["delta"] >= 0.05 for item in comparisons.values()),
@@ -170,6 +198,7 @@ def grade(rows, examples, family, recorded, con, folder, seal, arms):
         ),
     }
     return {
+        "family_ceiling_if_prior_retirement_held": ceiling,
         "methods": methods,
         "pairs": comparisons,
         "family_scores": vectors,

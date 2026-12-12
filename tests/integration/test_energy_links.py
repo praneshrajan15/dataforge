@@ -25,6 +25,8 @@ class EnergyTest(unittest.TestCase):
         obs = replace(PAIR, listed=(("A", 20),), candidates=(last,))
         self.assertEqual(propose(obs).additions, {A.key})
         self.assertFalse(propose(replace(obs, year=2024)).additions)
+        boiler = replace(last, boilers=frozenset(["X"]))
+        self.assertFalse(propose(replace(obs, year=2024, candidates=(boiler,))).additions)
         self.assertFalse(propose(replace(obs, candidates=(last, B))).additions)
 
     def test_plant_convention(self):

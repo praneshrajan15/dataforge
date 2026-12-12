@@ -200,15 +200,17 @@ def propose(o: Observation) -> Decision:
     if any(choices[k].status == "proposed" for k in target - o.existing):
         return hold("proposed-generator", (target,))
     retired = [choices[k] for k in target - o.existing if choices[k].status == "retired"]
-    if retired and target != boiler:
-        if any(g.retirement_year and g.retirement_year < o.year for g in retired):
-            return hold("retired-before-observation", (target,))
-        if possible or target != cohort(o):
-            shutdown = all(g.status == "retired" for g in local) and bool(local)
-            during = all(g.retirement_year == o.year for g in retired)
-            if not during or not (shutdown or target == adjacent or target == historical):
-                return hold("status-conflict", (target,))
-            if any(g.status == "existing" for g in local) and target != adjacent:
-                return hold("possible-replacement", (target,))
-            reason = "last-operating-year"
+    if any(
+        choices[k].retirement_year is not None and choices[k].retirement_year < o.year
+        for k in target - o.existing
+    ):
+        return hold("retired-before-observation", (target,))
+    if retired and target != boiler and (possible or target != cohort(o)):
+        shutdown = all(g.status == "retired" for g in local) and bool(local)
+        during = all(g.retirement_year == o.year for g in retired)
+        if not during or not (shutdown or target in (adjacent, historical)):
+            return hold("status-conflict", (target,))
+        if any(g.status == "existing" for g in local) and target != adjacent:
+            return hold("possible-replacement", (target,))
+        reason = "last-operating-year"
     return Decision("repair", target - o.existing, reason, (target,))

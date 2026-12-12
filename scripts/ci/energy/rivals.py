@@ -102,6 +102,9 @@ def calibrated(o):
     """Apply development error controls to the ordinary rule baseline."""
     if o.existing or o.malformed:
         return set()
+    expired = {
+        g.key for g in o.candidates if g.retirement_year is not None and g.retirement_year < o.year
+    }
     active = {
         g.key
         for g in o.candidates
@@ -119,10 +122,16 @@ def calibrated(o):
             set(),
         )
     pattern = cohort(o)
-    if pattern and not o.listed and not boiler and (not candidate or candidate == pattern):
+    if (
+        pattern
+        and not pattern & expired
+        and not o.listed
+        and not boiler
+        and (not candidate or candidate == pattern)
+    ):
         return pattern
     if (
-        not candidate <= active
+        not candidate <= active - expired
         or (boiler and boiler < candidate)
         or not (o.listed or o.peak or boiler or o.history or o.adjacent)
     ):
