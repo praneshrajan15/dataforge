@@ -289,6 +289,10 @@ def test_only_bound_same_invoice_draft_can_clear_release(tmp_path):
     )
     sales = json.loads((tmp_path / "sales.json").read_bytes())
     sales.pop("binding")
+    sales["draft"].update(blocked="existing_payment_entry", amount=None)
+    put("sales", bind("sales", sales, rev))
+    assert readback(tmp_path)["release"] is False
+    assert readback(tmp_path)["target_blocked"] == "existing_payment_entry"
     sales["draft"]["observed"] = sales["before"]
     put("sales", bind("sales", sales, rev))
     with pytest.raises(ValueError, match="wrong subject"):

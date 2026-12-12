@@ -61,6 +61,7 @@ def readback(folder):
     )
     previous = "0" * 64
     target_matches = False
+    target_blocked = None
     for label, kind in (("sales", "Sales Invoice"), ("purchase", "Purchase Invoice")):
         report = read(label)
         original = report["before"]
@@ -69,7 +70,8 @@ def readback(folder):
         evidence = report["snapshot"]
         if label == "sales":
             subject = evidence["invoice"]
-            if bound and "draft" in report:
+            if bound:
+                require("draft" in report, "missing target observation")
                 draft = report["draft"]
                 require(
                     draft["observed"] == report["arms"]["dataforge"]["applied"]
@@ -78,7 +80,14 @@ def readback(folder):
                     and draft["submitted"] is False,
                     "wrong subject or state",
                 )
-                target_matches = draft["amount"] == 525
+                target_blocked = draft.get("blocked")
+                if "blocked" in draft:
+                    require(
+                        target_blocked == "existing_payment_entry" and draft["amount"] is None,
+                        "inconsistent refusal",
+                    )
+                else:
+                    target_matches = draft["amount"] == 525
         require(evidence["doctype"] == kind and evidence["complete"] is True, "scope")
         require(evidence["currency"] == "INR" and evidence["gross"] == 10000, "gross")
         require(
@@ -176,7 +185,11 @@ def readback(folder):
         "request_matches": release,
         "release": release and target_matches,
         "run": rev["run"],
-        **({"target_request_matches": target_matches} if bound else {}),
+        **(
+            {"target_request_matches": target_matches, "target_blocked": target_blocked}
+            if bound
+            else {}
+        ),
     }
 
 

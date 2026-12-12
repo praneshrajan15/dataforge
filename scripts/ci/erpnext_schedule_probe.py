@@ -299,21 +299,32 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
                 row = next(
                     r for r in doc.reload().payment_schedule if r.payment_term == "Tax Receivable"
                 )
-                draft = make_payment_request(
-                    dt=doc.doctype,
-                    dn=doc.name,
-                    mute_email=1,
-                    submit_doc=0,
-                    return_doc=1,
-                    schedules=json.dumps([{"name": row.name}]),
-                )
-                self.assertEqual(draft.docstatus, 0)
+                try:
+                    draft = make_payment_request(
+                        dt=doc.doctype,
+                        dn=doc.name,
+                        mute_email=1,
+                        submit_doc=0,
+                        return_doc=1,
+                        schedules=json.dumps([{"name": row.name}]),
+                    )
+                except frappe.ValidationError as exc:
+                    if str(exc) != (
+                        "Payment Schedule based Payment Requests cannot be created "
+                        "because a Payment Entry already exists for this document."
+                    ):
+                        raise
+                    outcome = {"blocked": "existing_payment_entry", "amount": None}
+                else:
+                    self.assertEqual(draft.docstatus, 0)
+                    self.assertEqual(draft.reference_name, doc.name)
+                    outcome = {"amount": paise(draft.grand_total)}
                 results["draft"] = {
                     "observed": reread(),
-                    "invoice": draft.reference_name,
+                    "invoice": doc.name,
                     "term": row.payment_term,
                     "submitted": False,
-                    "amount": paise(draft.grand_total),
+                    **outcome,
                 }
             self.assertEqual(applied["selector"], expected)
             self.assertEqual([r[2:] for r in applied["terms"]], [[0, 8475], [1000, 525]])
