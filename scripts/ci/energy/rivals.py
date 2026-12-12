@@ -49,6 +49,8 @@ def affinity(a, b):
 def score(o, g, label, mw):
     near = max((6 / (1 + abs(y - o.year) / 3) for y, keys in o.history if g.key in keys), default=0)
     points = affinity(label, g.key[1])
+    if any(g.key in keys for _, keys in o.adjacent):
+        points += 3
     if mw and g.mw:
         delta = abs(g.mw - mw) / mw
         points += 5 if delta < 0.03 else 2 if delta < 0.15 else -2
@@ -96,10 +98,36 @@ def shared(o):
     return max(sets, key=support) - o.existing
 
 
+def calibrated(o):
+    """Apply development error controls to the ordinary rule baseline."""
+    if o.existing or o.malformed:
+        return set()
+    active = {g.key for g in o.candidates if g.status not in {"proposed", "retired"}}
+    boiler = {g.key for g in o.candidates if o.unit in g.boilers}
+    candidate = rules(o)
+    if not candidate:
+        candidate = next(
+            (
+                s
+                for _, s in sorted(o.adjacent, key=lambda pair: abs(pair[0] - o.year))
+                if s <= active
+            ),
+            set(),
+        )
+    if (
+        not candidate <= active
+        or (boiler and boiler < candidate)
+        or not (o.listed or o.peak or boiler or o.history or o.adjacent)
+    ):
+        return set()
+    return candidate
+
+
 METHODS = {
     "native": lambda o: o.native - o.existing,
     "rules": rules,
     "agreement": agreement,
     "assignment": optimize,
     "shared": shared,
+    "calibrated": calibrated,
 }

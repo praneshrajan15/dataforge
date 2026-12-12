@@ -36,6 +36,7 @@ class Observation:
     history: tuple[tuple[int, Links], ...] = ()
     peak: float | None = None
     malformed: bool = False
+    adjacent: tuple[tuple[int, Links], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,12 @@ def propose(o: Observation) -> Decision:
 
     if o.malformed or len({label for label, _ in o.listed}) != len(o.listed):
         return hold("invalid-facility-list")
-    if not o.unit.strip() or len({g.key for g in o.candidates}) != len(o.candidates):
+    if (
+        not o.unit.strip()
+        or any(not label.strip() for label, _ in o.listed)
+        or any(not g.key[1].strip() for g in o.candidates)
+        or len({g.key for g in o.candidates}) != len(o.candidates)
+    ):
         return hold("invalid-identifiers")
     possible = explanations(o)
     if possible is None:
@@ -110,24 +116,49 @@ def propose(o: Observation) -> Decision:
     boiler = frozenset(g.key for g in local if o.unit in g.boilers)
     history = {s for _, s in o.history if s and s <= choices.keys()}
     historical = next(iter(history)) if len(history) == 1 else frozenset()
+    neighbors = {s for _, s in o.adjacent if s and s <= choices.keys()}
+    adjacent = next(iter(neighbors)) if len(neighbors) == 1 else frozenset()
     if o.existing and (not possible or possible[0] <= o.existing):
         return Decision("keep", frozenset(), "already-linked")
     if possible:
         target = possible[0]
         if o.existing and not o.existing <= target:
             return hold("inconsistent-current", (target, o.existing))
-        if any(keys and not keys <= target for keys in (historical, boiler)):
-            return hold("inconsistent-evidence", (target, historical or boiler))
+        if historical and not historical <= target:
+            return hold("inconsistent-history", (target, historical))
+        # A steam turbine shared by multiple boilers need not be a direct
+        # association. Boiler evidence can cover a superset of the slots.
+        if boiler and not target <= boiler and not boiler <= target:
+            return hold("inconsistent-boiler", (target, boiler))
+        if len(target) > 1 and boiler and boiler < target:
+            return hold("shared-generator", (target, boiler))
         direct = all((o.plant, label) in target for label, _ in o.listed)
         if not direct and not any(target == s for s in (same, boiler, historical, o.native)):
             return hold("unconfirmed-alias", possible)
         reason = "facility-identifiers" if direct else "corroborated-alias"
     else:
-        votes = {s for s in (same, boiler, historical, o.native) if s}
+        votes = {s for s in (same, boiler, historical, o.native, adjacent) if s}
         if len(votes) != 1:
             return hold("no-consensus", tuple(sorted(votes, key=sorted)))
         target = next(iter(votes))
-        if not target <= choices.keys() or (not historical and not boiler and not same):
+        if not target <= choices.keys() or (
+            not historical and not boiler and not same and not adjacent
+        ):
             return hold("no-witness")
-        reason = "stable-history" if historical else "boiler" if boiler else "unit-identifier"
+        if not (boiler or historical or adjacent or o.peak) and len(local) > 1:
+            return hold("unsupported-unit-identifier", (target,))
+        reason = (
+            "stable-history"
+            if historical
+            else "boiler"
+            if boiler
+            else "neighbor"
+            if adjacent
+            else "unit-identifier"
+        )
+    # Require boiler corroboration for an inactive generator ID.
+    if target != boiler and any(
+        choices[k].status in {"retired", "proposed"} for k in target - o.existing
+    ):
+        return hold("status-conflict", (target,))
     return Decision("repair", target - o.existing, reason, (target,))

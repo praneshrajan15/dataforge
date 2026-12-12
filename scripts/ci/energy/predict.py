@@ -85,6 +85,11 @@ def observations(con, folder, files):
             tuple((t, frozenset(v)) for t, v in sorted(past.items()) if t != y),
             peak,
             slots is None,
+            tuple(
+                (t, frozenset((p, label) for label, _ in neighbors))
+                for t in (y - 2, y - 1, y + 1, y + 2)
+                if (neighbors := listed.get((p, u, t)))
+            ),
         )
 
 
@@ -113,9 +118,7 @@ def decide(o, elapsed):
         [list(x) for x in sorted(o.existing)],
         {
             "slots": list(o.listed),
-            "pool": [[g.key, g.mw, g.status, o.unit in g.boilers] for g in o.candidates],
             "prior": sorted({k for _, s in o.history for k in s}),
-            "peak": o.peak,
         },
     ]
 

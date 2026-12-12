@@ -13,7 +13,7 @@ from .crosswalk import audit_crosswalk
 from .measure import grade
 from .sources import TABLES, hosted
 
-ARMS = ("native", "rules", "agreement", "assignment", "shared", "dataforge")
+ARMS = ("native", "rules", "agreement", "assignment", "shared", "calibrated", "dataforge")
 
 
 def read_predictions(con, recorded, examples, seal):
