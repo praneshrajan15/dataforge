@@ -22,6 +22,7 @@ class Generator:
     mw: float | None
     boilers: frozenset[str] = frozenset()
     status: str = ""
+    retirement_year: int | None = None
 
 
 @dataclass(frozen=True)
@@ -193,14 +194,21 @@ def propose(o: Observation) -> Decision:
             if pattern
             else "unit-identifier"
         )
-    # A retirement-year association needs a matching boiler or, in the
-    # absence of a feasible facility list, a complete plant convention.
+    # A retired generator can still have produced power during the year.
+    # Treat retirement in the observation year as plausible only with a
+    # complete station shutdown or corroborating evidence across years.
     if any(choices[k].status == "proposed" for k in target - o.existing):
         return hold("proposed-generator", (target,))
-    if (
-        target != boiler
-        and any(choices[k].status == "retired" for k in target - o.existing)
-        and (possible or target != cohort(o))
-    ):
-        return hold("status-conflict", (target,))
+    retired = [choices[k] for k in target - o.existing if choices[k].status == "retired"]
+    if retired and target != boiler:
+        if any(g.retirement_year and g.retirement_year < o.year for g in retired):
+            return hold("retired-before-observation", (target,))
+        if possible or target != cohort(o):
+            shutdown = all(g.status == "retired" for g in local) and bool(local)
+            during = all(g.retirement_year == o.year for g in retired)
+            if not during or not (shutdown or target == adjacent or target == historical):
+                return hold("status-conflict", (target,))
+            if any(g.status == "existing" for g in local) and target != adjacent:
+                return hold("possible-replacement", (target,))
+            reason = "last-operating-year"
     return Decision("repair", target - o.existing, reason, (target,))

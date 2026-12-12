@@ -102,7 +102,11 @@ def calibrated(o):
     """Apply development error controls to the ordinary rule baseline."""
     if o.existing or o.malformed:
         return set()
-    active = {g.key for g in o.candidates if g.status not in {"proposed", "retired"}}
+    active = {
+        g.key
+        for g in o.candidates
+        if g.status not in {"proposed", "retired"} or g.retirement_year == o.year
+    }
     boiler = {g.key for g in o.candidates if o.unit in g.boilers}
     candidate = rules(o)
     if not candidate:

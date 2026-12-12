@@ -43,12 +43,13 @@ def observations(con, folder, files):
         if k and g:
             boiler[b, g.strip(), y].add(k.strip())
     by_plant = defaultdict(dict)
-    for b, g, y, mw, status in con.execute(
-        "select plant_id_eia,generator_id,year(report_date),capacity_mw,operational_status from gen"
+    for b, g, y, mw, status, retirement in con.execute(
+        """select plant_id_eia,generator_id,year(report_date),capacity_mw,
+        operational_status,year(generator_retirement_date) from gen"""
     ).fetchall():
         if g:
             k = b, g.strip()
-            rec = Generator(k, mw, frozenset(boiler.get((*k, y), ())), status or "")
+            rec = Generator(k, mw, frozenset(boiler.get((*k, y), ())), status or "", retirement)
             row = by_plant[b, y]
             if row.setdefault(k, rec) != rec:
                 raise ValueError("ambiguous annual generator key")

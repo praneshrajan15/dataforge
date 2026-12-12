@@ -20,6 +20,13 @@ BOTH = frozenset({A.key, B.key})
 
 
 class EnergyTest(unittest.TestCase):
+    def test_retirement_year(self):
+        last = replace(A, status="retired", retirement_year=2023)
+        obs = replace(PAIR, listed=(("A", 20),), candidates=(last,))
+        self.assertEqual(propose(obs).additions, {A.key})
+        self.assertFalse(propose(replace(obs, year=2024)).additions)
+        self.assertFalse(propose(replace(obs, candidates=(last, B))).additions)
+
     def test_plant_convention(self):
         obs = replace(
             PAIR,
