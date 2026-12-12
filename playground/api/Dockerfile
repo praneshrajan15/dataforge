@@ -92,6 +92,7 @@ COPY --from=builder /build/dataforge_src/constitutions /usr/local/lib/python3.12
 # Copy application code
 COPY playground/api/app.py /home/user/app/app.py
 COPY playground/api/samples/ /home/user/app/samples/
+COPY playground/api/financial/ /home/user/app/financial/
 # Intentionally empty, and intentionally present: it stops SlowAPI reading a repository .env at
 # import time. It was never copied before, so every container start logged
 # "Config file '/home/user/app/slowapi.env' not found" -- a warning in production for a file

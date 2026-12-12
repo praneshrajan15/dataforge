@@ -51,6 +51,10 @@ export function ProductShell({
               <small>{item.title}</small>
             </a>
           ))}
+          <a className="product-nav-link" href="/playground/financial-repair" target="_blank" rel="noopener">
+            <span>Financial repair</span>
+            <small>Trace ₹10 in a new tab ↗</small>
+          </a>
         </nav>
       </aside>
       <div className="product-main">

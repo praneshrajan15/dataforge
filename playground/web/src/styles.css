@@ -1670,6 +1670,7 @@ textarea {
   align-content: start;
   gap: 16px;
   height: calc(100vh - 32px);
+  overflow-y: auto;
   border: 1px solid var(--df-line);
   border-radius: var(--df-radius);
   background: color-mix(in srgb, var(--df-surface-1) 88%, var(--df-bg));

@@ -20,15 +20,17 @@ import uuid
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
+from html import escape
 from importlib import import_module
 from pathlib import Path
+from string import Template
 from threading import Lock
 from typing import Any, Literal, Protocol, TypeVar, cast
 
 import pandas as pd
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pandas.errors import EmptyDataError, ParserError
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -61,6 +63,7 @@ from dataforge.domain.vocabulary import ReviewReason
 from dataforge.domain.vocabulary import Severity as SeverityName
 from dataforge.http.problem import problem_exception_handler, problem_response
 from dataforge.observability import configure_fastapi_observability
+from dataforge.payment_schedule import Decision, Snapshot, inspect_payment_schedule
 from dataforge.schema_inference import (
     REPAIR_SUPPORTED_CONSTRAINT_KINDS,
     build_constraint_review_artifact,
@@ -3164,6 +3167,200 @@ async def repair(request: Request, file: UploadFile) -> RepairResponse:
     return _repair_response_from_analyze(analysis)
 
 
+_Evidence = Literal["second", "missing", "first"]
+_Step = Literal["settled", "cancelled", "inspect", "preview", "restore"]
+_FINANCIAL = Path(__file__).resolve().parent / "financial"
+
+
+class ScheduleExample(BaseModel):
+    """Simulation only. All fields describe one built-in synthetic invoice."""
+
+    snapshot: Snapshot
+    decision: Decision
+    preview: Snapshot | None = None
+    preview_check: Decision | None = None
+    restored_sha256: str | None = None
+
+
+def _financial_example(evidence: _Evidence) -> ScheduleExample:
+    source = json.loads((SAMPLES_DIR / "payment_schedule.json").read_bytes())
+    terms = source["terms"]
+    source["payments"][0]["term"] = {
+        "first": terms[0]["term"],
+        "second": terms[1]["term"],
+        "missing": None,
+    }[evidence]
+    original = Snapshot.model_validate(source)
+    decision = inspect_payment_schedule(original)
+    result = ScheduleExample(snapshot=original, decision=decision)
+    if decision.status != "repair":
+        return result
+
+    working = original.model_dump()
+    changes = {edit.term: edit for edit in decision.changes}
+    for row in working["terms"]:
+        if edit := changes.get(row["term"]):
+            row.update(paid=edit.paid, due=edit.due)
+    preview = Snapshot.model_validate(working)
+    check = inspect_payment_schedule(preview)
+    for row in working["terms"]:
+        if edit := changes.get(row["term"]):
+            row.update(paid=edit.old_paid, due=edit.old_due)
+    restored = Snapshot.model_validate(working)
+    if check.status != "confirmed" or check.due != decision.due or restored != original:
+        raise HTTPException(status_code=503, detail="Could not verify the simulation.")
+    return ScheduleExample(
+        snapshot=original,
+        decision=decision,
+        preview=preview,
+        preview_check=check,
+        restored_sha256=restored.digest(),
+    )
+
+
+@app.get("/api/payment-schedule", response_model=ScheduleExample)
+@limiter.limit("30/minute")
+async def payment_schedule_example(
+    request: Request, evidence: _Evidence = "second"
+) -> ScheduleExample:
+    """Inspect a fixed example with one of three reference variants. No ERP connection."""
+    if len(request.query_params.multi_items()) != int("evidence" in request.query_params):
+        raise HTTPException(status_code=422, detail="Only one evidence choice is supported.")
+    return await _run_with_timeout("payment_schedule", lambda: _financial_example(evidence))
+
+
+def _financial_page(step: _Step, evidence: _Evidence, example: ScheduleExample | None) -> str:
+    """Render plain HTML. Every substitution is escaped, including the fixed fixture names."""
+    checked = example is not None
+    settled = step == "settled"
+    decision = example.decision if example else None
+    status = decision.status if decision else "pending"
+    if step in ("preview", "restore") and (not example or not example.preview):
+        raise HTTPException(status_code=409, detail="This decision has no repair to preview.")
+
+    def money(amount: int) -> str:
+        return f"₹{amount // 100}.{amount % 100:02}"
+
+    def column(values: dict[str, int], prefix: str) -> dict[str, str]:
+        a, b = (values[name] for name in ("Basic Amount Receivable", "Tax Receivable"))
+        return {prefix + "1": money(a), prefix + "2": money(b), prefix + "total": money(a + b)}
+
+    def visible(condition: bool) -> str:
+        return "" if condition else "hidden"
+
+    context = {
+        "evidence": evidence,
+        "step": step,
+        "status": status,
+        "choice": {"second": "Installment 2", "missing": "Missing term", "first": "Installment 1"}[
+            evidence
+        ],
+        "journal": {
+            "second": "Clears the first and ₹5.25 of the second",
+            "first": "Variation · ₹74.75 to the first, ₹15.25 to the second",
+            "missing": "Earlier split unavailable in this variation",
+        }[evidence],
+        "second": str(evidence == "second").lower(),
+        "first": str(evidence == "first").lower(),
+        "missing": str(evidence == "missing").lower(),
+        "show_cancel": visible(settled),
+        "show_run": visible(step == "cancelled"),
+        "show_history": visible(not settled),
+        "show_checks": visible(checked),
+        "show_preview": visible(status == "repair" and step != "preview"),
+        "show_restore": visible(step == "preview"),
+        "left": "Issued",
+        "right": "Due now",
+        "due": "₹0.00" if settled else "₹90.00",
+        "left1": "₹84.75",
+        "left2": "₹15.25",
+        "lefttotal": "₹100.00",
+        "right1": "₹0.00",
+        "right2": "₹0.00",
+        "righttotal": "₹0.00",
+        "headline": "The invoice is fully paid.",
+        "message": "Cancel the ₹90 journal settlement. The separate ₹10 payment will stay on the books.",
+        "fingerprint": "",
+    }
+    if not settled:
+        context.update(
+            right1="₹74.75",
+            right2="₹15.25",
+            righttotal="₹90.00",
+            headline="The total balances. Check the split.",
+            message="The stored schedule credits ₹10 to installment 1. Compare it with the submitted payment reference.",
+        )
+    if example and decision:
+        before = {t.term: t.due for t in example.snapshot.terms}
+        context.update(column(before, "left"), left="Stored", fingerprint=example.snapshot.digest())
+        if decision.code == "ambiguous":
+            context.update(column(decision.witnesses[0], "left"))
+            context.update(column(decision.witnesses[1], "right"))
+            context.update(
+                headline="Hold · two valid splits",
+                left="Possible A",
+                right="Possible B",
+                message="Both satisfy the ledger. Recover the term on payment PAY-10/1 before changing either installment.",
+            )
+        elif decision.status == "held":
+            context.update(
+                headline="Hold · unable to verify", message=decision.reason, right="Unchanged"
+            )
+        else:
+            context.update(column(decision.due, "right"), right="Supported")
+            if decision.status == "confirmed":
+                context.update(
+                    headline="Confirmed · no change",
+                    message="In this variation the payment names installment 1. The recorded split is already correct.",
+                )
+            elif step == "preview":
+                context.update(
+                    headline="Preview verified",
+                    right="Preview",
+                    message="The engine checked the revised schedule again. Only the two installment balances changed. The payment stayed intact.",
+                )
+            elif step == "restore":
+                context.update(column(decision.due, "left"))
+                context.update(column(before, "right"))
+                context.update(
+                    headline="Original schedule restored",
+                    left="Preview",
+                    right="Restored",
+                    message="Reversing both changes reproduced the original snapshot hash. The initial discrepancy is back.",
+                )
+            else:
+                context.update(
+                    headline="Repair · move the ₹10 credit",
+                    message="PAY-10/1 names installment 2. Its ₹15.25 charge leaves ₹5.25 due. Installment 1 is still owed in full.",
+                )
+    html = Template((_FINANCIAL / "index.html").read_text(encoding="utf-8"))
+    return html.substitute({key: escape(value) for key, value in context.items()})
+
+
+@app.get("/playground/financial-repair", response_class=HTMLResponse, include_in_schema=False)
+@limiter.limit("30/minute")
+async def financial_repair(
+    request: Request, step: _Step = "settled", evidence: _Evidence = "second"
+) -> HTMLResponse:
+    """Play through immutable examples without accepting input data or writing anything."""
+    if step in ("settled", "cancelled") and evidence != "second":
+        raise HTTPException(status_code=422, detail="Change evidence after inspecting the invoice.")
+    result = None
+    if step not in ("settled", "cancelled"):
+        result = await _run_with_timeout("financial_repair", lambda: _financial_example(evidence))
+    return HTMLResponse(
+        _financial_page(step, evidence, result), headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/playground/financial-repair.css", include_in_schema=False)
+async def financial_styles() -> FileResponse:
+    """Serve the stylesheet independently of the CSV app."""
+    return FileResponse(
+        _FINANCIAL / "style.css", media_type="text/css", headers={"Cache-Control": "no-cache"}
+    )
+
+
 # ============================================================
 # Single-origin frontend
 # ============================================================
@@ -3266,7 +3463,7 @@ if (DOCS_DIST / "index.html").is_file():
     docs_csp = docs_csp.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
     app.mount(DOCS_PREFIX, StaticFiles(directory=DOCS_DIST, html=True), name="public-docs")
 
-if docs_csp or (WEB_DIST.is_dir() and WEB_INDEX.is_file()):
+if docs_csp or (WEB_DIST.is_dir() and WEB_INDEX.is_file()) or _FINANCIAL.is_dir():
     app.add_middleware(SecurityHeadersMiddleware, docs_csp=docs_csp)
 
 if WEB_DIST.is_dir() and WEB_INDEX.is_file():

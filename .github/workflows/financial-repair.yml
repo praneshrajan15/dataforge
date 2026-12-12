@@ -55,3 +55,28 @@ jobs:
             dataforge.json
           retention-days: 14
           if-no-files-found: error
+
+  playground:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: playground/web/package-lock.json
+      - name: Preserve the existing web checks and asset budgets
+        working-directory: playground/web
+        run: |
+          npm ci
+          npm run build
+          npm run test:unit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install . -r playground/api/requirements.txt pytest pytest-xdist httpx
+      - name: Retest the existing API
+        run: python -m pytest -o addopts="" -q tests/integration/test_playground_smoke.py

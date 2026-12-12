@@ -31,6 +31,7 @@ docs/*
 !playground/api/requirements.txt
 !playground/api/app.py
 !playground/api/samples/
+!playground/api/financial/
 !playground/api/slowapi.env
 
 # --- Frontend sources needed by the `web` build stage ---

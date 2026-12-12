@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$headline · Financial repair · DataForge</title>
+  <link rel="stylesheet" href="/playground/financial-repair.css">
+</head>
+<body>
+<header><div class="wrap top">
+  <a class="brand" href="/playground/guardrail" aria-label="DataForge Playground">
+    <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <rect width="32" height="32" rx="8" fill="currentColor"/>
+      <path d="M7 9h18M7 16h13M7 23h8" stroke="white" stroke-width="3"/>
+      <path d="m19 22 2 2 5-6" stroke="#9fe0c2" stroke-width="2"/>
+    </svg> DataForge
+  </a>
+  <span class="crumb">Financial repair</span>
+  <a class="reset" href="/playground/financial-repair">Start over <span aria-hidden="true">↺</span></a>
+</div></header>
+<main class="wrap" data-step="$step" data-status="$status">
+  <section class="intro" aria-labelledby="title">
+    <p class="label">Playground &nbsp; / &nbsp; Synthetic invoice</p>
+    <h1 id="title">Where did the ₹10 go?</h1>
+    <p>Follow a payment through a journal cancellation. The total can be right while the wrong installment gets the credit.</p>
+  </section>
+
+  <div class="layout">
+    <section class="card history" aria-labelledby="history">
+      <div class="row"><h2 id="history">Invoice history</h2><span class="id">INV-100</span></div>
+      <ol>
+        <li><div class="row"><strong>Invoice issued</strong><b>₹100.00</b></div>
+          <p>Two installments, ₹84.75 and ₹15.25</p></li>
+        <li><div class="row"><strong>Journal settlement</strong><b>−₹90.00</b></div>
+          <p>$journal</p></li>
+        <li><div class="row"><strong>Payment received</strong><b>−₹10.00</b></div>
+          <p>PAY-10/1 &nbsp; · &nbsp; $choice</p></li>
+        <li $show_history><div class="row"><strong>Journal cancelled</strong><b>+₹90.00</b></div>
+          <p>The payment is still submitted</p></li>
+      </ol>
+      <div class="row sum"><span>Balance due</span><strong>$due</strong></div>
+      <div $show_checks class="variations">
+        <h3>Change the payment reference</h3>
+        <p>Keep the same ledger. Test what the engine can infer from each surviving record.</p>
+        <nav aria-label="Payment reference">
+          <a href="?step=inspect&amp;evidence=second#decision" aria-current="$second">Term 2</a>
+          <a href="?step=inspect&amp;evidence=missing#decision" aria-current="$missing">Remove term</a>
+          <a href="?step=inspect&amp;evidence=first#decision" aria-current="$first">Term 1</a>
+        </nav>
+      </div>
+    </section>
+
+    <section id="decision" tabindex="-1" class="card decision" aria-labelledby="heading">
+      <div class="head">
+        <p class="label" $show_cancel>01 &nbsp; / &nbsp; Before cancellation</p>
+        <p class="label" $show_run>02 &nbsp; / &nbsp; After cancellation</p>
+        <p class="label" $show_checks>03 &nbsp; / &nbsp; Live DataForge evaluation</p>
+        <h2 id="heading">$headline</h2>
+        <p>$message</p>
+      </div>
+      <table aria-label="Amounts due by installment">
+        <thead><tr><th scope="col">Installment</th><th scope="col">$left</th><th scope="col">$right</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><span class="num">1</span>Basic</th><td>$left1</td><td>$right1</td></tr>
+          <tr><th scope="row"><span class="num">2</span>Tax</th><td>$left2</td><td>$right2</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Total</th><td>$lefttotal</td><td>$righttotal</td></tr></tfoot>
+      </table>
+      <div class="actions">
+        <a class="button" $show_cancel href="?step=cancelled#decision">Cancel ₹90 settlement <span aria-hidden="true">→</span></a>
+        <a class="button" $show_run href="?step=inspect#decision">Run DataForge <span aria-hidden="true">→</span></a>
+        <a class="button" $show_preview href="?step=preview&amp;evidence=$evidence#decision">Preview repair <span aria-hidden="true">→</span></a>
+        <a class="button" $show_restore href="?step=restore&amp;evidence=$evidence#decision">Restore original <span aria-hidden="true">↺</span></a>
+        <a class="link" $show_checks href="/api/payment-schedule?evidence=$evidence">View decision JSON ↗</a>
+      </div>
+      <details $show_checks>
+        <summary>Check the evidence</summary>
+        <p>The evaluator uses integer paise and assumes a complete set of payment references. It checks uniqueness with a second solver. A preview changes an in-memory copy and checks its reversal.</p>
+        <p>Original snapshot · SHA-256</p><code>$fingerprint</code>
+      </details>
+    </section>
+  </div>
+  <p class="notice">This simulation uses a fixed example. No uploads, live ERP connection or outgoing payments.</p>
+
+  <section class="record" aria-labelledby="record">
+    <p class="label">Recorded ERPNext test &nbsp; / &nbsp; 12 Dec 2026</p>
+    <h2 id="record">What the operator saw</h2>
+    <p>On a disposable site, Get Outstanding Invoices showed ₹74.75 and ₹15.25 after cancellation. DataForge and a plain Python procedure both restored ₹84.75 and ₹5.25 on sales and purchase invoices.</p>
+    <details>
+      <summary>Inspect recovery and the blocked request</summary>
+      <p>Both procedures wrote zero rows on retry, refused recovery over a later edit, then restored the original schedule once the edit was reversed. They shared one database adapter.</p>
+      <p><strong>Release blocked.</strong> In a separate case, a draft request showed ₹500 for an installment with ₹100 due. The request was never submitted or sent.</p>
+      <a class="link" href="https://github.com/praneshrajan15/dataforge/actions/runs/48940101852">Open hosted test ↗</a>
+      <a class="link" href="https://github.com/praneshrajan15/dataforge/blob/codex/payment-schedule/specs/SPEC_payment_schedule.md">Reproduce the result ↗</a>
+    </details>
+  </section>
+</main>
+</body>
+</html>

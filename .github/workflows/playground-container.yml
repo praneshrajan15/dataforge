@@ -14,7 +14,7 @@ on:
       - "pyproject.toml"
       - ".github/workflows/playground-container.yml"
   push:
-    branches: [main]
+    branches: [main, "codex/payment-schedule"]
     paths:
       - "playground/**"
       - "docs/docs/**"
@@ -86,6 +86,18 @@ jobs:
           npx playwright test e2e/playground.spec.ts --project chromium --project mobile --workers 1 \
             -g 'guardrail downloads an exact batch'
           DATAFORGE_DOCS_TEST=1 npx playwright test e2e/docs.spec.ts --project chromium --workers 1
+      - name: Check the financial example and both recovery outcomes
+        working-directory: playground/web
+        env:
+          DATAFORGE_PLAYGROUND_TEST_URL: http://127.0.0.1:7860
+        run: npx playwright test e2e/financial-repair.spec.ts --project chromium --project mobile --workers 1 --retries 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: financial-screens
+          path: playground/web/financial-screens/*.png
+          retention-days: 14
+          if-no-files-found: error
       - name: Sign in to Azure with the main branch workload identity
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
