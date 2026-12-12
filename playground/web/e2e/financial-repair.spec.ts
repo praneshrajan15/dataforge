@@ -70,3 +70,27 @@ test("fixed read-only inputs and an independently rechecked preview", async ({ r
   expect((await request.get("/playground/financial-repair?step=preview&evidence=missing")).status()).toBe(409);
   expect((await request.post(url, { data: {} })).status()).toBe(405);
 });
+
+test("offline replay is navigable without a server or scripts", async ({ page, context }) => {
+  const { pathToFileURL } = await import("node:url");
+  const file = pathToFileURL(`${process.env.RUNNER_TEMP}/financial-replay/index.html`);
+  await context.setOffline(true);
+  await page.goto(file.href);
+  const click = (name: string) => page.getByRole("link", { name, exact: true }).click();
+  await expect(page.getByText(/Offline replay/)).toBeVisible();
+  await click("Cancel ₹90 settlement");
+  await click("View recorded decision");
+  await expect(page.getByText(/Recorded DataForge decision/)).toBeVisible();
+  await click("Preview repair");
+  await click("Restore original");
+  await expect(page.locator("#heading")).toHaveText("Original schedule restored");
+  await click("Remove term");
+  await expect(page.locator("#heading")).toHaveText("Hold · 1,001 valid splits");
+  await expect(page.getByRole("link", { name: "Preview repair" })).toHaveCount(0);
+  await click("Term 1");
+  await expect(page.locator("#heading")).toHaveText("Confirmed · no change");
+  await click("Term 2");
+  await click("View decision JSON ↗");
+  await expect(page.locator("body")).toContainText('"status": "repair"');
+  expect(new URL(page.url()).protocol).toBe("file:");
+});

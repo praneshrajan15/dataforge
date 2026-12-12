@@ -17,6 +17,7 @@ on:
     branches: [main, "codex/payment-schedule"]
     paths:
       - "playground/**"
+      - "scripts/ci/payment_schedule_replay.py"
       - "docs/docs/**"
       - "docs/mkdocs.yml"
       - "docs/requirements.txt"
@@ -90,12 +91,26 @@ jobs:
         working-directory: playground/web
         env:
           DATAFORGE_PLAYGROUND_TEST_URL: http://127.0.0.1:7860
-        run: npx playwright test e2e/financial-repair.spec.ts --project chromium --project mobile --workers 1 --retries 0
+        run: npx playwright test e2e/financial-repair.spec.ts --grep-invert 'offline replay' --project chromium --project mobile --workers 1 --retries 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: financial-screens
           path: playground/web/financial-screens/*.png
+          retention-days: 14
+          if-no-files-found: error
+      - name: Capture the synthetic example and navigate it offline
+        if: github.ref == 'refs/heads/codex/payment-schedule'
+        run: |
+          python scripts/ci/payment_schedule_replay.py
+          cd playground/web
+          DATAFORGE_PLAYGROUND_TEST_URL=http://127.0.0.1:7860 \
+            npx playwright test e2e/financial-repair.spec.ts -g 'offline replay' --project chromium --retries 0
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/codex/payment-schedule'
+        with:
+          name: financial-replay
+          path: ${{ runner.temp }}/financial-replay/
           retention-days: 14
           if-no-files-found: error
       - name: Sign in to Azure with the main branch workload identity
