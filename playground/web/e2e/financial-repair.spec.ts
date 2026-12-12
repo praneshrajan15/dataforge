@@ -35,7 +35,7 @@ test("preserve a surviving payment, restore the preview and challenge the eviden
   await click("Restore original");
   await expect(table.locator("tbody td")).toHaveText(["₹84.75", "₹74.75", "₹5.25", "₹15.25"]);
   await click("Remove term");
-  await expect(page.locator("#heading")).toContainText("Hold");
+  await expect(page.locator("#heading")).toHaveText("Hold · 1,001 valid splits");
   await expect(page.getByRole("link", { name: "Preview repair" })).toHaveCount(0);
   await expect(table.locator("tfoot td")).toHaveText(["₹90.00", "₹90.00"]);
   await expect(table.locator("tbody td")).toHaveText(["₹74.75", "₹84.75", "₹15.25", "₹5.25"]);

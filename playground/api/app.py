@@ -3296,11 +3296,15 @@ def _financial_page(step: _Step, evidence: _Evidence, example: ScheduleExample |
         if decision.code == "ambiguous":
             context.update(column(decision.witnesses[0], "left"))
             context.update(column(decision.witnesses[1], "right"))
+            # In this two-term example the first balance fixes the second. Every
+            # integer point between the two witnesses is a feasible allocation.
+            first = example.snapshot.terms[0].term
+            low, high = sorted(vector[first] for vector in decision.witnesses)
             context.update(
-                headline="Hold · two valid splits",
-                left="Possible A",
-                right="Possible B",
-                message="Both satisfy the ledger. Recover the term on payment PAY-10/1 before changing either installment.",
+                headline=f"Hold · {high - low + 1:,} valid splits",
+                left="Split A",
+                right="Split B",
+                message="These are the two extremes. Every paisa in between also balances. Recover the term on PAY-10/1 before changing either installment.",
             )
         elif decision.status == "held":
             context.update(

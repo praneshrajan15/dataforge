@@ -39,7 +39,7 @@
           <p>The payment is still submitted</p></li>
       </ol>
       <div class="row sum"><span>Balance due</span><strong>$due</strong></div>
-      <div $show_checks class="variations">
+      <div id="variants" $show_checks class="variations">
         <h3>Change the payment reference</h3>
         <p>Keep the same ledger. Test what the engine can infer from each surviving record.</p>
         <nav aria-label="Payment reference">
@@ -71,6 +71,7 @@
         <a class="button" $show_run href="?step=inspect#decision">Run DataForge <span aria-hidden="true">→</span></a>
         <a class="button" $show_preview href="?step=preview&amp;evidence=$evidence#decision">Preview repair <span aria-hidden="true">→</span></a>
         <a class="button" $show_restore href="?step=restore&amp;evidence=$evidence#decision">Restore original <span aria-hidden="true">↺</span></a>
+        <a class="link change" $show_checks href="#variants">Change evidence ↑</a>
         <a class="link" $show_checks href="/api/payment-schedule?evidence=$evidence">View decision JSON ↗</a>
       </div>
       <details $show_checks>
