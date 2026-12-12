@@ -5,6 +5,7 @@ test "$RUNNER_ENVIRONMENT" = github-hosted
 export OUT="$RUNNER_TEMP/observations"
 mkdir -p "$OUT"
 scripts="$GITHUB_WORKSPACE/scripts/ci/actual"
+python -m pip install --quiet .
 cd upstream
 test "$(git rev-parse HEAD)" = "$REVISION"
 corepack enable

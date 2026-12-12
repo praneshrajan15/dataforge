@@ -4,7 +4,9 @@ on:
     branches: [codex/actual-recovery]
     paths:
       - ".github/workflows/actual-recovery.yml"
-      - "scripts/ci/actual/**"
+      - "scripts/ci/actual/*.mjs"
+      - "scripts/ci/actual/*.ts"
+      - "scripts/ci/actual/site.sh"
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,8 +18,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision:
-          - dff38379a67656f77bbd36adb255bf80c5485a68
+        include:
+          - revision: dff38379a67656f77bbd36adb255bf80c5485a68
+            split: first
+          - revision: 1766241e3f4b3c578e424c4fa15f1eb83c0da17d
+            split: last
+          - revision: 50f3cd0c43cf728ea6d3902bc0b71db97b7cd237
+            split: last
+          - revision: 43c5d06cf262e03df940766e43fbbe5c9c8cce02
+            split: first
+          - revision: 43c5d06cf262e03df940766e43fbbe5c9c8cce02
+            split: last
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +48,7 @@ jobs:
       - name: Exercise native schedule in isolated clients
         env:
           REVISION: ${{ matrix.revision }}
+          SPLIT_ORDER: ${{ matrix.split }}
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
           NODE_OPTIONS: --max-old-space-size=6144
         run: bash scripts/ci/actual/site.sh
@@ -44,7 +56,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: actual-${{ matrix.revision }}
+          name: actual-${{ matrix.revision }}-${{ matrix.split }}
           path: ${{ runner.temp }}/observations/
           retention-days: 2
           if-no-files-found: warn

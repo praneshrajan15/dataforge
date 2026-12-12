@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
+import { recover } from './recover.mjs';
 
 const {OUT, REVISION, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT} = process.env;
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
@@ -96,8 +97,8 @@ async function client(name) {
 }
 const candidates = rows=>rows.filter(t=>t.imported_id===purchase.transactionId && !t.is_child);
 async function incident(){
-  const a=await client('A');
-  const b=await client('B');
+  let a=await client('A');
+  let b=await client('B');
   for(const c of [a,b]){
     const start=await c.read();
     event('starting '+c.name,{start});
@@ -109,6 +110,10 @@ async function incident(){
   const rows=await Promise.all([a,b].map(c=>waitFor(async()=>candidates(await c.txs())[0],'import '+c.name)));
   armed=false;
   assert.notEqual(rows[0].id,rows[1].id);
+  if((rows[0].id<rows[1].id)!==(process.env.SPLIT_ORDER==='first')){
+    [a,b]=[b,a];
+    rows.reverse();
+  }
   event('distinct local identities',{rows});
   const cats=(await a.call('api/categories-get',{})).filter(c=>!c.is_income&&!c.hidden);
   const categories=cats.slice(0,2);
@@ -120,14 +125,16 @@ async function incident(){
   await b.call('transactions-batch-update',{updated:[{id:right.id,notes:'Weekend shop'}]});
   event('separate edits',{a:await a.txs(),b:await b.txs(),categories});
   exchangeBlocked=false;
-  for(const c of [a,b,a,b]) await c.call('sync');
+  const order=process.env.SPLIT_ORDER==='first'?[a,b]:[b,a];
+  for(const c of [...order,...order]) await c.call('sync');
   const observed=await a.read();
   event('merged budget',{observed,a:await a.txs(),b:await b.txs()});
   console.log('observed copies', candidates(await a.txs()).length);
-  return {a,b,account,rows,categories};
+  return {a,b,account,rows,categories,file,client,purchase,event,observed};
 }
 try{
   const state=await incident();
+  await recover(state);
   event('incident completed');
 }finally{
   armed=false;
