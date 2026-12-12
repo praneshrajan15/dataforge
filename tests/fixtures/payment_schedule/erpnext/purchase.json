@@ -1,0 +1,633 @@
+{
+  "before": {
+    "outstanding": 9000,
+    "terms": [
+      [
+        "Basic Amount Receivable",
+        8475,
+        1000,
+        7475
+      ],
+      [
+        "Tax Receivable",
+        1525,
+        0,
+        1525
+      ]
+    ],
+    "ledger": [
+      [
+        "Payment Entry",
+        "ACC-PAY-2026-00002",
+        -1000,
+        "INR"
+      ],
+      [
+        "Purchase Invoice",
+        "ACC-PINV-2026-00001",
+        10000,
+        "INR"
+      ]
+    ],
+    "selector": [
+      [
+        "Basic Amount Receivable",
+        7475
+      ],
+      [
+        "Tax Receivable",
+        1525
+      ]
+    ]
+  },
+  "snapshot": {
+    "version": "payment_schedule_v1",
+    "company": "_Test Company",
+    "currency": "INR",
+    "doctype": "Purchase Invoice",
+    "invoice": "ACC-PINV-2026-00001",
+    "gross": 10000,
+    "ledger_due": 9000,
+    "invoice_due": 9000,
+    "terms": [
+      {
+        "term": "Basic Amount Receivable",
+        "amount": 8475,
+        "paid": 1000,
+        "due": 7475
+      },
+      {
+        "term": "Tax Receivable",
+        "amount": 1525,
+        "paid": 0,
+        "due": 1525
+      }
+    ],
+    "complete": true,
+    "payments": [
+      {
+        "reference": "b2s76a83i0",
+        "term": "Tax Receivable",
+        "amount": 1000
+      }
+    ]
+  },
+  "arms": {
+    "native": {
+      "applied": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            0,
+            8475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00002",
+            -1000,
+            "INR"
+          ],
+          [
+            "Purchase Invoice",
+            "ACC-PINV-2026-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8475
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "retry_writes": 0,
+      "interrupted_write_reverted": true,
+      "interrupted_recovery_reverted": true,
+      "events": [
+        {
+          "action": "apply",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "native",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Purchase Invoice",
+          "invoice": "ACC-PINV-2026-00001"
+        },
+        {
+          "action": "rollback",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "native",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Purchase Invoice",
+          "invoice": "ACC-PINV-2026-00001"
+        }
+      ],
+      "journal_parent": "70b8a83691c96e2b309e871befdc143d75b188d54fc4d714b43a33674dbf0ad6",
+      "stale_approval_held": true,
+      "wrong_balanced_proposal_held": true,
+      "recovery_conflict_held": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1,
+            8474
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00002",
+            -1000,
+            "INR"
+          ],
+          [
+            "Purchase Invoice",
+            "ACC-PINV-2026-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8474
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "restored": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1000,
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            0,
+            1525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00002",
+            -1000,
+            "INR"
+          ],
+          [
+            "Purchase Invoice",
+            "ACC-PINV-2026-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525
+          ]
+        ]
+      },
+      "apply_seconds": 0.014598193999972864,
+      "apply_sql_calls": 50,
+      "protected_sha256": "415aa0edd873bc4abe9c2afbe990499edbd8a8d3ca15a6387acb1144475e6367",
+      "journal_head": "0237c1eb1db3af8988252f2253d7ff978bc69f12a8579548b23f93cda3ce713d",
+      "operator_seconds": null
+    },
+    "dataforge": {
+      "applied": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            0,
+            8475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00002",
+            -1000,
+            "INR"
+          ],
+          [
+            "Purchase Invoice",
+            "ACC-PINV-2026-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8475
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "retry_writes": 0,
+      "interrupted_write_reverted": true,
+      "interrupted_recovery_reverted": true,
+      "events": [
+        {
+          "action": "apply",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "dataforge",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Purchase Invoice",
+          "invoice": "ACC-PINV-2026-00001"
+        },
+        {
+          "action": "rollback",
+          "after": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 7475,
+                "paid": 1000,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 1525,
+                "paid": 0,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "arm": "dataforge",
+          "before": {
+            "company": "_Test Company",
+            "complete": true,
+            "currency": "INR",
+            "doctype": "Purchase Invoice",
+            "gross": 10000,
+            "invoice": "ACC-PINV-2026-00001",
+            "invoice_due": 9000,
+            "ledger_due": 9000,
+            "payments": [
+              {
+                "amount": 1000,
+                "reference": "b2s76a83i0",
+                "term": "Tax Receivable"
+              }
+            ],
+            "terms": [
+              {
+                "amount": 8475,
+                "due": 8475,
+                "paid": 0,
+                "term": "Basic Amount Receivable"
+              },
+              {
+                "amount": 1525,
+                "due": 525,
+                "paid": 1000,
+                "term": "Tax Receivable"
+              }
+            ],
+            "version": "payment_schedule_v1"
+          },
+          "doctype": "Purchase Invoice",
+          "invoice": "ACC-PINV-2026-00001"
+        }
+      ],
+      "journal_parent": "0237c1eb1db3af8988252f2253d7ff978bc69f12a8579548b23f93cda3ce713d",
+      "stale_approval_held": true,
+      "wrong_balanced_proposal_held": true,
+      "recovery_conflict_held": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1,
+            8474
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            1000,
+            525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00002",
+            -1000,
+            "INR"
+          ],
+          [
+            "Purchase Invoice",
+            "ACC-PINV-2026-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            8474
+          ],
+          [
+            "Tax Receivable",
+            525
+          ]
+        ]
+      },
+      "restored": {
+        "outstanding": 9000,
+        "terms": [
+          [
+            "Basic Amount Receivable",
+            8475,
+            1000,
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525,
+            0,
+            1525
+          ]
+        ],
+        "ledger": [
+          [
+            "Payment Entry",
+            "ACC-PAY-2026-00002",
+            -1000,
+            "INR"
+          ],
+          [
+            "Purchase Invoice",
+            "ACC-PINV-2026-00001",
+            10000,
+            "INR"
+          ]
+        ],
+        "selector": [
+          [
+            "Basic Amount Receivable",
+            7475
+          ],
+          [
+            "Tax Receivable",
+            1525
+          ]
+        ]
+      },
+      "apply_seconds": 0.2845144409999989,
+      "apply_sql_calls": 50,
+      "protected_sha256": "415aa0edd873bc4abe9c2afbe990499edbd8a8d3ca15a6387acb1144475e6367",
+      "journal_head": "3d78ef43fb307f6ef2d9442251bd36a4b194af1d1efb4e0f88a9e124cdccdf66",
+      "operator_seconds": null
+    }
+  }
+}

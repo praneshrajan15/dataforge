@@ -158,3 +158,84 @@ def test_split_payments_against_exhaustive_three_term_oracle(case):
                 witnesses = {tuple(w[k] for k in names) for w in result.witnesses}
                 assert len(witnesses) == 2
                 assert witnesses <= vectors
+
+
+CAPTURE = Path(__file__).parents[1] / "fixtures/payment_schedule/erpnext"
+
+
+def test_replay_captured_schedule_decisions_and_release():
+    from scripts.ci.payment_schedule_readback import readback
+
+    evaluated = readback(CAPTURE)
+    assert evaluated == json.loads((CAPTURE / "result.json").read_bytes())
+    assert evaluated["selector_verified"] and evaluated["recovery_verified"]
+    assert not evaluated["request_matches"] and not evaluated["release"]
+    for kind in ("sales", "purchase"):
+        report = json.loads((CAPTURE / f"{kind}.json").read_bytes())
+        decision = decide(report["snapshot"])
+        assert decision.status == "repair"
+        assert decision.due == dict(report["arms"]["dataforge"]["applied"]["selector"])
+        assert decision.due == dict(report["arms"]["native"]["applied"]["selector"])
+        # A valid solver must also leave the delivered, persisted image alone.
+        after = report["arms"]["dataforge"]["events"][0]["after"]
+        assert decide(after).status == "confirmed"
+
+
+@pytest.mark.parametrize(
+    "filename,path,replacement,problem",
+    [
+        (
+            "sales",
+            ("arms", "dataforge", "applied", "selector"),
+            [["Total", 9000]],
+            "operator readback",
+        ),
+        ("purchase", ("arms", "dataforge", "restored", "terms", 1, 3), 525, "incomplete rollback"),
+        (
+            "sales",
+            ("arms", "native", "events", 1, "after", "payments", 0, "term"),
+            None,
+            "journal event",
+        ),
+        ("sales", ("arms", "dataforge", "journal_head"), "0" * 64, "journal head"),
+        ("purchase", ("arms", "native", "retry_writes"), 1, "repeat write"),
+        ("sales", ("arms", "dataforge", "wrong_balanced_proposal_held"), False, "wrong_balanced"),
+        (
+            "purchase",
+            ("arms", "native", "recovery_conflict_held", "terms", 0, 3),
+            8475,
+            "concurrent edit",
+        ),
+        ("request", ("release",), True, "false release"),
+        ("reverse", ("both_cancelled", "outstanding"), 9000, "payment cancelled first"),
+    ],
+)
+def test_reject_changed_receipts(tmp_path, filename, path, replacement, problem):
+    from shutil import copytree
+
+    from scripts.ci.payment_schedule_readback import readback
+
+    root = copytree(CAPTURE, tmp_path / "capture")
+    file = root / f"{filename}.json"
+    record = json.loads(file.read_bytes())
+    target = record
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = replacement
+    file.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match=problem):
+        readback(root)
+
+
+def test_request_control_is_discriminating(tmp_path):
+    from shutil import copytree
+
+    from scripts.ci.payment_schedule_readback import readback
+
+    root = copytree(CAPTURE, tmp_path / "counterfactual")
+    file = root / "request.json"
+    request = json.loads(file.read_bytes())
+    request.update(unsent_request=request["first_due"], release=True)
+    file.write_text(json.dumps(request), encoding="utf-8")
+    # A blanket refusal would also pass the observed negative case.
+    assert readback(root)["release"] is True

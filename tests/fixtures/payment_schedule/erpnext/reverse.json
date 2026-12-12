@@ -1,0 +1,109 @@
+{
+  "original": {
+    "outstanding": 10000,
+    "terms": [
+      [
+        "Basic Amount Receivable",
+        8475,
+        0,
+        8475
+      ],
+      [
+        "Tax Receivable",
+        1525,
+        0,
+        1525
+      ]
+    ],
+    "ledger": [
+      [
+        "Sales Invoice",
+        "T-SINV-00003",
+        10000,
+        "INR"
+      ]
+    ],
+    "selector": [
+      [
+        "Basic Amount Receivable",
+        8475
+      ],
+      [
+        "Tax Receivable",
+        1525
+      ]
+    ]
+  },
+  "payment_cancelled": {
+    "outstanding": 1000,
+    "terms": [
+      [
+        "Basic Amount Receivable",
+        8475,
+        8475,
+        0
+      ],
+      [
+        "Tax Receivable",
+        1525,
+        525,
+        1000
+      ]
+    ],
+    "ledger": [
+      [
+        "Journal Entry",
+        "ACC-JV-2026-00004",
+        -9000,
+        "INR"
+      ],
+      [
+        "Sales Invoice",
+        "T-SINV-00003",
+        10000,
+        "INR"
+      ]
+    ],
+    "selector": [
+      [
+        "Tax Receivable",
+        1000
+      ]
+    ]
+  },
+  "both_cancelled": {
+    "outstanding": 10000,
+    "terms": [
+      [
+        "Basic Amount Receivable",
+        8475,
+        0,
+        8475
+      ],
+      [
+        "Tax Receivable",
+        1525,
+        0,
+        1525
+      ]
+    ],
+    "ledger": [
+      [
+        "Sales Invoice",
+        "T-SINV-00003",
+        10000,
+        "INR"
+      ]
+    ],
+    "selector": [
+      [
+        "Basic Amount Receivable",
+        8475
+      ],
+      [
+        "Tax Receivable",
+        1525
+      ]
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "arm": "dataforge",
+  "seed": "56b1cee9b88c2cdb4c3165a06e41c1c1",
+  "scope": "synthetic, generated parameter draw within published families, no ERP or model",
+  "operator_seconds": null,
+  "includes": "strict snapshot validation, decision and output check, excludes imports and fixture generation",
+  "queries": 0,
+  "sizes": [
+    {
+      "count": 1,
+      "fixture_sha256": "94edfd289b0e0312262d3b672e03507d38066ed1c46498adf64ba458b109d7f0",
+      "seconds": 0.014017282000004627,
+      "process_peak_kib": 86448,
+      "incorrect_repair": 0,
+      "missed_repair": 0,
+      "false_completion": 0,
+      "unnecessary_hold": 0,
+      "wrong_diagnosis": 0,
+      "invalid_result": 0,
+      "repair": 1
+    },
+    {
+      "count": 10,
+      "fixture_sha256": "a16daed4c320018a92bff2befd202cd49bf60bc7027b0f73fa9f487efdfaa618",
+      "seconds": 0.01984394299999792,
+      "process_peak_kib": 86720,
+      "incorrect_repair": 0,
+      "missed_repair": 0,
+      "false_completion": 0,
+      "unnecessary_hold": 0,
+      "wrong_diagnosis": 0,
+      "invalid_result": 0,
+      "repair": 3,
+      "confirmed": 2,
+      "held": 5
+    },
+    {
+      "count": 100,
+      "fixture_sha256": "a19432376e7127429095db78914532014b53c2714c51302ca5a5e4bc138c1600",
+      "seconds": 0.10929855999999916,
+      "process_peak_kib": 86976,
+      "incorrect_repair": 0,
+      "missed_repair": 0,
+      "false_completion": 0,
+      "unnecessary_hold": 0,
+      "wrong_diagnosis": 0,
+      "invalid_result": 0,
+      "repair": 25,
+      "confirmed": 13,
+      "held": 62
+    },
+    {
+      "count": 1000,
+      "fixture_sha256": "1020d5b286a28966084b56a54f986dc57e62aec88347da8e274fae804bedb905",
+      "seconds": 1.0919663160000042,
+      "process_peak_kib": 96960,
+      "incorrect_repair": 0,
+      "missed_repair": 0,
+      "false_completion": 0,
+      "unnecessary_hold": 0,
+      "wrong_diagnosis": 0,
+      "invalid_result": 0,
+      "repair": 250,
+      "confirmed": 125,
+      "held": 625
+    }
+  ]
+}
