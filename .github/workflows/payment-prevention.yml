@@ -17,13 +17,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Use companion revisions from the same date as each ERPNext head.
+        # Later Frappe test data no longer provides users referenced by the older fixtures.
         include:
           - variant: current
             revision: 0f7cd66afa9b13cc5ce9d47e5a5743527c335073
+            framework: 2fe11f2fbd2a596c6c275da302c5448c28e00d5f
+            payments: e6db79b84393893a2460eda630ad3fc04c811fb1
           - variant: journal-57973
             revision: 1e74f72b4b7061d9ce76287fe33dc3805b452e67
+            framework: 47d176db47df6cca6d9f4d2b0f9b44fe206facd7
+            payments: 7411976eaefdcb69c06642932e568dbbbc58ec8b
           - variant: request-70342
             revision: 17d208356b657566317f5b178c2c884783567c36
+            framework: caad8b153b5254081725b5b6c0e7e8a7d6273798
+            payments: e6db79b84393893a2460eda630ad3fc04c811fb1
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -53,11 +61,13 @@ jobs:
       - name: Measure what the upstream operator sees without any repair
         env:
           ERP_REVISION: ${{ matrix.revision }}
+          FRAPPE_REVISION: ${{ matrix.framework }}
+          PAYMENTS_REVISION: ${{ matrix.payments }}
         run: |
           set -euo pipefail
           after="$ERP_REVISION"
-          frappe=2fe11f2fbd2a596c6c275da302c5448c28e00d5f
-          payments=e6db79b84393893a2460eda630ad3fc04c811fb1
+          frappe="$FRAPPE_REVISION"
+          payments="$PAYMENTS_REVISION"
           out="$RUNNER_TEMP/prevention"
           source "$GITHUB_WORKSPACE/scripts/ci/erpnext_site.sh"
           export SCHEDULE_OBSERVATIONS="$out"

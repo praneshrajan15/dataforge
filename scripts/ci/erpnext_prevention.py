@@ -42,7 +42,13 @@ def selector(doc):
 
 
 def record(name, fields):
-    result = {"erpnext": os.environ["ERP_REVISION"], "run": os.environ["GITHUB_RUN_ID"], **fields}
+    result = {
+        "erpnext": os.environ["ERP_REVISION"],
+        "frappe": os.environ["FRAPPE_REVISION"],
+        "payments": os.environ["PAYMENTS_REVISION"],
+        "run": os.environ["GITHUB_RUN_ID"],
+        **fields,
+    }
     (OUT / f"{name}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
 
 
