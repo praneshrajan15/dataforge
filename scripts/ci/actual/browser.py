@@ -30,6 +30,7 @@ with sync_playwright() as driver:
             expect(page.locator("#balance")).to_have_text("$70.00")
             expect(page.locator("#ledger .entry")).to_have_count(1)
             expect(page.locator("#ledger .entry b").first).to_have_text("Orchard Market")
+            expect(page.locator("#ledger")).to_contain_text("both split lines · Orchard Market")
             for field in ("Corner Store", "Food $20.00", "General $10.00", "Weekend shop"):
                 expect(page.locator("#ledger")).to_contain_text(field)
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -42,6 +43,7 @@ with sync_playwright() as driver:
             ("payee_conflict", "different payee"),
             ("payee_rename", "payee ID"),
             ("payee_unconfirmed", "no editor record"),
+            ("payee_line", "General line may have its own payee"),
         ]:
             page.locator("#scenario").select_option(case)
             page.locator("#run").click()

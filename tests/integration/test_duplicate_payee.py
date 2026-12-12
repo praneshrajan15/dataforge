@@ -183,3 +183,61 @@ def test_payee_inspector_is_read_only(tmp_path):
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["proposal"]["payee"] == data["rows"][1]["local_payee"]
     assert path.read_bytes() == payload
+
+
+@pytest.mark.parametrize("damage", ["missing", "mixed", "extra", "omitted"])
+def test_no_automatic_reassignment_without_scoped_split_evidence(damage):
+    data = pair()
+    a, b = data["rows"]
+    select_payee(b, {"id": "p3", "name": "South Market"})
+    lines = a["inherited_payees"]
+    key = next(iter(lines))
+    if damage == "omitted":
+        del a["inherited_payees"]
+    elif damage == "missing":
+        del lines[key]
+    elif damage == "extra":
+        lines["other"] = lines[key]
+    else:
+        lines[key] = {"id": "custom", "name": "Deliberate choice"}
+    result = inspect_pair(data)
+    assert result["reason"] == "unverified_split_payees"
+    assert result["proposal"] is None
+
+
+@pytest.mark.parametrize(
+    ("edit_a", "edit_b", "expected"),
+    [
+        (None, None, "p"),
+        (None, ("r", "Harbor", True), "r"),
+        (("p", "Harbor", True), None, None),
+        (None, ("p", "Corner", True), None),
+        (("r", "Harbor", True), ("r", "Harbor", False), None),
+        (("r", "Harbor", True), ("s", "Harbor", True), None),
+    ],
+)
+def test_crossed_identity_and_choice_controls(edit_a, edit_b, expected):
+    """Independently specified decisions. Neither procedure receives the answer."""
+    data = pair()
+    for row, origin, key, change in zip(
+        data["rows"], data["origins"], ("p", "q"), (edit_a, edit_b), strict=True
+    ):
+        start = {"id": key, "name": "Corner"}
+        origin["initial_payee"] = start
+        row["local_payee"] = start
+        row["inherited_payees"] = {c["id"]: start for c in row["splits"]}
+        if change:
+            row["local_payee"] = {"id": change[0], "name": change[1]}
+            if change[2]:
+                row["payee_choice"] = row["local_payee"].copy()
+    data["rows"][1]["notes"] = "Dinner"
+    plan = inspect_pair(data)
+    if expected is None:
+        assert plan["decision"] == "hold" and plan["proposal"] is None
+        return
+    assert plan["decision"] == "repair"
+    result = plan["proposal"]
+    assert result["payee"] == {"id": expected, "name": "Corner" if expected == "p" else "Harbor"}
+    assert result["split_payees"] == {c["id"]: expected for c in data["rows"][0]["splits"]}
+    assert result["amount"] == -3000 and result["notes"] == "Dinner"
+    assert result["splits"] == data["rows"][0]["splits"]

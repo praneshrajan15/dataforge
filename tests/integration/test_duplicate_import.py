@@ -108,6 +108,7 @@ def test_examples_match_the_engine():
         "missing": "hold",
         "payee": "repair",
         "payee_unconfirmed": "hold",
+        "payee_line": "hold",
         "payee_conflict": "hold",
         "payee_rename": "hold",
     }
@@ -146,11 +147,11 @@ def test_payee_replay_projection_and_cli(order, tmp_path):
     held = CliRunner().invoke(app, ["inspect-duplicate-import", str(snapshot)])
     assert held.exit_code == 1
     assert json.loads(held.output) == outputs["payee_unconfirmed"][order]["result"]
-    for case in ("payee_conflict", "payee_rename", "payee_unconfirmed"):
+    for case in ("payee_conflict", "payee_rename", "payee_unconfirmed", "payee_line"):
         assert outputs[case][order]["result"]["proposal"] is None
 
-    # The legacy contract projects all four distinct payee histories to the same case.
-    for case in ("payee", "payee_conflict", "payee_rename", "payee_unconfirmed"):
+    # The legacy contract projects all five distinct payee histories to the same case.
+    for case in ("payee", "payee_conflict", "payee_rename", "payee_unconfirmed", "payee_line"):
         projected = inputs[case][order]
         projected["version"] = "actual_pair_v1"
         for row in projected["rows"]:

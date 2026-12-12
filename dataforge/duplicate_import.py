@@ -77,7 +77,7 @@ class Payee(Record):
 
 
 class PayeePurchase(Purchase):
-    local_payee: Payee | None
+    local_payee: Payee | None = None
     payee_choice: Payee | None = None
     # Only include children observed inheriting this assignment at creation
     # and still following it. An independently assigned child must not move.

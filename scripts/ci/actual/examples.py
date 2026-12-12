@@ -6,7 +6,7 @@ from pathlib import Path
 from dataforge.duplicate_import import decide, parse
 from scripts.ci.actual.corpus import sample
 
-PAYEE_CASES = ("payee", "payee_conflict", "payee_rename", "payee_unconfirmed")
+PAYEE_CASES = ("payee", "payee_conflict", "payee_rename", "payee_unconfirmed", "payee_line")
 
 
 def examples():
@@ -40,8 +40,10 @@ def examples():
                 }
                 plain["local_payee"] = {"id": "orchard", "name": "Orchard Market"}
                 # Supply synthetic editor events separately from the synchronized rows.
-                if name in ("payee", "payee_conflict"):
+                if name in ("payee", "payee_conflict", "payee_line"):
                     plain["payee_choice"] = {"id": "orchard", "name": "Orchard Market"}
+                if name == "payee_line":
+                    del split["inherited_payees"][split["splits"][1]["id"]]
                 if name == "payee_conflict":
                     split["local_payee"] = {"id": "grocer", "name": "Green Grocer"}
                     split["payee_choice"] = {"id": "grocer", "name": "Green Grocer"}

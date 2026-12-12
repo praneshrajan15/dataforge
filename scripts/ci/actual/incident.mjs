@@ -54,8 +54,8 @@ async function client(name) {
   if(storage!=='default') await ctx.addInitScript(mode=>{
     localStorage.setItem('actual:storage-backend',mode);
   },storage);
+  ctx.on('page',tab=>tab.on('pageerror',e=>console.log(name,'page error',e.message.slice(0,160))));
   let page = await ctx.newPage();
-  page.on('pageerror',e=>console.log(name,'page error',e.message.slice(0,160)));
   await ctx.route('**/*', async route=>{
     const url = new URL(route.request().url());
     if(url.origin!==origin) return route.abort();
@@ -107,10 +107,18 @@ async function client(name) {
     // Start a new tab in the same storage profile. This also discards the old
     // worker's module cache, including failed dynamic imports during unload.
     await page.close();
+    // Give the December default worker time to release the closed tab's file.
+    // Never download a replacement budget to make a reopen look successful.
+    if(storage==='default' && REVISION.startsWith('50f3cd0')) await sleep(8000);
     page=await ctx.newPage();
     await page.goto(origin);
     await page.waitForFunction(()=>window.$send!==undefined);
-    await waitFor(()=>read().then(s=>s.accounts?.length).catch(()=>false),'reopen '+name);
+    try {
+      await waitFor(()=>read().then(s=>s.accounts?.length).catch(()=>false),'reopen '+name);
+    } catch(error) {
+      console.log('Reopen screen',name, (await page.locator('body').innerText()).slice(0,400));
+      throw error;
+    }
   };
   const txs = ()=>call('api/transactions-get',{accountId:account});
   return {get page(){return page},call,read,reload,txs,name};

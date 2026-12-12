@@ -72,12 +72,13 @@ function draw(){
     top.append(el('b',merchant),el('b',money(row.amount)));
     entry.append(top,el('div',[...row.splits.map(c=>c.category+' '+money(-c.amount)),row.notes].filter(Boolean).join(' · ')||'No classification or note'));
     if(merchant!==bankName)entry.append(el('div','Bank description · '+bankName));
+    if(applied&&payee)entry.append(el('div','Payee on both split lines · '+merchant));
     $('ledger').append(entry);
   }
   $('scope').hidden=!payee;
   $('legacy').textContent=bankName+' on both rows';
   $('current').textContent=disputed?'Two different payees selected':renamed?'Name changed on the same ID':
-    unconfirmed?'No record of a payee choice':'Editor recorded '+localName;
+    unconfirmed?'No record of a payee choice':scenario==='payee_line'?'General line history missing':'Editor recorded '+localName;
   const msg=$('verdict');
   msg.className=ready&&held?'hold':ready||applied?'ok':'';
   const changes=[
@@ -96,6 +97,7 @@ function draw(){
     msg.textContent='One $30 purchase remains with '+preserved+'. This is a replay. No budget was changed.';
   }else if(held){
     const why={
+      unverified_split_payees:'The General line may have its own payee. Check its history before changing it.',
       conflicting_payees:'Each device selected a different payee. Confirm which one to keep.',
       ambiguous_payee_change:'The name changed on the original payee ID. Check the payee directory before merging.',
       unconfirmed_payee_choice:'The payee changed, but no editor record confirms the choice. Ask which payee you intended to keep.',
@@ -105,7 +107,7 @@ function draw(){
     msg.textContent='Hold both rows. '+(why[result.reason]||result.missing||'Review the evidence.');
   }else{
     msg.textContent=payee?
-      'Keeping only the split would lose your payee correction. Keep the split and copy the corrected payee and note before removing the second entry.':
+      'Both split lines inherited the old payee. Update the purchase and both lines, copy the note and remove the extra entry.':
       'Both import records agree. Preserve the split, copy the note and remove the extra entry.';
   }
   $('run').hidden=applied||(ready&&held);
@@ -114,7 +116,7 @@ function draw(){
   $('decision').textContent=(held?'Hold':'Repair')+' · '+result.track+' · '+(payee?'v2':'v1');
   $('detail').textContent=result.missing||'One supported outcome under the recorded import assumptions. The CLI issues a proposal without write authority.';
   $('boundary').textContent=payee?
-    'All four payee cases have identical v1 inputs. V2 compares each row with its original payee ID and name. A new assignment needs a matching editor record. These are synthetic decisions. The observation download covers the original split and note only.':
+    'All five payee cases have identical v1 inputs. V2 checks the original identities, editor record and inheritance of each split line. The observation download covers the original split and note only.':
     'V1 checks the split and note. Its bank description cannot establish whether a local payee was changed. The snapshot is synthetic.';
   $('json').textContent=JSON.stringify({result,input},null,2);
   compare();
