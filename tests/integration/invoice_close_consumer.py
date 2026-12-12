@@ -19,6 +19,10 @@ _CURRENCY = re.compile(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?")
 _FIELDS = {"invoice_id", "currency", "revision", "amount", "issuer", "edition", "amount_basis"}
 
 
+class ReceiverChangedError(ValueError):
+    """The stored import no longer matches the snapshot approved for replacement."""
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """The consumer's source digest, data and review queue."""
@@ -121,7 +125,7 @@ class Consumer:
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if replacing is not None and self._stored(db) != replacing:
-                raise ValueError("The consumer changed since the checked import.")
+                raise ReceiverChangedError("The consumer changed since the checked import.")
             db.execute("DELETE FROM invoices")
             db.executemany("INSERT INTO invoices VALUES (?, ?, ?, ?)", rows)
             db.execute("DELETE FROM imported")

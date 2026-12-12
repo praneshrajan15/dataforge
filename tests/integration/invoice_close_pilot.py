@@ -181,13 +181,8 @@ def _score_controls(directory: Path, arm: Arm) -> dict[str, Any]:
     }
 
 
-def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
+def write_repair_policy(close: BillingClose) -> Path:
     files = close.files
-    receiver = Consumer(files.contract, files.recipient.parent / "recipient.sqlite")
-    approved = receiver.approved(close.corrected)
-    receiver.refresh()
-    before_consumer = receiver.observe()
-    assert before_consumer is not None
     repair_policy = files.state / "whole-report.json"
     events = files.state / "issuance-events.json"
     repair_policy.write_text(
@@ -208,6 +203,17 @@ def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
         ),
         encoding="utf-8",
     )
+    return repair_policy
+
+
+def _cycle(close: BillingClose, arm: Arm, *, measure: bool) -> dict[str, Any]:
+    files = close.files
+    receiver = Consumer(files.contract, files.recipient.parent / "recipient.sqlite")
+    approved = receiver.approved(close.corrected)
+    receiver.refresh()
+    before_consumer = receiver.observe()
+    assert before_consumer is not None
+    repair_policy = write_repair_policy(close)
 
     def verify(token: str | None = None) -> dict[str, Any]:
         if arm == "native_sqlite":

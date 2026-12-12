@@ -73,6 +73,9 @@ jobs:
           --output invoice-close.json
       - name: Exercise both agent tool sets with scripted reference policies
         run: python -m scripts.invoice_trials --reference --output invoice-reference.json
+      - name: Compare release and rollback against the persisted receiver
+        run: >-
+          python tests/integration/invoice_close_receiver.py --output invoice-receiver-decisions.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -82,3 +85,4 @@ jobs:
             invoice-close.json
             invoice-reference.json
             invoice-reference.manifest.json
+            invoice-receiver-decisions.json
