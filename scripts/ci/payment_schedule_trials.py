@@ -15,11 +15,11 @@ from scripts.ci.payment_schedule_native import native
 
 
 def dataforge(snapshot):
-    result = inspect_payment_schedule(Snapshot.model_validate(snapshot))
+    result = inspect_payment_schedule(snapshot)
     if result.status == "held":
         assert not result.changes
     else:
-        before = {row["term"]: row["due"] for row in snapshot["terms"]}
+        before = {row.term: row.due for row in snapshot.terms}
         for edit in result.changes:
             assert before[edit.term] == edit.old_due
             assert edit.paid + edit.due == edit.old_paid + edit.old_due
@@ -89,12 +89,20 @@ def main():
     parser.add_argument("seed")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    arm = native if args.arm == "native" else dataforge
+
+    def arm(raw):
+        # Charge both procedures for the identical strict schema check.
+        validated = Snapshot.model_validate(raw)
+        if args.arm == "native":
+            return native(validated.model_dump())
+        return dataforge(validated)
+
     result = {
         "arm": args.arm,
         "seed": args.seed,
         "scope": "synthetic, generated parameter draw within published families, no ERP or model",
         "operator_seconds": None,
+        "includes": "strict snapshot validation, decision and output check, excludes imports and fixture generation",
         "queries": 0,
         "sizes": [],
     }

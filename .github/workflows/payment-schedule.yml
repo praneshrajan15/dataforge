@@ -9,6 +9,9 @@ on:
       - "scripts/ci/erpnext_schedule*"
       - "scripts/ci/erpnext_site.sh"
       - "dataforge/payment_schedule.py"
+      - "dataforge/cli/payment_schedule.py"
+      - "scripts/ci/payment_schedule_native.py"
+      - "scripts/ci/payment_schedule_readback.py"
 
 permissions:
   contents: read
@@ -51,6 +54,13 @@ jobs:
           npm install --global yarn@1.22.22
       - name: Inspect actual ERPNext records after cancellation
         run: bash scripts/ci/erpnext_schedule.sh
+      - name: Recompute the journal and check the recipient outside the ERP process
+        run: |
+          cd "$RUNNER_TEMP/schedule-observations"
+          python "$GITHUB_WORKSPACE/scripts/ci/payment_schedule_readback.py" . > result.json
+          cat result.json
+          echo "### Disposable site regression" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"Selector verified · \(.selector_verified)  \nRecovery verified · \(.recovery_verified)  \nRequest matches · \(.request_matches)  \nRelease · \(.release)"' result.json >> "$GITHUB_STEP_SUMMARY"
       - name: Retain synthetic observations
         if: always()
         uses: actions/upload-artifact@v4

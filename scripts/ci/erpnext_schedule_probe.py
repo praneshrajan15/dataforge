@@ -126,9 +126,38 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
             [["Basic Amount Receivable", 7475], ["Tax Receivable", 1525]],
         )
         adapter.setup_journal()
-        self.exercise("sales", doc, payment, journal)
-        self.purchase()
-        self.payment_request_control()
+        with self.subTest(case="sales"):
+            self.exercise("sales", doc, payment, journal)
+        with self.subTest(case="purchase"):
+            self.purchase()
+        with self.subTest(case="request"):
+            self.payment_request_control()
+        with self.subTest(case="payment_cancelled_first"):
+            self.payment_cancelled_first()
+
+    def payment_cancelled_first(self):
+        doc = self.make_invoice_with_terms()
+        original = observe(doc)
+        journal = self.create_journal_entry(self.bank, self.debit_to, 90)
+        journal.accounts[1].party_type = "Customer"
+        journal.accounts[1].party = self.customer
+        journal.save().submit()
+        self.reconcile_invoice_with_journal(doc)
+        payment = payment_entry.get_payment_entry(doc.doctype, doc.name)
+        payment.save().submit()
+        payment.reload().cancel()
+        intermediate = observe(doc)
+        journal.reload().cancel()
+        after = observe(doc)
+        (OUT / "reverse.json").write_text(
+            json.dumps(
+                {"original": original, "payment_cancelled": intermediate, "both_cancelled": after},
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        self.assertEqual(intermediate["outstanding"], 1000)
+        self.assertEqual(after, original)
 
     create_purchase_invoice = fixtures.TestPaymentReconciliation.create_purchase_invoice
 
@@ -168,8 +197,19 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
     def exercise(self, label, doc, payment, journal):
         def protected():
             # Check submitted documents and adjacent schedules independently of the CLI.
+            rows = frappe.db.sql(
+                "SELECT * FROM `tabPayment Schedule` WHERE parent=%s AND parenttype=%s ORDER BY name",
+                (doc.name, doc.doctype),
+                as_dict=True,
+            )
+            for row in rows:
+                for key in ("paid_amount", "base_paid_amount", "outstanding", "base_outstanding"):
+                    row.pop(key)
             return adapter.digest(
                 [
+                    rows,
+                    frappe.db.sql("SELECT * FROM `tabJournal Entry` ORDER BY name"),
+                    frappe.db.sql("SELECT * FROM `tabJournal Entry Account` ORDER BY name"),
                     frappe.db.sql("SELECT * FROM `tabGL Entry` ORDER BY name"),
                     frappe.db.sql("SELECT * FROM `tabPayment Ledger Entry` ORDER BY name"),
                     frappe.db.sql("SELECT * FROM `tabPayment Entry Reference` ORDER BY name"),
@@ -256,6 +296,10 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
             self.assertEqual(protected(), original)
             alter(Decimal("10"))  # the external writer reverses its own change
             self.assertEqual(reread(), applied)
+            with self.assertRaises(InterruptedError):
+                write("rollback", interrupt=True)
+            self.assertEqual(reread(), applied)
+            self.assertEqual(len(adapter.audit()[0]), len(previous[0]) + 1)
             self.assertEqual(write("rollback"), 2)
             restored = reread()
             self.assertEqual(restored, before)
@@ -267,6 +311,9 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
                 "applied": applied,
                 "retry_writes": 0,
                 "interrupted_write_reverted": True,
+                "interrupted_recovery_reverted": True,
+                "events": adapter.audit()[0][len(previous[0]) :],
+                "journal_parent": previous[1],
                 "stale_approval_held": True,
                 "recovery_conflict_held": conflict,
                 "restored": restored,

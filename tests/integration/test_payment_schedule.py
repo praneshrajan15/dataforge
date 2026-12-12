@@ -113,3 +113,48 @@ def test_duplicate_json_and_incomplete_cli(tmp_path, case):
         assert result.exit_code == 1
         assert json.loads(result.stdout)["status"] == "held"
         assert path.read_bytes() == raw
+
+
+def test_split_payments_against_exhaustive_three_term_oracle(case):
+    """Enumerate every feasible allocation of a few paise, independently of both solvers."""
+    from itertools import product
+
+    from scripts.ci.payment_schedule_native import native
+
+    names = ("A", "B", "C")
+    for amounts in product((1, 2), repeat=3):
+        gross = sum(amounts)
+        case.update(
+            gross=gross,
+            terms=[
+                {"term": name, "amount": size, "paid": 0, "due": size}
+                for name, size in zip(names, amounts, strict=True)
+            ],
+        )
+        for missing in range(gross):
+            case.update(
+                invoice_due=gross - 1 - missing,
+                ledger_due=gross - 1 - missing,
+                payments=[{"term": "B", "reference": "posted", "amount": 1}]
+                + [{"term": None, "reference": f"p{i}", "amount": 1} for i in range(missing)],
+            )
+            # Independently assign each unknown penny to one named obligation.
+            vectors = set()
+            for assignment in product(names, repeat=missing):
+                due = tuple(
+                    size - (name == "B") - assignment.count(name)
+                    for name, size in zip(names, amounts, strict=True)
+                )
+                if min(due) >= 0:
+                    vectors.add(due)
+            result = decide(case)
+            assert (result.status, result.code, result.due) == native(case)
+            if len(vectors) == 1:
+                assert result.status == "repair"
+                assert result.due == dict(zip(names, vectors.pop(), strict=True))
+            else:
+                assert result.code == "ambiguous"
+                assert not result.due and not result.changes
+                witnesses = {tuple(w[k] for k in names) for w in result.witnesses}
+                assert len(witnesses) == 2
+                assert witnesses <= vectors
