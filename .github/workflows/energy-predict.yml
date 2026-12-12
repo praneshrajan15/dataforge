@@ -20,5 +20,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install duckdb==1.4.3
-      - run: python -m scripts.ci.energy.sources
+      - run: python -m pip install duckdb==1.4.3 numpy==2.2.6 scipy==1.15.3
+      - id: run
+        run: python -m scripts.ci.energy.predict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealed
+          path: |
+            blind.jsonl
+            seal.json
+          if-no-files-found: error
+          retention-days: 3
+    outputs:
+      digest: ${{ steps.run.outputs.sha256 }}
+  development:
+    needs: predict
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: sealed
+      - run: python -m pip install duckdb==1.4.3 openpyxl==3.1.5
+      - run: python -m scripts.ci.energy.evaluate
+        env:
+          PREDICTIONS: ${{ needs.predict.outputs.digest }}
