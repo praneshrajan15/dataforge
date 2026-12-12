@@ -1,0 +1,39 @@
+name: Frozen annual crosswalk result
+on:
+  push:
+    branches: [codex/ferc-eia]
+    paths: ['.github/workflows/energy-heldout.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  score:
+    if: github.run_attempt == 1 && github.event.before == '7374fdffc2e388714ba0ab9c6fcfc84e98c38fbe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7374fdffc2e388714ba0ab9c6fcfc84e98c38fbe
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: sealed
+          run-id: 49007269813
+          github-token: ${{ github.token }}
+      - run: python -m pip install duckdb==1.4.3 openpyxl==3.1.5 numpy==2.2.6 networkx==3.5 pandas==2.3.3
+      - run: python -m scripts.ci.energy.evaluate
+        env:
+          PARTITION: test
+          SOURCE_RUN: '49007269813'
+          SOURCE_SHA: '7374fdffc2e388714ba0ab9c6fcfc84e98c38fbe'
+          PREDICTIONS: '44dd15a3ff413a0f62fdde3e0fdd99c6190b07bba696fc603ecbdba581818fd0'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measured
+          path: test.json
+          retention-days: 14
+          if-no-files-found: error
