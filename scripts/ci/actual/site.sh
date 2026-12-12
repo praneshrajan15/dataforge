@@ -28,4 +28,6 @@ for _ in {1..30}; do
 done
 tail -12 "$RUNNER_TEMP/server.log"
 cd packages/desktop-client
-timeout 5m node incident.mjs
+timeout 6m node incident.mjs | tee "$RUNNER_TEMP/events.log"
+head_digest=$(awk '/^Observation digest / {print $3}' "$RUNNER_TEMP/events.log")
+python "$scripts/readback.py" "$OUT/incident.json" "$head_digest" | tee "$OUT/grade.json"

@@ -110,10 +110,11 @@ def _forced(
     rows: list[Purchase], origins: list[Origin], survivor: Purchase, note: str | None
 ) -> bool:
     """Separate bounded constraint check. Equivalent flat row IDs are interchangeable."""
-    solver = z3.Solver()
+    ctx = z3.Context()
+    solver = z3.Solver(ctx=ctx)
     solver.set(timeout=150)
-    keep = [z3.Bool(f"keep{i}") for i in range(2)]
-    memo = z3.Int("memo")
+    keep = [z3.Bool(f"keep{i}", ctx=ctx) for i in range(2)]
+    memo = z3.Int("memo", ctx=ctx)
     vocabulary = [None, *(o.initial_notes for o in origins), *(r.notes for r in rows)]
     solver.add(z3.Sum([z3.If(k, 1, 0) for k in keep]) == 1)
     solver.add(

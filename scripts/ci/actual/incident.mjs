@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import { recover } from './recover.mjs';
+import { scale } from './scale.mjs';
 
 const {OUT, REVISION, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT} = process.env;
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
@@ -44,7 +45,7 @@ let file, account;
 
 async function client(name) {
   const ctx = await browser.newContext({serviceWorkers:'block',viewport:{width:1250,height:840}});
-  const page = await ctx.newPage();
+  let page = await ctx.newPage();
   page.on('pageerror',e=>console.log(name,'page error',e.message.slice(0,160)));
   await ctx.route('**/*', async route=>{
     const url = new URL(route.request().url());
@@ -93,12 +94,16 @@ async function client(name) {
   }
   const read = ()=>call('df-observe');
   const reload = async ()=>{
-    await page.reload();
+    // Start a new tab in the same storage profile. This also discards the old
+    // worker's module cache, including failed dynamic imports during unload.
+    await page.close();
+    page=await ctx.newPage();
+    await page.goto(origin);
     await page.waitForFunction(()=>window.$send!==undefined);
     await waitFor(()=>read().then(s=>s.accounts?.length).catch(()=>false),'reopen '+name);
   };
   const txs = ()=>call('api/transactions-get',{accountId:account});
-  return {page,call,read,reload,txs,name};
+  return {get page(){return page},call,read,reload,txs,name};
 }
 const candidates = rows=>rows.filter(t=>t.imported_id===purchase.transactionId && !t.is_child);
 async function incident(){
@@ -177,6 +182,7 @@ try{
   if(REVISION.startsWith('dff3837')) await memoControl(state);
   event('incident completed');
   console.log('Observation digest',trace.head);
+  if(REVISION.startsWith('dff3837')) await scale(state,rows=>{feed=rows},paused=>{exchangeBlocked=paused});
 }finally{
   armed=false;
   exchangeBlocked=false;
