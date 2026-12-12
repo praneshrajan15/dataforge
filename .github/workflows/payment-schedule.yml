@@ -1,0 +1,53 @@
+name: ERPNext payment schedule
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["codex/payment-schedule"]
+    paths:
+      - ".github/workflows/payment-schedule.yml"
+      - "scripts/ci/erpnext_schedule*"
+      - "scripts/ci/erpnext_site.sh"
+      - "dataforge/payment_schedule.py"
+
+permissions:
+  contents: read
+
+jobs:
+  schedule:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Kolkata
+      GIT_TERMINAL_PROMPT: "0"
+      NODE_ENV: production
+      PYTHONDONTWRITEBYTECODE: "1"
+      UV_LINK_MODE: copy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Frappe prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            redis-server mariadb-client libmariadb-dev libmariadb-dev-compat \
+            libcups2-dev libldap2-dev libsasl2-dev pkg-config cron
+          python -m pip install frappe-bench==5.31.1 uv
+          npm install --global yarn@1.22.22
+      - name: Inspect actual ERPNext records after cancellation
+        run: bash scripts/ci/erpnext_schedule.sh
+      - name: Retain synthetic observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schedule-observations
+          path: ${{ runner.temp }}/schedule-observations/*.json
+          if-no-files-found: error
+          retention-days: 14

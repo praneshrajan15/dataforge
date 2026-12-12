@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Both sites use the same disposable MariaDB and Frappe provisioning procedure.
+set -euo pipefail
+after=0f7cd66afa9b13cc5ce9d47e5a5743527c335073
+frappe=2fe11f2fbd2a596c6c275da302c5448c28e00d5f
+payments=e6db79b84393893a2460eda630ad3fc04c811fb1
+out="$RUNNER_TEMP/schedule-observations"
+source "$GITHUB_WORKSPACE/scripts/ci/erpnext_site.sh"
+export SCHEDULE_OBSERVATIONS="$out"
+printf '{"erpnext":"%s","frappe":"%s","payments":"%s","candidate":"%s"}\n' \
+    "$after" "$frappe" "$payments" "$GITHUB_SHA" > "$out/revisions.json"
+cp "$scripts/erpnext_schedule_probe.py" apps/erpnext/erpnext/tests/test_dataforge_schedule.py
+bench --site test_site run-tests --lightmode --module erpnext.tests.test_dataforge_schedule
+test -s "$out/native.json"
+cat "$out/native.json"
