@@ -11,11 +11,13 @@ export async function scale({a,b,account,purchase},setFeed,pause) {
   };
   const drain=async()=>{for(const c of [a,b,a,b])await c.call('sync')};
   const run=process.env.GITHUB_RUN_ID;
+  let offset=100;
   for(const n of [1,26,100,1000]){
     const start=performance.now();
     const prefix='scale-'+n+'-';
     const feed=Array.from({length:n},(_,i)=>({...purchase,transactionId:prefix+i,
-      sortOrder:10000+i,transactionAmount:{amount:'-'+(100+i)+'.00',currency:'USD'}}));
+      sortOrder:10000+i,transactionAmount:{amount:'-'+(offset+i)+'.00',currency:'USD'}}));
+    const previous=await a.txs();
     const collect=async c=>(await c.txs()).filter(t=>t.imported_id?.startsWith(prefix));
     setFeed(feed);
     pause(true);
@@ -32,7 +34,7 @@ export async function scale({a,b,account,purchase},setFeed,pause) {
     const connection=(await a.read()).accounts.find(x=>x.id===account).bank;
     const pairs=feed.map((payment,i)=>{
       const find=c=>c.find(t=>t.imported_id===payment.transactionId);
-      const source={account,connection,provider_id:payment.transactionId,amount:-(100+i)*100,
+      const source={account,connection,provider_id:payment.transactionId,amount:-(offset+i)*100,
         date:purchase.date,currency:'USD',payee:purchase.payeeName,posted:true};
       const origins=local.map(c=>{const t=find(c);
         assert.equal(t.amount,source.amount);
@@ -64,7 +66,8 @@ export async function scale({a,b,account,purchase},setFeed,pause) {
     await drain();
     const expected=byId(copies.filter(t=>!decision.includes(t.id)));
     assert.equal(expected.length,n);
-    for(const c of [a,b]) assert.deepEqual(byId(await collect(c)),expected);
+    for(const c of [a,b]) assert.deepEqual(byId(await c.txs()),byId([...previous,...expected]));
+    offset+=n;
     rows.push({size:n,import_ms:imported-start,prepare_and_decide_ms:judged-imported,
       apply_sync_read_ms:performance.now()-judged,matched:n,verified:n,
       driver_peak_kib:process.resourceUsage().maxRSS,sql_queries:null});

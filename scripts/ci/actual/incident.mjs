@@ -10,11 +10,14 @@ import { scale } from './scale.mjs';
 const {OUT, REVISION, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT} = process.env;
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 const origin = 'http://127.0.0.1:5006';
+// The December legacy storage worker failed to reload in the browser harness.
+// Qualify the alternate storage mode separately and retain the default failure.
+const storage=REVISION.startsWith('50f3cd0')?'opfs':'default';
 const login = { password: randomUUID() };
 const browser = await chromium.launch();
 const trace = {
   revision: REVISION, candidate: GITHUB_SHA, run: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT,
-  browser: browser.version(), instance: randomUUID(), order:process.env.SPLIT_ORDER, events: [],
+  browser: browser.version(), instance: randomUUID(), storage, order:process.env.SPLIT_ORDER, events: [],
 };
 const digest = x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 trace.head=digest({...trace});
@@ -45,6 +48,9 @@ let file, account;
 
 async function client(name) {
   const ctx = await browser.newContext({serviceWorkers:'block',viewport:{width:1250,height:840}});
+  if(storage!=='default') await ctx.addInitScript(mode=>{
+    localStorage.setItem('actual:storage-backend',mode);
+  },storage);
   let page = await ctx.newPage();
   page.on('pageerror',e=>console.log(name,'page error',e.message.slice(0,160)));
   await ctx.route('**/*', async route=>{
