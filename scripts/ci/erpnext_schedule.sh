@@ -9,7 +9,8 @@ source "$GITHUB_WORKSPACE/scripts/ci/erpnext_site.sh"
 export SCHEDULE_OBSERVATIONS="$out"
 printf '{"erpnext":"%s","frappe":"%s","payments":"%s","candidate":"%s"}\n' \
     "$after" "$frappe" "$payments" "$GITHUB_SHA" > "$out/revisions.json"
+cp "$scripts/erpnext_schedule_adapter.py" "$scripts/payment_schedule_native.py" apps/erpnext/erpnext/tests/
 cp "$scripts/erpnext_schedule_probe.py" apps/erpnext/erpnext/tests/test_dataforge_schedule.py
 bench --site test_site run-tests --lightmode --module erpnext.tests.test_dataforge_schedule
-test -s "$out/native.json"
+for name in native sales purchase request; do test -s "$out/$name.json"; done
 cat "$out/native.json"

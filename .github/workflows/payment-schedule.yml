@@ -29,6 +29,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
+          python-version: "3.12"
+      - name: Isolate the DataForge runtime from ERPNext
+        run: |
+          python -m venv "$RUNNER_TEMP/core"
+          "$RUNNER_TEMP/core/bin/python" -m pip install .
+          echo "SCHEDULE_CLI=$RUNNER_TEMP/core/bin/dataforge" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
           python-version: "3.14"
       - uses: actions/setup-node@v4
         with:

@@ -1,0 +1,18 @@
+{
+  "version": "payment_schedule_v1",
+  "company": "Fixture Co",
+  "doctype": "Sales Invoice",
+  "invoice": "INV-100",
+  "currency": "INR",
+  "complete": true,
+  "gross": 10000,
+  "ledger_due": 9000,
+  "invoice_due": 9000,
+  "terms": [
+    {"term": "Basic Amount Receivable", "amount": 8475, "paid": 1000, "due": 7475},
+    {"term": "Tax Receivable", "amount": 1525, "paid": 0, "due": 1525}
+  ],
+  "payments": [
+    {"reference": "PAY-10/1", "term": "Tax Receivable", "amount": 1000}
+  ]
+}

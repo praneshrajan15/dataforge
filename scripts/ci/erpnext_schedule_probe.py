@@ -5,11 +5,14 @@ import json
 import os
 from decimal import Decimal
 from pathlib import Path
+from time import perf_counter
+from unittest.mock import patch
 
 import frappe
 from erpnext.accounts import utils
 from erpnext.accounts.doctype.payment_entry import payment_entry
 from erpnext.accounts.doctype.payment_reconciliation import test_payment_reconciliation as fixtures
+from erpnext.tests import erpnext_schedule_adapter as adapter
 
 OUT = Path(os.environ["SCHEDULE_OBSERVATIONS"])
 
@@ -43,7 +46,11 @@ def selector(doc):
 def ledger(doc):
     return frappe.get_all(
         "Payment Ledger Entry",
-        filters={"against_voucher_type": doc.doctype, "against_voucher_no": doc.name, "delinked": 0},
+        filters={
+            "against_voucher_type": doc.doctype,
+            "against_voucher_no": doc.name,
+            "delinked": 0,
+        },
         fields=["voucher_type", "voucher_no", "amount_in_account_currency", "account_currency"],
         order_by="voucher_type, voucher_no, name",
     )
@@ -73,7 +80,9 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
     make_invoice_with_terms = fixtures.TestPaymentReconciliation.make_invoice_with_terms
     create_journal_entry = fixtures.TestPaymentReconciliation.create_journal_entry
     create_payment_reconciliation = fixtures.TestPaymentReconciliation.create_payment_reconciliation
-    reconcile_invoice_with_journal = fixtures.TestPaymentReconciliation.reconcile_invoice_with_journal
+    reconcile_invoice_with_journal = (
+        fixtures.TestPaymentReconciliation.reconcile_invoice_with_journal
+    )
 
     def test_surviving_allocation(self):
         self.assertEqual(frappe.local.site, "test_site")
@@ -112,3 +121,219 @@ class ScheduleProbe(fixtures.ERPNextTestSuite):
         self.assertEqual(payment.docstatus, 1)
         self.assertEqual(journal.docstatus, 2)
         self.assertEqual(surviving, [["Tax Receivable", 1000]])
+        self.assertEqual(
+            history["cancelled"]["selector"],
+            [["Basic Amount Receivable", 7475], ["Tax Receivable", 1525]],
+        )
+        adapter.setup_journal()
+        self.exercise("sales", doc, payment, journal)
+        self.purchase()
+        self.payment_request_control()
+
+    create_purchase_invoice = fixtures.TestPaymentReconciliation.create_purchase_invoice
+
+    def purchase(self):
+        self.supplier = "_Test Supplier"
+        doc = self.create_purchase_invoice(do_not_submit=True)
+        doc.payment_terms_template = "Test Receivable Template"
+        doc.set("payment_schedule", [])
+        doc.save().submit()
+        journal = self.create_journal_entry(self.creditors, self.bank, 90)
+        journal.accounts[0].party_type = "Supplier"
+        journal.accounts[0].party = self.supplier
+        journal.save().submit()
+        reconciliation = self.create_payment_reconciliation(party_is_customer=False)
+        reconciliation.get_unreconciled_entries()
+        reconciliation.allocate_entries(
+            frappe._dict(
+                {
+                    "invoices": [
+                        i.as_dict() for i in reconciliation.invoices if i.invoice_number == doc.name
+                    ],
+                    "payments": [
+                        p.as_dict()
+                        for p in reconciliation.payments
+                        if p.reference_name == journal.name
+                    ],
+                }
+            )
+        )
+        reconciliation.reconcile()
+        payment = payment_entry.get_payment_entry(doc.doctype, doc.name)
+        payment.reference_no = "TEST-SCHEDULE"
+        payment.save().submit()
+        journal.reload().cancel()
+        self.exercise("purchase", doc, payment, journal)
+
+    def exercise(self, label, doc, payment, journal):
+        def protected():
+            # Check submitted documents and adjacent schedules independently of the CLI.
+            return adapter.digest(
+                [
+                    frappe.db.sql("SELECT * FROM `tabGL Entry` ORDER BY name"),
+                    frappe.db.sql("SELECT * FROM `tabPayment Ledger Entry` ORDER BY name"),
+                    frappe.db.sql("SELECT * FROM `tabPayment Entry Reference` ORDER BY name"),
+                    frappe.db.sql("SELECT * FROM `tabPayment Entry` ORDER BY name"),
+                    frappe.db.sql(
+                        "SELECT * FROM `tabPayment Schedule` WHERE parent != %s OR parenttype != %s ORDER BY name",
+                        (doc.name, doc.doctype),
+                    ),
+                    frappe.db.sql(f"SELECT * FROM `tab{doc.doctype}` WHERE name=%s", (doc.name,)),
+                ]
+            )
+
+        def reread():
+            # End the earlier transaction, open a new document and ask the actual selector.
+            frappe.db.rollback()
+            return observe(frappe.get_doc(doc.doctype, doc.name))
+
+        frappe.db.commit()
+        before = reread()
+        original = protected()
+        approved = adapter.snapshot(doc, payment, journal)
+        self.assertEqual(approved["payments"][0]["term"], "Tax Receivable")
+        self.assertEqual(approved["payments"][0]["amount"], 1000)
+        expected = [["Basic Amount Receivable", 8475], ["Tax Receivable", 525]]
+        self.assertNotEqual(before["selector"], expected)
+        results = {"before": before, "snapshot": approved, "arms": {}}
+        for arm in ("native", "dataforge"):
+
+            def write(action, *, interrupt=False, procedure=arm):
+                return adapter.transact(
+                    doc, payment, journal, procedure, approved, action, interrupt=interrupt
+                )
+
+            previous = adapter.audit()
+            with self.assertRaises(InterruptedError):
+                write("apply", interrupt=True)
+            self.assertEqual(reread(), before)
+            self.assertEqual(adapter.audit(), previous)
+
+            row = doc.payment_schedule[0]
+
+            def alter(delta, row=row):
+                frappe.db.set_value(
+                    "Payment Schedule",
+                    row.name,
+                    {
+                        "outstanding": Decimal("74.75") + delta,
+                        "base_outstanding": Decimal("74.75") + delta,
+                        "paid_amount": Decimal("10") - delta,
+                        "base_paid_amount": Decimal("10") - delta,
+                    },
+                    update_modified=False,
+                )
+                frappe.db.commit()
+
+            alter(Decimal("0.01"))
+            with self.assertRaises(adapter.ScheduleConflictError):
+                write("apply")
+            self.assertEqual(reread()["terms"][0][3], 7476)
+            alter(Decimal("0"))
+            self.assertEqual(reread(), before)
+            self.assertEqual(adapter.audit(), previous)
+
+            start = perf_counter()
+            with patch.object(frappe.local.db, "sql", wraps=frappe.db.sql) as queries:
+                self.assertEqual(write("apply"), 2)
+            duration = perf_counter() - start
+            applied = reread()
+            self.assertEqual(applied["selector"], expected)
+            self.assertEqual([r[2:] for r in applied["terms"]], [[0, 8475], [1000, 525]])
+            self.assertEqual(protected(), original)
+            self.assertEqual(
+                adapter.decide(arm, adapter.snapshot(doc, payment, journal))[0], "confirmed"
+            )
+            self.assertEqual(write("apply"), 0)
+            self.assertEqual(reread(), applied)
+            self.assertEqual(len(adapter.audit()[0]), len(previous[0]) + 1)
+            # Inject an independent cent edit. A rollback may not erase it.
+            alter(Decimal("9.99"))
+            with self.assertRaises(adapter.ScheduleConflictError):
+                write("rollback")
+            conflict = reread()
+            self.assertEqual(conflict["terms"][0][3], 8474)
+            self.assertEqual(protected(), original)
+            alter(Decimal("10"))  # the external writer reverses its own change
+            self.assertEqual(reread(), applied)
+            self.assertEqual(write("rollback"), 2)
+            restored = reread()
+            self.assertEqual(restored, before)
+            self.assertEqual(protected(), original)
+            self.assertEqual(len(adapter.audit()[0]), len(previous[0]) + 2)
+            with self.assertRaises(adapter.ScheduleConflictError):
+                write("apply")
+            results["arms"][arm] = {
+                "applied": applied,
+                "retry_writes": 0,
+                "interrupted_write_reverted": True,
+                "stale_approval_held": True,
+                "recovery_conflict_held": conflict,
+                "restored": restored,
+                "apply_seconds": duration,
+                "apply_sql_calls": queries.call_count,
+                "protected_sha256": original,
+                "journal_head": adapter.audit()[1],
+                "operator_seconds": None,
+            }
+            (OUT / f"{label}.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+
+    def payment_request_control(self):
+        """Read the amount of an unsent, unsubmitted request in a different case."""
+        from erpnext.accounts.doctype.payment_entry.test_payment_entry import create_payment_term
+        from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
+
+        names = ["DF first", "DF second"]
+        for name in names:
+            create_payment_term(name)
+        template = frappe.get_doc(
+            {
+                "doctype": "Payment Terms Template",
+                "template_name": "DF two halves",
+                "allocate_payment_based_on_payment_terms": 1,
+                "terms": [
+                    {
+                        "payment_term": name,
+                        "invoice_portion": 50,
+                        "credit_days": i + 1,
+                        "credit_days_based_on": "Day(s) after invoice date",
+                    }
+                    for i, name in enumerate(names)
+                ],
+            }
+        ).insert()
+        doc = self.create_sales_invoice(qty=1, rate=1000, do_not_submit=True)
+        doc.payment_terms_template = template.name
+        doc.set("payment_schedule", [])
+        doc.save().submit()
+        receipt = self.create_journal_entry(self.bank, self.debit_to, 400)
+        receipt.accounts[1].update(
+            {
+                "party_type": "Customer",
+                "party": self.customer,
+                "reference_type": doc.doctype,
+                "reference_name": doc.name,
+            }
+        )
+        receipt.save().submit()
+        doc.reload()
+        self.assertEqual([paise(r.outstanding) for r in doc.payment_schedule], [10000, 50000])
+        request = make_payment_request(
+            dt=doc.doctype,
+            dn=doc.name,
+            mute_email=1,
+            submit_doc=0,
+            return_doc=1,
+            schedules=json.dumps([{"name": doc.payment_schedule[0].name}]),
+        )
+        self.assertEqual(request.docstatus, 0)
+        amount = paise(request.grand_total)
+        result = {
+            "first_due": 10000,
+            "unsent_request": amount,
+            "release": amount == 10000,
+            "submitted": False,
+        }
+        (OUT / "request.json").write_text(json.dumps(result), encoding="utf-8")
+        self.assertEqual(amount, 50000)
+        self.assertFalse(result["release"])

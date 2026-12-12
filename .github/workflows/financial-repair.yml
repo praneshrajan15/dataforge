@@ -1,0 +1,57 @@
+name: Financial repair checks
+on:
+  workflow_dispatch:
+  push:
+    branches: ["codex/payment-schedule"]
+    paths: &paths
+      - ".github/workflows/financial-repair.yml"
+      - "dataforge/payment_schedule.py"
+      - "dataforge/cli/payment_schedule.py"
+      - "tests/integration/test_payment_schedule.py"
+      - "scripts/ci/payment_schedule_*.py"
+      - "playground/api/**"
+      - "playground/web/**"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install . pytest pytest-xdist ruff
+      - name: Inspect the supported scope
+        run: |
+          ruff check dataforge/{,cli/}payment_schedule.py tests/integration/test_payment_schedule.py scripts/ci/payment_schedule_*.py scripts/ci/erpnext_schedule*.py
+          python -m pytest -o addopts="" -q tests/integration/test_payment_schedule.py --junitxml=payment-checks.xml
+      - name: Compare the same closed invoices in separate processes
+        run: |
+          seed=$(python -c 'import secrets; print(secrets.token_hex(16))')
+          python -m scripts.ci.payment_schedule_trials native "$seed" native.json
+          python -m scripts.ci.payment_schedule_trials dataforge "$seed" dataforge.json
+          python - <<'PY'
+          import json
+          def inputs(path):
+              with open(path) as f:
+                  return [(row["count"], row["fixture_sha256"]) for row in json.load(f)["sizes"]]
+          assert inputs("native.json") == inputs("dataforge.json")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: payment-comparison
+          path: |
+            payment-checks.xml
+            native.json
+            dataforge.json
+          retention-days: 14
+          if-no-files-found: error
