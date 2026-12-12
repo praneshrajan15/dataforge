@@ -1,0 +1,227 @@
+{
+  "alternate": {
+    "camd_revision": "e52a3a533f745b98b88f0556473fee0d4cbcf96d",
+    "camd_source_keys": 7174,
+    "eligible": {
+      "distinct_links": 715,
+      "epa_plants": 239,
+      "plant_components": 235,
+      "with_operators": 169
+    },
+    "files": {
+      "camd": {
+        "bytes": 42967,
+        "sha256": "323835911ac2a59e312bc96ebec8a9a96748a205444d13c7a854bc139d9e26ad"
+      },
+      "cems": {
+        "bytes": 3319113,
+        "sha256": "36fcf2babfe7c737670086ab9a82ed22064c0f7e16f2c5a3d58abecbc7df55de"
+      },
+      "gen": {
+        "bytes": 7759216,
+        "sha256": "daa04be9efc6179f6929bed80aca8e6b09fc8b41254e52418e335f9739873da0"
+      },
+      "native": {
+        "bytes": 190296,
+        "sha256": "6b67a8e695385da527bc66716f929997749d64ac1af54fe12a2457cb20a6f196"
+      },
+      "oge": {
+        "bytes": 46881,
+        "sha256": "0441e324ca6ee6a2d129cdf0d60e23ed8c388f926c6a9362ae1d6f21c2fda7fc"
+      },
+      "source_keys": {
+        "bytes": 2325662,
+        "sha256": "a331634ef9a1d79810ab95087cf641d8bca34ed20f84b36f414edca3d4d24bff"
+      }
+    },
+    "no_native_edge_in_overlap": {
+      "distinct_links": 549,
+      "epa_plants": 184,
+      "plant_components": 183,
+      "with_operators": 139
+    },
+    "oge_records": {
+      "absent_cems_key": 17,
+      "also_in_manual_workbook": 5,
+      "no_same_year_generator": 13,
+      "resolved_rows": 715
+    },
+    "oge_revision": "9b28175f2825284ef229ef46b73587967ff07339",
+    "oge_rows": 745,
+    "population": {
+      "add": {
+        "families": 146,
+        "units": 474
+      },
+      "all": {
+        "families": 172,
+        "units": 661
+      },
+      "excluded": {
+        "families": 26,
+        "units": 61
+      },
+      "multi": {
+        "families": 30,
+        "units": 70
+      },
+      "preserve": {
+        "families": 43,
+        "units": 126
+      }
+    },
+    "qualified": true,
+    "split": {
+      "dev": {
+        "add": {
+          "families": 29,
+          "units": 129
+        },
+        "all": {
+          "families": 35,
+          "units": 197
+        },
+        "excluded": {
+          "families": 6,
+          "units": 14
+        },
+        "multi": {
+          "families": 9,
+          "units": 13
+        },
+        "preserve": {
+          "families": 12,
+          "units": 54
+        }
+      },
+      "test": {
+        "add": {
+          "families": 117,
+          "units": 345
+        },
+        "all": {
+          "families": 137,
+          "units": 464
+        },
+        "excluded": {
+          "families": 20,
+          "units": 47
+        },
+        "multi": {
+          "families": 21,
+          "units": 57
+        },
+        "preserve": {
+          "families": 31,
+          "units": 72
+        }
+      }
+    },
+    "workbook_conflicts": 0,
+    "workbook_excluded_plants": 66,
+    "workbook_exclusion_grain": "CAMD plant, unit and CAMD generator",
+    "workbook_exclusions": 160,
+    "workbook_unit_generator_keys": 69
+  },
+  "candidate": "0b47a1649d8cbb3b7aad3bd47c53436cdbe2d4c8",
+  "counts": {
+    "after_membership": {
+      "effective_if_row_weighted": 3.49,
+      "families": 26,
+      "families_per_stratum": {
+        "group": 5,
+        "no_match": 10,
+        "single": 26
+      },
+      "largest": 5129
+    },
+    "all_linked": {
+      "effective_if_row_weighted": 3.49,
+      "families": 26,
+      "families_per_stratum": {
+        "group": 5,
+        "no_match": 10,
+        "single": 26
+      },
+      "largest": 5129
+    },
+    "excluded": {
+      "unresolved_filing": 5
+    },
+    "filings_in_release": 62528,
+    "id_resolved": {
+      "group": 118,
+      "no_match": 788,
+      "single": 9167
+    },
+    "inputs": {
+      "null": {
+        "distinct_pairs": 791,
+        "records": 791,
+        "rows": 791
+      },
+      "one_to_many": {
+        "distinct_pairs": 263,
+        "records": 118,
+        "rows": 263
+      },
+      "train": {
+        "distinct_pairs": 9287,
+        "records": 9287,
+        "rows": 9287
+      }
+    },
+    "label_derived_part_rows": 77,
+    "max_distinct_respondents_before_exclusions": 54,
+    "membership": {
+      "multi_asset": 6412,
+      "one_asset": 2871,
+      "unresolved_or_capacity_disagrees": 2
+    },
+    "respondent_only": {
+      "effective_if_row_weighted": 18.89,
+      "families": 54,
+      "families_per_stratum": {
+        "group": 13,
+        "no_match": 24,
+        "single": 54
+      },
+      "largest": 1303
+    },
+    "reviewed_union": 10078,
+    "sql_distinct_resolved_filing_keys": 10073,
+    "sql_distinct_respondents": 54,
+    "status": "insufficient",
+    "unreviewed_filing_rows": 52455
+  },
+  "doi": "10.5281/zenodo.25027267",
+  "files": {
+    "ferc": {
+      "bytes": 7775847,
+      "sha256": "d8895cfddae7453bf00f344aed52cccad62f262996320cc30d2d4b2d865a2752"
+    },
+    "null": {
+      "bytes": 24428,
+      "sha256": "5ea47a466b4562041add220390fa6d48b8b631854bcfbd3cc8bc408d7b9aae47"
+    },
+    "one_to_many": {
+      "bytes": 26863,
+      "sha256": "e5335f0757417118d0e767dd7deff3ae78e00af11408643ba14eb97809352d4f"
+    },
+    "owner": {
+      "bytes": 16560421,
+      "sha256": "baaceed3f22ddbde14e5acb39e78970020378264ecb387411ea339987a081b3b"
+    },
+    "parts": {
+      "bytes": 119959017,
+      "sha256": "a283bff1585bda0eefdd877f0643d0f24a106af9243e231e672035f5baec6a8d"
+    },
+    "train": {
+      "bytes": 712129,
+      "sha256": "0ec8eff80620e6473eede74932fca6ef4e4a363512e887f5658825a61ab7e04a"
+    }
+  },
+  "run": "49004993453",
+  "source": "Catalyst Cooperative PUDL v2026.12.0, CC BY 4.0",
+  "upstream": "35fb1c92c7c25c31dcdd459bd8673cd142c6c673"
+}
