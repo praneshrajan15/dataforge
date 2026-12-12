@@ -1,6 +1,7 @@
 name: ERPNext statement reproduction
 
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: ["codex/verified-invoice-repair"]

@@ -1,6 +1,7 @@
 name: Invoice reconciliation
 
 on:
+  workflow_call:
   push:
     branches: ["codex/invoice-reconciliation", "codex/verified-invoice-repair"]
   pull_request:

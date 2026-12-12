@@ -1,0 +1,21 @@
+name: Payment schedule compatibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["codex/payment-schedule"]
+    paths:
+      - ".github/workflows/payment-compatibility.yml"
+      - "scripts/ci/erpnext_site.sh"
+      - "scripts/ci/erpnext_statement.sh"
+      - "dataforge/cli/__init__.py"
+      - "dataforge/payment_schedule.py"
+
+permissions:
+  contents: read
+
+jobs:
+  persisted-receiver:
+    uses: ./.github/workflows/invoice-reconciliation.yml
+  statement:
+    uses: ./.github/workflows/erpnext-statement.yml
