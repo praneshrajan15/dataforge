@@ -1,0 +1,52 @@
+name: Payee preservation
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/actual-recovery]
+    paths:
+      - '.github/workflows/payee-recovery.yml'
+      - 'scripts/ci/actual/payee.mjs'
+permissions:
+  contents: read
+jobs:
+  receiver:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [probe]
+        split: [first, last]
+    env:
+      REVISION: dff38379a67656f77bbd36adb255bf80c5485a68
+      PAYEE_ARM: ${{ matrix.arm }}
+      SPLIT_ORDER: ${{ matrix.split }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: actualbudget/actual
+          ref: ${{ env.REVISION }}
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Edit a payee in the native ledger and verify the receiver
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: bash scripts/ci/actual/site.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: payee-${{ matrix.arm }}-${{ matrix.split }}
+          path: ${{ runner.temp }}/observations/
+          retention-days: 7
+          if-no-files-found: warn

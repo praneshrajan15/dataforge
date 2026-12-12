@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { createHash } from 'node:crypto';
 
-function policies(snapshot) {
+export function policies(snapshot) {
   return JSON.parse(execFileSync('python',['-m','scripts.ci.actual.policies'],{
     cwd:process.env.GITHUB_WORKSPACE,input:JSON.stringify(snapshot),encoding:'utf8'
   }));
@@ -32,6 +32,19 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
   }
   assert.equal(balance(observed),4000);
   assert.equal(parts.length,2);
+  const input=projectPair(observed,account,purchase);
+  const historical=policies(input);
+  event('retained fields',{input,historical});
+  assert.equal(historical.dataforge.decision,'hold');
+  const instrumented={...input,origins};
+  const answers=policies(instrumented);
+  event('with import records',{instrumented,answers});
+  await compare({a,b,account,file,client,event,observed,answers,sync,classify,expected,left,right});
+}
+
+// Use the exact same v1 projection for the original case and the new control.
+export function projectPair(observed,account,purchase) {
+  const before=observed.transactions;
   const accountRow=observed.accounts.find(t=>t.id===account);
   assert.equal(accountRow.account_id,'synthetic');
   const source = t => {
@@ -53,12 +66,11 @@ export async function recover({a,b,account,rows,categories,file,client,purchase,
       id:x.id,amount:x.amount,category:x.category,notes:note(x)
     }))
   }))};
-  const historical=policies(input);
-  event('retained fields',{input,historical});
-  assert.equal(historical.dataforge.decision,'hold');
-  const instrumented={...input,origins};
-  const answers=policies(instrumented);
-  event('with import records',{instrumented,answers});
+  return input;
+}
+
+async function compare({a,b,account,file,client,event,observed,answers,sync,classify,expected,left,right}){
+  const before=observed.transactions;
   const readPair=async()=>{
     const s=await a.read(), other=await b.read();
     assert.deepEqual(s.transactions,other.transactions);

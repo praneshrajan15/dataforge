@@ -6,16 +6,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import { recover } from './recover.mjs';
 import { scale } from './scale.mjs';
+import { capturePayee, payees, payeeTrial } from './payee.mjs';
 
 const {OUT, REVISION, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT} = process.env;
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 const origin = 'http://127.0.0.1:5006';
 // The December legacy storage worker failed to reload in the browser harness.
 // Qualify the alternate storage mode separately and retain the default failure.
-const storage=REVISION.startsWith('50f3cd0')?'opfs':'default';
+const arm=process.env.PAYEE_ARM;
+const storage=process.env.ACTUAL_STORAGE || (REVISION.startsWith('50f3cd0')?'opfs':'default');
 const login = { password: randomUUID() };
 const browser = await chromium.launch();
 const trace = {
+  ...(arm ? {arm} : {}),
   revision: REVISION, candidate: GITHUB_SHA, run: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT,
   browser: browser.version(), instance: randomUUID(), storage, order:process.env.SPLIT_ORDER, events: [],
 };
@@ -90,6 +93,7 @@ async function client(name) {
     file=(await call('load-prefs')).cloudFileId;
     assert.ok(file,'expected a synchronized file');
     account=await call('account-create',{name:'Checking',balance:100});
+    if(arm) await call('api/payee-create',{payee:{name:'Orchard Market'}});
     await call('simplefin-accounts-link',{upgradingId:account,externalAccount:{
       account_id:'synthetic',institution:'Fixture',orgId:'fixture',name:'Checking'}});
     await call('df-due',{id:account});
@@ -152,14 +156,16 @@ async function incident(){
     category:c.id,is_child:true,parent_id:left.id,payee:left.payee,cleared:true}));
   await a.call('transactions-batch-update',{updated:[{id:left.id,is_parent:true,category:null}],added:children});
   await b.call('transactions-batch-update',{updated:[{id:right.id,notes:'Weekend shop'}]});
+  const evidence=arm ? await capturePayee(a,b,rows,event) : null;
   event('separate edits',{a:await a.txs(),b:await b.txs(),categories});
   exchangeBlocked=false;
   const order=process.env.SPLIT_ORDER==='first'?[a,b]:[b,a];
   for(const c of [...order,...order]) await c.call('sync');
   const observed=await a.read();
-  event('merged budget',{observed,a:await a.txs(),b:await b.txs()});
+  event('merged budget',{observed,a:await a.txs(),b:await b.txs(),
+    ...(arm ? {payees:await payees(a)} : {})});
   console.log('observed copies', candidates(await a.txs()).length);
-  return {a,b,account,rows,categories,file,client,purchase,event,observed,origins};
+  return {a,b,account,rows,categories,file,client,purchase,event,observed,origins,evidence};
 }
 
 async function memoControl({a,b,account}) {
@@ -207,11 +213,14 @@ async function memoControl({a,b,account}) {
 }
 try{
   const state=await incident();
-  await recover(state);
-  if(REVISION.startsWith('dff3837')) await memoControl(state);
+  if(arm) await payeeTrial(state,arm);
+  else {
+    await recover(state);
+    if(REVISION.startsWith('dff3837')) await memoControl(state);
+  }
   event('incident completed');
   console.log('Observation digest',trace.head);
-  if(REVISION.startsWith('dff3837')) await scale(state,rows=>{feed=rows},paused=>{exchangeBlocked=paused});
+  if(!arm && REVISION.startsWith('dff3837')) await scale(state,rows=>{feed=rows},paused=>{exchangeBlocked=paused});
 }finally{
   armed=false;
   exchangeBlocked=false;
