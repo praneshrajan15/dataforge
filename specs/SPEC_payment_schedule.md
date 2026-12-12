@@ -134,6 +134,17 @@ or sent. This is the [separate upstream report](https://github.com/frappe/erpnex
 The test evaluates a payment-request amount and has no authority to issue,
 cancel or approve a real request.
 
+**12 December follow-up.** The original reader could incorrectly credit a successful
+control from another run. Archived observations remain readable but cannot clear
+release. New observations bind the run, attempt, application instance, source
+revisions, case and captured state. A matching control additionally needs a
+correct draft on the actual repaired invoice and term before rollback.
+The [same-invoice experiment](https://github.com/praneshrajan15/dataforge/actions/runs/48948118791)
+found that ERPNext refuses this draft because a Payment Entry already exists.
+The separate control still returned ₹500. Replay both outcomes with
+`python scripts/ci/payment_schedule_readback.py tests/fixtures/payment_schedule/bound`.
+The JSON result includes `target_blocked: existing_payment_entry` and `release: false`.
+
 ### Database boundary
 
 The [fixture adapter](../scripts/ci/erpnext_schedule_adapter.py) runs only on

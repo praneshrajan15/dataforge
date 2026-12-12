@@ -76,6 +76,16 @@ def test_packaged_readback_rejects_substitution_and_preserves_losses():
         "parents": 1,
     }
     trace = evidence["base"]["trace"]
+    control = next(e for e in trace["events"] if e["name"] == "intentional copy")
+    original, copy = control["original"], control["copy"]
+    assert original["id"] != copy["id"]
+    assert original["imported_id"] == copy["imported_id"] == "memo-2"
+    assert original["raw_synced_data"] == copy["raw_synced_data"] and copy["raw_synced_data"]
+    assert original["cleared"] is True and copy["cleared"] is False
+    assert evidence["december"]["trace"]["storage"] == "opfs"
+    memo = evidence["base"]["grade"]["memo"][0]
+    assert memo["sameRow"] and memo["cleared"] is None
+    assert memo["initial"] == memo["replayed"] == memo["peer"] == "Provider memo"
     trace["events"][-2] = evidence["november"]["trace"]["events"][-2]
     with pytest.raises(ValueError, match="mixed evidence"):
         grade("base", trace)

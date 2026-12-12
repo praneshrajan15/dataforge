@@ -11,6 +11,18 @@ can satisfy a constraint and still be wrong for the record.
 Deploy DataForge services only in the project's existing Azure account and
 subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
 
+## Can a correct balance hide a lost edit?
+
+Two Actual Budget clients imported the same synthetic $30 purchase. A draft
+upstream change restored the $70 balance while dropping either the category split
+or the note. Native Merge, a short Python procedure and DataForge each preserved
+both edits in the tested example. The ordinary procedure matched DataForge's
+decisions and ran faster. No production budget access is included.
+
+Open [the interactive case](playground/web/public/recovery/index.html) in a browser
+from this checkout. [Read the experiment and replay instructions](specs/SPEC_duplicate_import.md)
+for release versions, observed failures and limits.
+
 ## Identifying an installed core release
 
 Core 0.1.4 reports its installed version in `dataforge --version` and in newly

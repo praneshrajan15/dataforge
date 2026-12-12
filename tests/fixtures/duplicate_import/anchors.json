@@ -1,23 +1,27 @@
 {
-  "run": "48948402746",
+  "run": "48949729452",
   "attempt": "1",
-  "candidate": "8cb6727301d551c54552d23d73e48fa0eaaedea6",
+  "candidate": "bd57dce9a9b1c51d44bfeaab2db84fd051139a7b",
   "jobs": {
     "base": [
-      "150549584483",
-      "014461f3e41f0df8cf59f025f381654f073229a68c742ab956bcfb028a28e1af"
+      "150553824541",
+      "853c5f846772c95bafeeb5c015211b06724a88706fc09003818c1e4da1ea7282"
     ],
     "november": [
-      "150549584410",
-      "523db7fb9532af03a39b0c7e73db8d75eec16fc20efcce52099bd53b1df73bce"
+      "150553824715",
+      "74fe2ec7cd27907ff1950efc29f3ad4bbc4b38197ff7930a8fbeaf335b0c0a48"
+    ],
+    "december": [
+      "150553824711",
+      "8085fca0aae7dc9983f49fb91211b8ddaed82bee872b1c3546365e4bfc0a7e19"
     ],
     "first": [
-      "150549584509",
-      "dc941f548e3e60e372a35c1de8ec1a27b2070ccaa3ab2c947fe3764fb8951af1"
+      "150553824686",
+      "9b5569db108ae977f395d01909644d41653ac71de16225d43610358c8a2bfbd0"
     ],
     "last": [
-      "150549584458",
-      "6a25a150661f14b09c528bc5563e4ec1bd92188b1dc0b5fc3944047e4edd8861"
+      "150553824798",
+      "e3c7503c65c3c0cdb332e46d35de8196a1882c74b6dc2c81d3a6f83ad251a267"
     ]
   }
 }

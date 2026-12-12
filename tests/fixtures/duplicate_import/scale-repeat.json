@@ -1,0 +1,49 @@
+{
+  "run": "48949729452",
+  "revision": "dff38379a67656f77bbd36adb255bf80c5485a68",
+  "candidate": "bd57dce9a9b1c51d44bfeaab2db84fd051139a7b",
+  "attempt": "1",
+  "scenario": "unedited posted pairs, two controlled batch downloads",
+  "rows": [
+    {
+      "size": 1,
+      "import_ms": 503.8267449999985,
+      "prepare_and_decide_ms": 345.89710900000136,
+      "apply_sync_read_ms": 165.6669409999995,
+      "matched": 1,
+      "verified": 1,
+      "driver_peak_kib": 200872,
+      "sql_queries": null
+    },
+    {
+      "size": 26,
+      "import_ms": 1029.7098330000008,
+      "prepare_and_decide_ms": 541.5685860000012,
+      "apply_sync_read_ms": 355.9855759999991,
+      "matched": 26,
+      "verified": 26,
+      "driver_peak_kib": 207440,
+      "sql_queries": null
+    },
+    {
+      "size": 100,
+      "import_ms": 2251.6685320000033,
+      "prepare_and_decide_ms": 845.8554469999981,
+      "apply_sync_read_ms": 864.9555970000001,
+      "matched": 100,
+      "verified": 100,
+      "driver_peak_kib": 281976,
+      "sql_queries": null
+    },
+    {
+      "size": 1000,
+      "import_ms": 13590.346456999996,
+      "prepare_and_decide_ms": 5222.153323000006,
+      "apply_sync_read_ms": 6315.321399999993,
+      "matched": 1000,
+      "verified": 1000,
+      "driver_peak_kib": 499728,
+      "sql_queries": null
+    }
+  ]
+}
