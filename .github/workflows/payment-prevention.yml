@@ -1,0 +1,74 @@
+name: ERPNext prevention controls
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["codex/payment-schedule"]
+    paths:
+      - ".github/workflows/payment-prevention.yml"
+      - "scripts/ci/erpnext_prevention.py"
+      - "scripts/ci/erpnext_site.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: current
+            revision: 0f7cd66afa9b13cc5ce9d47e5a5743527c335073
+          - variant: journal-57973
+            revision: 1e74f72b4b7061d9ce76287fe33dc3805b452e67
+          - variant: request-70342
+            revision: 17d208356b657566317f5b178c2c884783567c36
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Kolkata
+      GIT_TERMINAL_PROMPT: "0"
+      NODE_ENV: production
+      PYTHONDONTWRITEBYTECODE: "1"
+      UV_LINK_MODE: copy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Frappe prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            redis-server mariadb-client libmariadb-dev libmariadb-dev-compat \
+            libcups2-dev libldap2-dev libsasl2-dev pkg-config cron
+          python -m pip install frappe-bench==5.31.1 uv
+          npm install --global yarn@1.22.22
+      - name: Measure what the upstream operator sees without any repair
+        env:
+          ERP_REVISION: ${{ matrix.revision }}
+        run: |
+          set -euo pipefail
+          after="$ERP_REVISION"
+          frappe=2fe11f2fbd2a596c6c275da302c5448c28e00d5f
+          payments=e6db79b84393893a2460eda630ad3fc04c811fb1
+          out="$RUNNER_TEMP/prevention"
+          source "$GITHUB_WORKSPACE/scripts/ci/erpnext_site.sh"
+          export SCHEDULE_OBSERVATIONS="$out"
+          cp "$scripts/erpnext_prevention.py" apps/erpnext/erpnext/tests/test_dataforge_prevention.py
+          bench --site test_site run-tests --lightmode --module erpnext.tests.test_dataforge_prevention
+          test -s "$out/cancellation.json"
+          test -s "$out/request.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prevention-${{ matrix.variant }}
+          path: ${{ runner.temp }}/prevention/*.json
+          if-no-files-found: error
+          retention-days: 14
