@@ -48,8 +48,19 @@ function compare(){
 }
 function draw(){
   const {input,result}=sample;
+  const scenario=$('scenario').value;
+  const payee=input.version==='actual_pair_v2';
+  const conflict=scenario==='conflict', disputed=scenario==='payee_conflict';
+  const renamed=scenario==='payee_rename';
+  const unconfirmed=scenario==='payee_unconfirmed';
+  const split=input.rows.find(row=>row.splits.length);
+  const annotated=input.rows.find(row=>!row.splits.length);
+  const bankName=annotated.source.payee;
+  const localName=annotated.local_payee?.name;
   const held=result.decision==='hold', ready=step==='checked', applied=step==='applied';
   const rows=applied?[result.proposal]:input.rows;
+  $('note-label').textContent=conflict?'Two different notes':annotated.notes;
+  $('payee-label').textContent=disputed?'Two corrections':localName||'Outside v1 scope';
   $('balance').textContent=money(10000+rows.reduce((sum,t)=>sum+t.amount,0));
   $('phase').textContent=applied?'Projected after repair':step==='restored'?'Original state restored':'After synchronization';
   $('copies').textContent=applied?'One purchase':'Two entries';
@@ -57,28 +68,54 @@ function draw(){
   for(const row of rows){
     const entry=el('div','','entry');
     const top=el('div','','line');
-    top.append(el('b','Corner Store'),el('b',money(row.amount)));
+    const merchant=row.local_payee?.name||row.payee?.name||bankName;
+    top.append(el('b',merchant),el('b',money(row.amount)));
     entry.append(top,el('div',[...row.splits.map(c=>c.category+' '+money(-c.amount)),row.notes].filter(Boolean).join(' · ')||'No classification or note'));
+    if(merchant!==bankName)entry.append(el('div','Bank description · '+bankName));
     $('ledger').append(entry);
   }
+  $('scope').hidden=!payee;
+  $('legacy').textContent=bankName+' on both rows';
+  $('current').textContent=disputed?'Two different payees selected':renamed?'Name changed on the same ID':
+    unconfirmed?'No record of a payee choice':'Editor recorded '+localName;
   const msg=$('verdict');
   msg.className=ready&&held?'hold':ready||applied?'ok':'';
-  const conflict=$('scenario').value==='conflict';
-  const changes=[conflict?'Split and add “For Sam”':'Split $20 and $10','Add “Weekend shop”'];
+  const changes=[
+    conflict?'Split and add “For Sam”':disputed?'Split and select '+split.local_payee.name:'Split $20 and $10',
+    (unconfirmed?'See '+localName+' and add':renamed?'Rename the payee and add':payee?'Select '+localName+' and add':'Add')+' “Weekend shop”'
+  ];
   if($('edits').value==='note')changes.reverse();
   $('edit').textContent=changes[0];
   $('later').textContent=changes[1];
-  msg.textContent=step==='start'?'Two rows carry the same bank ID. '+changes.join(' → ')+'. The edits happened independently. Is it safe to remove a row?':
-    step==='restored'?'Recovery returns the budget to its previous state, including the duplicate.':
-    applied?'One $30 purchase remains with both categories and the note. This is a replay. No budget was changed.':
-    held?conflict?'Hold both rows. “For Sam” and “Weekend shop” disagree. Which note did you intend to keep?':
-    'Hold both rows. An intentional copy can carry the same ID. Confirm how each row was created before removing one.':
-    'Both import records agree. Preserve the split, copy the note and remove the extra charge.';
+  if(step==='start'){
+    msg.textContent='Two rows carry the same bank ID. '+changes.join(' → ')+'. The edits happened independently. Is it safe to remove a row?';
+  }else if(step==='restored'){
+    msg.textContent='The replay returns to the two entries as they appeared after sync.';
+  }else if(applied){
+    const preserved=payee?'both categories, the corrected payee and the note':'both categories and the note';
+    msg.textContent='One $30 purchase remains with '+preserved+'. This is a replay. No budget was changed.';
+  }else if(held){
+    const why={
+      conflicting_payees:'Each device selected a different payee. Confirm which one to keep.',
+      ambiguous_payee_change:'The name changed on the original payee ID. Check the payee directory before merging.',
+      unconfirmed_payee_choice:'The payee changed, but no editor record confirms the choice. Ask which payee you intended to keep.',
+      conflicting_notes:'“For Sam” and “Weekend shop” disagree. Which note did you intend to keep?',
+      unknown_origin:'An intentional copy can carry the same ID. Confirm how each row was created before removing one.'
+    };
+    msg.textContent='Hold both rows. '+(why[result.reason]||result.missing||'Review the evidence.');
+  }else{
+    msg.textContent=payee?
+      'Keeping only the split would lose your payee correction. Keep the split and copy the corrected payee and note before removing the second entry.':
+      'Both import records agree. Preserve the split, copy the note and remove the extra entry.';
+  }
   $('run').hidden=applied||(ready&&held);
   $('run').textContent=ready?'Preview the repair':'Check this repair';
   $('undo').hidden=!applied;
-  $('decision').textContent=(held?'Hold':'Repair')+' · '+result.track;
+  $('decision').textContent=(held?'Hold':'Repair')+' · '+result.track+' · '+(payee?'v2':'v1');
   $('detail').textContent=result.missing||'One supported outcome under the recorded import assumptions. The CLI issues a proposal without write authority.';
+  $('boundary').textContent=payee?
+    'All four payee cases have identical v1 inputs. V2 compares each row with its original payee ID and name. A new assignment needs a matching editor record. These are synthetic decisions. The observation download covers the original split and note only.':
+    'V1 checks the split and note. Its bank description cannot establish whether a local payee was changed. The snapshot is synthetic.';
   $('json').textContent=JSON.stringify({result,input},null,2);
   compare();
 }
@@ -105,8 +142,9 @@ $('run').onclick=async()=>{
       if(!r.ok)throw Error('No live response');
       const result=await r.json();
       if(current!==ticket)return;
-      if(result.snapshot_sha256!==sample.result.snapshot_sha256||result.version!=='actual_decision_v1'||
-        result.decision!==sample.result.decision||JSON.stringify(result.proposal)!==JSON.stringify(sample.result.proposal)){
+      if(result.snapshot_sha256!==sample.result.snapshot_sha256||result.version!==sample.result.version||
+        result.decision!==sample.result.decision||result.reason!==sample.result.reason||
+        JSON.stringify(result.proposal)!==JSON.stringify(sample.result.proposal)){
         $('mode').textContent='Engine disagreed · preview blocked';
         $('verdict').textContent='The live result differs from this example. Reset to try again.';
         $('run').hidden=true;

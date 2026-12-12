@@ -3222,7 +3222,16 @@ def _financial_example(evidence: _Evidence) -> ScheduleExample:
 @limiter.limit("30/minute")
 async def duplicate_import_example(
     request: Request,
-    scenario: Literal["split", "missing", "conflict", "copy"] = "split",
+    scenario: Literal[
+        "split",
+        "missing",
+        "conflict",
+        "copy",
+        "payee",
+        "payee_conflict",
+        "payee_rename",
+        "payee_unconfirmed",
+    ] = "split",
     order: Literal["first", "last"] = "first",
 ) -> dict[str, Any]:
     """Evaluate one built-in example. No user records or bank access."""

@@ -14,7 +14,9 @@ h1,h2{font:normal clamp(52px,6vw,82px)/.99 Georgia,serif;letter-spacing:-.044em;
 h2{font-size:clamp(36px,4vw,50px)}
 p{max-width:60ch;color:var(--muted)}
 .receipt{background:#fffef8;border:1px solid var(--line);padding:27px 30px;box-shadow:5px 6px 0 #dfebe0;transform:rotate(1.5deg)}
-.receipt h2{margin-bottom:22px}
+.receipt h2{font-size:clamp(28px,3vw,38px);margin:0}
+.receipt .line{font-size:14px}
+#payee-label{color:var(--green)}
 .dashed{margin:14px 0;border-bottom:1px dashed #8e9f93}
 .line{margin:5px 0;font-variant-numeric:tabular-nums}
 .nav{margin-bottom:17px}
@@ -35,6 +37,11 @@ li{padding:3px}
 .panel strong{font-size:14px}
 .entry{padding:10px 0;border-top:1px solid var(--line)}
 .entry div+div{font-size:14px;color:var(--muted)}
+#scope:not([hidden]){display:grid;grid-template-columns:1fr 1fr;margin-top:10px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#scope div{padding:12px 14px;display:grid;gap:5px;align-content:start;font-size:14px}
+#scope div+div{background:#e8eee6}
+#scope small{font-size:11px;letter-spacing:.045em}
+#scope div:first-child small{color:var(--muted)}
 #verdict{border-radius:7px;background:#f2f5f1;padding:15px;font-size:15px;margin:20px 0}
 #verdict.hold,.lost{background:#fff1df;color:var(--warm)}
 #verdict.ok{background:#e6f4ec;color:var(--green)}
@@ -48,4 +55,4 @@ pre{font-size:12px;overflow:auto;background:var(--ink);color:#eafff4;padding:18p
 #comparison span{padding:4px 6px;border-radius:4px}
 a{color:var(--green)}
 footer{padding:22px 0;border-top:1px solid var(--line)}
-@media(max-width:700px){.intro,.workspace{grid-template-columns:1fr}.intro{padding-top:28px;gap:12px}.receipt{transform:none}.nav button{font-size:13px;padding:10px}.nav{margin-top:6px}ol{display:none}#comparison>div{font-size:12px;gap:3px}.actions{gap:6px}.actions button{padding:12px 9px}.receipt{padding:20px}header .bar>span{display:none}}
+@media(max-width:700px){.intro,.workspace{grid-template-columns:1fr}.intro{padding-top:28px;gap:12px}.receipt{transform:none}.nav button{font-size:13px;padding:10px}.nav{margin-top:6px}#timeline{display:none}#comparison>div{font-size:12px;gap:3px}.actions{gap:6px}.actions button{padding:12px 9px}.receipt{padding:20px}header .bar>span{display:none}#scope div{padding:10px}#technical button{margin-top:8px}}

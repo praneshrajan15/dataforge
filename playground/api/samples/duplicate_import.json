@@ -624,5 +624,877 @@
         }
       ]
     }
+  },
+  "payee": {
+    "first": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          },
+          "payee_choice": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    },
+    "last": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          },
+          "payee_choice": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    }
+  },
+  "payee_conflict": {
+    "first": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "grocer",
+            "name": "Green Grocer"
+          },
+          "payee_choice": {
+            "id": "grocer",
+            "name": "Green Grocer"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          },
+          "payee_choice": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    },
+    "last": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          },
+          "payee_choice": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "grocer",
+            "name": "Green Grocer"
+          },
+          "payee_choice": {
+            "id": "grocer",
+            "name": "Green Grocer"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    }
+  },
+  "payee_rename": {
+    "first": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-b",
+            "name": "Orchard Market"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    },
+    "last": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-a",
+            "name": "Orchard Market"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    }
+  },
+  "payee_unconfirmed": {
+    "first": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    },
+    "last": {
+      "version": "actual_pair_v2",
+      "complete": true,
+      "rows": [
+        {
+          "id": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": "Weekend shop",
+          "category": null,
+          "splits": [],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "orchard",
+            "name": "Orchard Market"
+          }
+        },
+        {
+          "id": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "amount": -3000,
+          "notes": null,
+          "category": null,
+          "splits": [
+            {
+              "id": "c",
+              "category": "Food",
+              "amount": -2000,
+              "notes": null
+            },
+            {
+              "id": "d",
+              "category": "General",
+              "amount": -1000,
+              "notes": null
+            }
+          ],
+          "protected": false,
+          "bank_data": true,
+          "local_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ],
+      "origins": [
+        {
+          "row": "a",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-a",
+            "name": "Corner Store"
+          }
+        },
+        {
+          "row": "b",
+          "source": {
+            "account": "checking",
+            "connection": "link-1",
+            "provider_id": "booked-1",
+            "amount": -3000,
+            "currency": "USD",
+            "date": "2026-12-12",
+            "payee": "Corner Store",
+            "posted": true
+          },
+          "initial_notes": null,
+          "initial_category": null,
+          "initial_payee": {
+            "id": "import-b",
+            "name": "Corner Store"
+          }
+        }
+      ]
+    }
   }
 }

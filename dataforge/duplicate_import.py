@@ -2,17 +2,22 @@
 
 A downloaded ID can survive a manual copy. Source records must have been captured
 at import, before either client edited the row. Callers authenticate those records.
+V1 covers the split and memo only. V2 additionally tracks the local payee assigned
+to each parent. The bank description is never a substitute for that assignment.
+The caller must capture an explicit selection in the editor independently of the
+current row. A new local ID and name can also come from an automatic alias rule.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 import z3  # type: ignore[import-untyped]
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from dataforge.invoice_reconciliation import _unique_object
 from dataforge.repairers.base import ProposedFix
@@ -66,11 +71,34 @@ class Origin(Record):
     initial_category: Key | None
 
 
+class Payee(Record):
+    id: Key
+    name: Key
+
+
+class PayeePurchase(Purchase):
+    local_payee: Payee | None
+    payee_choice: Payee | None = None
+
+
+class PayeeOrigin(Origin):
+    initial_payee: Payee | None
+
+
 class Snapshot(Record):
-    version: Literal["actual_pair_v1"]
+    version: Literal["actual_pair_v1", "actual_pair_v2"]
     complete: bool
-    rows: list[Purchase] = Field(min_length=1, max_length=2)
-    origins: list[Origin] | None = Field(default=None, max_length=2)
+    rows: list[Purchase | PayeePurchase] = Field(min_length=1, max_length=2)
+    origins: list[Origin | PayeeOrigin] | None = Field(default=None, max_length=2)
+
+    @model_validator(mode="after")
+    def check_version(self) -> Self:
+        if self.version == "actual_pair_v1" and (
+            any(isinstance(r, PayeePurchase) for r in self.rows)
+            or any(isinstance(o, PayeeOrigin) for o in self.origins or [])
+        ):
+            raise ValueError("Local payee evidence requires actual_pair_v2")
+        return self
 
 
 def parse(payload: bytes) -> Snapshot:
@@ -79,20 +107,20 @@ def parse(payload: bytes) -> Snapshot:
     return Snapshot.model_validate(json.loads(payload.decode(), object_pairs_hook=_unique_object))
 
 
-def _allowed(rows: list[Purchase], survivor: Purchase, note: str | None) -> bool:
+def _allowed(
+    rows: Sequence[Purchase], survivor: Purchase, note: str | None, payee: Payee | None
+) -> bool:
     gate, context = SafetyFilter(), SafetyContext()
-    patches = []
-    for i, r in enumerate(rows):
-        if r == survivor and note == r.notes:
-            continue
-        drop = r != survivor
+    patches: list[ProposedFix] = []
+
+    def patch(i: int, column: str, old: str, new: str) -> None:
         patches.append(
             ProposedFix(
                 fix=CellFix(
                     row=i,
-                    column="tombstone" if drop else "notes",
-                    old_value="0" if drop else r.notes or "",
-                    new_value="1" if drop else note or "",
+                    column=column,
+                    old_value=old,
+                    new_value=new,
                     detector_id="duplicate_import",
                 ),
                 reason="Two native imports of one posted purchase.",
@@ -100,6 +128,18 @@ def _allowed(rows: list[Purchase], survivor: Purchase, note: str | None) -> bool
                 confidence=1.0,
             )
         )
+
+    for i, r in enumerate(rows):
+        if r != survivor:
+            patch(i, "tombstone", "0", "1")
+            continue
+        if note != r.notes:
+            patch(i, "notes", r.notes or "", note or "")
+        if payee is not None:
+            if not isinstance(r, PayeePurchase) or r.local_payee is None:
+                return False
+            if payee != r.local_payee:
+                patch(i, "payee", r.local_payee.id, payee.id)
     return (
         all(gate.evaluate(p, None, context).verdict == SafetyVerdict.ALLOW for p in patches)
         and gate.evaluate_batch(patches, context).verdict == SafetyVerdict.ALLOW
@@ -107,7 +147,11 @@ def _allowed(rows: list[Purchase], survivor: Purchase, note: str | None) -> bool
 
 
 def _forced(
-    rows: list[Purchase], origins: list[Origin], survivor: Purchase, note: str | None
+    rows: Sequence[Purchase],
+    origins: Sequence[Origin],
+    survivor: Purchase,
+    note: str | None,
+    payee: Payee | None,
 ) -> bool:
     """Separate bounded constraint check. Equivalent flat row IDs are interchangeable."""
     ctx = z3.Context()
@@ -116,6 +160,9 @@ def _forced(
     keep = [z3.Bool(f"keep{i}", ctx=ctx) for i in range(2)]
     memo = z3.Int("memo", ctx=ctx)
     vocabulary = [None, *(o.initial_notes for o in origins), *(r.notes for r in rows)]
+    merchants = [r.local_payee for r in rows if isinstance(r, PayeePurchase)]
+    merchant = z3.Int("merchant", ctx=ctx)
+    chosen = False
     solver.add(z3.Sum([z3.If(k, 1, 0) for k in keep]) == 1)
     solver.add(
         z3.Sum([z3.If(k, r.amount, 0) for k, r in zip(keep, rows, strict=True)])
@@ -129,17 +176,38 @@ def _forced(
         if origin.initial_notes != r.notes:
             solver.add(memo == vocabulary.index(r.notes))
             untouched = False
+        if isinstance(r, PayeePurchase) and isinstance(origin, PayeeOrigin):
+            if r.payee_choice is not None:
+                if r.payee_choice != r.local_payee:
+                    return False
+                solver.add(merchant == merchants.index(r.payee_choice))
+                chosen = True
+            elif r.local_payee != origin.initial_payee:
+                return False
     if untouched:
         solver.add(memo == vocabulary.index(origins[0].initial_notes))
+    alternatives = [memo != vocabulary.index(note)]
+    if payee is not None:
+        if payee not in merchants:
+            return False
+        if not chosen:
+            # Two unedited clients may use distinct IDs for one name. Keep the
+            # chosen parent's own assignment and never rewrite the directory.
+            if not isinstance(survivor, PayeePurchase):
+                return False
+            solver.add(merchant == merchants.index(survivor.local_payee))
+        alternatives.append(merchant != merchants.index(payee))
     solver.push()
     solver.add(keep[rows.index(survivor)], memo == vocabulary.index(note))
+    if payee is not None:
+        solver.add(merchant == merchants.index(payee))
     if solver.check() != z3.sat:
         return False
     solver.pop()
-    # A different memo or loss of the only classification changes observable work.
+    # Hold if a different memo, payee or classification could also be justified.
     solver.add(
         z3.Or(
-            memo != vocabulary.index(note),
+            *alternatives,
             *[
                 k
                 for k, r in zip(keep, rows, strict=True)
@@ -153,6 +221,7 @@ def _forced(
 def decide(snapshot: Snapshot) -> dict[str, Any]:
     rows = sorted(snapshot.rows, key=lambda r: r.id)
     origins = snapshot.origins
+    check_payee = snapshot.version == "actual_pair_v2"
     receipt = hashlib.sha256(snapshot.model_dump_json().encode()).hexdigest()
 
     def answer(
@@ -164,7 +233,7 @@ def decide(snapshot: Snapshot) -> dict[str, Any]:
         missing: str | None = None,
     ) -> dict[str, Any]:
         return {
-            "version": "actual_decision_v1",
+            "version": "actual_decision_v2" if check_payee else "actual_decision_v1",
             "decision": decision,
             "reason": reason,
             "track": "historical" if origins is None else "instrumented",
@@ -177,6 +246,7 @@ def decide(snapshot: Snapshot) -> dict[str, Any]:
                 "same checkpoint",
                 "one charge",
                 "same split, note and unrelated records",
+                *(["resolved local payee"] if check_payee else []),
                 "new client and next import",
                 "conditional rollback",
             ]
@@ -247,12 +317,55 @@ def decide(snapshot: Snapshot) -> dict[str, Any]:
     note = edits[0].notes if edits else initial
     keep = (classified or edits or rows)[0]
     drop = b if keep == a else a
+    payee = None
+    if check_payee:
+        starts = {
+            o.row: o.initial_payee
+            for o in origins
+            if isinstance(o, PayeeOrigin) and o.initial_payee is not None
+        }
+        current = {
+            r.id: r.local_payee
+            for r in rows
+            if isinstance(r, PayeePurchase) and r.local_payee is not None
+        }
+        if len(starts) != 2 or len(current) != 2:
+            return answer("missing_payee_evidence", missing="Original and current local payees")
+        if starts[a.id].name != starts[b.id].name:
+            return answer("initial_payee_mismatch", missing="Resolve different starting payees")
+        changes = {key: p for key, p in current.items() if p != starts[key]}
+        if any(
+            p.name == starts[key].name or any(p.id == start.id for start in starts.values())
+            for key, p in changes.items()
+        ):
+            return answer(
+                "ambiguous_payee_change", missing="Resolve a possible alias or directory rename"
+            )
+        choices = {
+            r.id: r.payee_choice
+            for r in rows
+            if isinstance(r, PayeePurchase) and r.payee_choice is not None
+        }
+        if not changes.keys() <= choices.keys() or any(
+            current[key] != choice for key, choice in choices.items()
+        ):
+            return answer(
+                "unconfirmed_payee_choice",
+                missing="A matching editor selection for the changed transaction",
+            )
+        if len(choices) == 2 and choices[a.id] != choices[b.id]:
+            return answer(
+                "conflicting_payees",
+                missing="Which local payee should survive?",
+                witnesses=[{"row": key, "payee": p.model_dump()} for key, p in choices.items()],
+            )
+        payee = next(iter(choices.values()), current[keep.id])
     try:
-        if not _forced(rows, origins, keep, note):
+        if not _forced(rows, origins, keep, note, payee):
             return answer("unproven_projection")
     except z3.Z3Exception:
         return answer("solver_inconclusive")
-    if not _allowed(rows, keep, note):
+    if not _allowed(rows, keep, note, payee):
         return answer("safety_gate")
     return answer(
         "two_imports_compatible_edits",
@@ -264,5 +377,6 @@ def decide(snapshot: Snapshot) -> dict[str, Any]:
             "category": keep.category,
             "splits": [c.model_dump() for c in keep.splits],
             "amount": keep.amount,
+            **({"payee": payee.model_dump()} if payee is not None else {}),
         },
     )

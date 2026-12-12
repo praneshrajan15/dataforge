@@ -17,6 +17,43 @@ with sync_playwright() as driver:
         page.on("pageerror", lambda err, bucket=errors: bucket.append(str(err)))
         page.goto(url)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        expect(page.locator("#scenario")).to_have_value("payee")
+        for order in ("first", "last"):
+            page.locator("#order").select_option(order)
+            expect(page.locator("#legacy")).to_contain_text("Corner Store")
+            expect(page.locator("#current")).to_contain_text("Orchard Market")
+            page.locator("#run").click()
+            expect(page.locator("#run")).to_have_text("Preview the repair")
+            if url != root:
+                expect(page.locator("#mode")).to_contain_text("Live Python")
+            page.locator("#run").click()
+            expect(page.locator("#balance")).to_have_text("$70.00")
+            expect(page.locator("#ledger .entry")).to_have_count(1)
+            expect(page.locator("#ledger .entry b").first).to_have_text("Orchard Market")
+            for field in ("Corner Store", "Food $20.00", "General $10.00", "Weekend shop"):
+                expect(page.locator("#ledger")).to_contain_text(field)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            if order == "first":
+                page.screenshot(path=f"replay-payee-{width}.png", full_page=True)
+            page.locator("#undo").click()
+            expect(page.locator("#balance")).to_have_text("$40.00")
+            expect(page.locator("#ledger .entry")).to_have_count(2)
+        for case, reason in [
+            ("payee_conflict", "different payee"),
+            ("payee_rename", "payee ID"),
+            ("payee_unconfirmed", "no editor record"),
+        ]:
+            page.locator("#scenario").select_option(case)
+            page.locator("#run").click()
+            expect(page.locator("#verdict")).to_contain_text("Hold")
+            expect(page.locator("#verdict")).to_contain_text(reason)
+            expect(page.locator("#run")).to_be_hidden()
+            expect(page.locator("#balance")).to_have_text("$40.00")
+            if url != root:
+                expect(page.locator("#mode")).to_contain_text("Live Python")
+        page.locator("#scenario").select_option("split")
+        page.locator("#order").select_option("first")
+        expect(page.locator("#scope")).to_be_hidden()
         expect(page.locator("#comparison .lost")).to_have_text("Lost")
         page.locator("#edits").select_option("note")
         expect(page.locator("#verdict")).to_contain_text("Weekend shop” → Split")

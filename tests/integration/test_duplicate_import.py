@@ -101,7 +101,61 @@ def test_examples_match_the_engine():
     )
     raw = (WEB / "examples.js").read_text(encoding="utf-8")
     assert outputs == json.loads(raw.strip().removeprefix("const examples = ").removesuffix(";"))
+    expected = {
+        "split": "repair",
+        "conflict": "hold",
+        "copy": "hold",
+        "missing": "hold",
+        "payee": "repair",
+        "payee_unconfirmed": "hold",
+        "payee_conflict": "hold",
+        "payee_rename": "hold",
+    }
+    assert set(outputs) == set(expected)
     for scenario, variants in outputs.items():
-        assert {v["result"]["decision"] for v in variants.values()} == (
-            {"repair"} if scenario == "split" else {"hold"}
-        )
+        assert set(variants) == {"first", "last"}
+        assert {v["result"]["decision"] for v in variants.values()} == {expected[scenario]}
+
+
+@pytest.mark.parametrize("order", ["first", "last"])
+def test_payee_replay_projection_and_cli(order, tmp_path):
+    from scripts.ci.actual.examples import examples
+
+    inputs, outputs = examples()
+    s = inputs["payee"][order]
+    annotated = next(row for row in s["rows"] if row["notes"])
+    assert annotated["source"]["payee"] == "Corner Store"
+    assert annotated["local_payee"]["name"] == "Orchard Market"
+    snapshot = tmp_path / "snapshot.json"
+    snapshot.write_text(json.dumps(s))
+    run = CliRunner().invoke(app, ["inspect-duplicate-import", str(snapshot)])
+    assert run.exit_code == 0, run.output
+    result = json.loads(run.output)
+    assert result == outputs["payee"][order]["result"]
+    assert result["version"] == "actual_decision_v2"
+    proposal = result["proposal"]
+    assert proposal["drop"] == annotated["id"]
+    assert proposal["payee"] == annotated["local_payee"]
+    assert proposal["notes"] == "Weekend shop"
+    assert [item["amount"] for item in proposal["splits"]] == [-2000, -1000]
+    choice = annotated.pop("payee_choice")
+    assert choice == annotated["local_payee"]
+    assert s == inputs["payee_unconfirmed"][order]
+    assert outputs["payee_unconfirmed"][order]["result"]["reason"] == "unconfirmed_payee_choice"
+    snapshot.write_text(json.dumps(s))
+    held = CliRunner().invoke(app, ["inspect-duplicate-import", str(snapshot)])
+    assert held.exit_code == 1
+    assert json.loads(held.output) == outputs["payee_unconfirmed"][order]["result"]
+    for case in ("payee_conflict", "payee_rename", "payee_unconfirmed"):
+        assert outputs[case][order]["result"]["proposal"] is None
+
+    # The legacy contract projects all four distinct payee histories to the same case.
+    for case in ("payee", "payee_conflict", "payee_rename", "payee_unconfirmed"):
+        projected = inputs[case][order]
+        projected["version"] = "actual_pair_v1"
+        for row in projected["rows"]:
+            del row["local_payee"]
+            row.pop("payee_choice", None)
+        for origin in projected["origins"]:
+            del origin["initial_payee"]
+        assert projected == inputs["split"][order]

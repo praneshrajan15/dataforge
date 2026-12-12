@@ -12,24 +12,35 @@
 <div class="intro">
 <div><small>Interactive case study &nbsp; · &nbsp; Synthetic USD</small>
 <h1>One purchase.<br>Two devices.</h1>
-<p>One device splits a $30 purchase. Another adds a note. When both copies appear, which work survives?</p></div>
-<section class="receipt" aria-label="Original purchase"><small>Corner Store &nbsp; / &nbsp; Booked</small><h2>−$30.00</h2>
-<div class="line"><span>Food</span><b>$20.00</b></div><div class="line"><span>General</span><b>$10.00</b></div>
-<div class="dashed"></div><div class="line"><span>Note</span><b>Weekend shop</b></div></section></div>
+<p>Both devices import the same $30 purchase. You split it on one and edit the other. Can you remove the extra entry without losing your work?</p></div>
+<section class="receipt" aria-label="Bank record and local edits"><small>Bank record &nbsp; / &nbsp; Booked</small>
+<div class="line"><b>Corner Store</b><h2>−$30.00</h2></div>
+<div class="dashed"></div><small>Local edits</small>
+<div class="line"><span>Split</span><b>Food $20 · General $10</b></div>
+<div class="line"><span>Note</span><b id="note-label">Weekend shop</b></div>
+<div class="line"><span>Payee</span><b id="payee-label">Orchard Market</b></div></section></div>
 <div class="bar nav"><div role="group" aria-label="View"><button id="budget" aria-pressed="true">My budget</button><button id="engineer" aria-pressed="false">Engineering evidence</button></div>
 <span id="mode">Recorded example</span></div>
 <section class="workspace">
 <aside>
-<label for="scenario">What evidence survives?</label>
+<label for="scenario">Choose a case</label>
 <select id="scenario">
+<optgroup label="Local payee · v2">
+<option value="payee">Corrected payee</option>
+<option value="payee_unconfirmed">Missing editor record</option>
+<option value="payee_conflict">Two different corrections</option>
+<option value="payee_rename">Same ID, different name</option>
+</optgroup>
+<optgroup label="Split and note · v1">
 <option value="split">Both import records</option>
 <option value="missing">Historical rows only</option>
 <option value="conflict">Two conflicting notes</option>
 <option value="copy">One unconfirmed copy</option>
+</optgroup>
 </select>
 <label for="order">Which row has the smaller ID?</label>
 <select id="order"><option value="first">The split purchase</option><option value="last">The annotated purchase</option></select>
-<p class="hint">The proposed upstream patch keeps the smaller ID. Change the order to see the consequence.</p>
+<p class="hint">Switch the ID order to see what the upstream draft lost in the original split and note test below.</p>
 <label for="edits">Which edit happens first?</label>
 <select id="edits"><option value="split">Split the purchase</option><option value="note">Add the note</option></select>
 <ol id="timeline"><li>Start with $100</li><li>Import on two devices</li><li id="edit"></li><li id="later"></li><li>Synchronize the budget</li></ol>
@@ -39,19 +50,24 @@
 <small id="phase">After synchronization</small>
 <div class="bar"><h2 id="balance">$40.00</h2><strong id="copies">Two purchases</strong></div>
 <div id="ledger"></div>
+<section id="scope" aria-label="What each version can see">
+<div><small>v1 · Bank name only</small><b id="legacy"></b></div>
+<div><small>v2 · Local history</small><b id="current"></b></div>
+</section>
 <div id="verdict" role="status" aria-live="polite"></div>
 <div class="actions"><button class="primary" id="run">Check this repair</button><button id="undo" hidden>Replay recovery</button><button id="reset">Start over</button></div>
 </div>
 <div id="technical" hidden><small>Evidence inspector</small>
 <h3 id="decision"></h3><p id="detail"></p>
-<details><summary>Recorded application events</summary><ol id="events"></ol></details>
+<p class="hint" id="boundary"></p>
+<details><summary>Original split and note events</summary><ol id="events"></ol></details>
 <button id="save">Download snapshot</button> <button id="getlog">Download observations</button>
 <pre id="json"></pre></div>
 </div></section>
 <section class="results">
 <small>Recorded in Actual &nbsp; · &nbsp; Two Chromium clients</small>
 <h2>A correct balance can hide a loss.</h2>
-<p>These results describe the original split and note. The controls above also explore hypothetical variations.</p>
+<p>These observations cover the original split and note. The payee examples above are synthetic projections and are outside this table.</p>
 <div id="comparison"></div>
 <h3>Why ask how the row was created?</h3>
 <p>In a separate $1 test, the Duplicate command copied the bank ID and the complete bank response. The new row was uncleared. The original was cleared. Checking those two bank fields alone could erase a deliberate copy.</p>

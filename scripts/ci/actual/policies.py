@@ -17,7 +17,10 @@ def match(snapshot):
     result = evaluate(json.dumps(snapshot).encode())
     candidate = result["dataforge"]
     if (
-        candidate["decision"] != "repair"
+        # The bulk adapter only deletes equivalent, unedited v1 parents.
+        # It cannot apply a payee reassignment.
+        snapshot["version"] != "actual_pair_v1"
+        or candidate["decision"] != "repair"
         or result["ordinary"]["proposal"] != candidate["proposal"]
         or any(row["notes"] or row["splits"] or row["category"] for row in snapshot["rows"])
     ):

@@ -5,6 +5,8 @@ from datetime import date
 
 def ordinary(s):
     no = ("hold", None)
+    if s["version"] not in ("actual_pair_v1", "actual_pair_v2"):
+        return no
     rows = s["rows"]
     keys = []
     for t in rows:
@@ -53,6 +55,32 @@ def ordinary(s):
     note = next(iter(changes), rows[0]["notes"])
     kept = classified[0] if classified else min(rows, key=lambda r: (r["notes"] != note, r["id"]))
     other = next(t for t in rows if t != kept)
+    if s["version"] == "actual_pair_v2":
+        before = [imports[t["id"]].get("initial_payee") for t in rows]
+        after = [t.get("local_payee") for t in rows]
+        if not all(before + after) or before[0]["name"] != before[1]["name"]:
+            return no
+        assigned = None
+        for row, old, new in zip(rows, before, after, strict=True):
+            choice = row.get("payee_choice")
+            if old == new and choice is None:
+                continue
+            if choice != new:
+                return no
+            if old != new and (
+                new["name"] == old["name"] or new["id"] in {p["id"] for p in before}
+            ):
+                return no
+            if assigned is not None and assigned != new:
+                return no
+            assigned = new
+        payee = assigned or kept["local_payee"]
+    elif any("local_payee" in t or "payee_choice" in t for t in rows) or any(
+        "initial_payee" in t for t in imports.values()
+    ):
+        return no
+    else:
+        payee = None
     return "repair", {
         "keep": kept["id"],
         "drop": other["id"],
@@ -60,4 +88,5 @@ def ordinary(s):
         "category": kept["category"],
         "splits": kept["splits"],
         "amount": kept["amount"],
+        **({"payee": payee} if payee else {}),
     }
