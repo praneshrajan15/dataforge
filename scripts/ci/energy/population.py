@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter, defaultdict
 
 from .audit import Families
@@ -43,6 +44,8 @@ EXPOSED = frozenset(
         10,
         330,
         57901,
+        1391,
+        63628,
     }
 )
 
@@ -114,3 +117,31 @@ def summarize(examples, family):
             types["multi"] += 1
             families["multi"].add(family[p])
     return {k: {"units": v, "families": len(families[k])} for k, v in sorted(types.items())}
+
+
+def partition(examples, family):
+    plants = defaultdict(list)
+    for p, group in family.items():
+        plants[group].append(p)
+
+    def rank(group):
+        members = ",".join(map(str, sorted(plants[group])))
+        return hashlib.sha256(("energy-v1:" + members).encode()).digest()
+
+    order = sorted({family[p] for p, _, _ in examples}, key=rank)
+    dev = set(order[::5])
+    splits = {"dev": {}, "test": {}}
+    for key, value in examples.items():
+        splits["dev" if family[key[0]] in dev else "test"][key] = value
+    return splits
+
+
+def qualifies(counts):
+    return (
+        all(
+            counts[s].get(k, {}).get("families", 0) > 0
+            for s in ("dev", "test")
+            for k in ("multi", "add", "preserve", "excluded")
+        )
+        and counts["test"]["add"]["families"] >= 100
+    )

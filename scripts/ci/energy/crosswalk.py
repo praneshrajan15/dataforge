@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from openpyxl import load_workbook
 
 from .audit import BUCKET, Families, download
-from .population import population, summarize
+from .population import partition, population, qualifies, summarize
 
 OGE = "9b28175f2825284ef229ef46b73587967ff07339"
 CAMD = "e52a3a533f745b98b88f0556473fee0d4cbcf96d"
@@ -50,7 +50,7 @@ def reviewed_units(path):
     return result
 
 
-def audit_crosswalk(con, folder):
+def audit_crosswalk(con, folder, *, examiner=None):
     oge = folder / "corrections.csv"
     camd = folder / "manual.xlsx"
     files = {
@@ -143,7 +143,13 @@ def audit_crosswalk(con, folder):
         }
 
     exams, family = population(mapping, generations, active, recorded, exclude, raw_keys)
+    splits = partition(exams, family)
+    counts = {k: summarize(v, family) for k, v in splits.items()}
+    if examiner and qualifies(counts):
+        examiner(splits, family, recorded)
     return {
+        "qualified": qualifies(counts),
+        "split": counts,
         "population": summarize(exams, family),
         "camd_source_keys": len(raw_keys),
         "files": files,
