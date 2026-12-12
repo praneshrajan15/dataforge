@@ -6,6 +6,13 @@ on:
     paths:
       - '.github/workflows/payee-recovery.yml'
       - 'scripts/ci/actual/payee.mjs'
+      - 'scripts/ci/actual/incident.mjs'
+      - 'scripts/ci/actual/recover.mjs'
+      - 'scripts/ci/actual/site.sh'
+      - 'scripts/ci/actual/payee_readback.py'
+      - 'scripts/ci/actual/ordinary.py'
+      - 'scripts/ci/actual/policies.py'
+      - 'dataforge/duplicate_import.py'
 permissions:
   contents: read
 jobs:
@@ -16,10 +23,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [probe]
+        arm: [legacy, native, ordinary, dataforge]
         split: [first, last]
+        storage: [base]
+        include:
+          - arm: dataforge
+            split: last
+            storage: default
+            revision: 50f3cd0c43cf728ea6d3902bc0b71db97b7cd237
+          - arm: dataforge
+            split: last
+            storage: opfs
+            revision: 50f3cd0c43cf728ea6d3902bc0b71db97b7cd237
     env:
-      REVISION: dff38379a67656f77bbd36adb255bf80c5485a68
+      REVISION: ${{ matrix.revision || 'dff38379a67656f77bbd36adb255bf80c5485a68' }}
+      ACTUAL_STORAGE: ${{ matrix.storage == 'opfs' && 'opfs' || 'default' }}
       PAYEE_ARM: ${{ matrix.arm }}
       SPLIT_ORDER: ${{ matrix.split }}
     steps:
@@ -46,7 +64,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: payee-${{ matrix.arm }}-${{ matrix.split }}
+          name: payee-${{ matrix.arm }}-${{ matrix.split }}-${{ matrix.storage || 'base' }}
           path: ${{ runner.temp }}/observations/
           retention-days: 7
           if-no-files-found: warn

@@ -1,5 +1,6 @@
 // Disposable app only. Capture the user's choice before sync or repair.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual as equal } from 'node:util';
 import { policies, projectPair } from './recover.mjs';
 
 export async function payees(c) {
@@ -24,11 +25,20 @@ export async function capturePayee(a,b,rows,event) {
   const cell=row.getByTestId('payee');
   await cell.click({timeout:12000});
   const textbox=cell.getByRole('textbox');
-  await textbox.selectText();
-  await textbox.pressSequentially(selected.name);
-  await textbox.press('Tab');
-  await page.keyboard.press('Escape');
-  await cell.getByText(selected.name,{exact:true}).first().waitFor({timeout:12000});
+  try {
+    await textbox.fill(selected.name);
+    await page.getByTestId(selected.name+'-payee-item').first().click({timeout:9000});
+    // Decline the separate directory merge and future rename rule. The only
+    // authority granted here is the assignment of this particular transaction.
+    const decline=page.getByRole('button',{name:'Do nothing',exact:true});
+    if(await decline.waitFor({timeout:3000}).then(()=>true,()=>false)) await decline.click();
+    await page.getByTestId('account-balance').click({timeout:5000});
+    await cell.filter({hasText:selected.name}).waitFor({timeout:9000});
+  } catch(error) {
+    console.log('Editor state',await page.getByTestId('transaction-table').innerText(),
+      await page.getByRole('dialog').allInnerTexts(),(await b.txs()).find(t=>t.id===rows[1].id)?.payee);
+    throw error;
+  }
   const editor=(await cell.innerText()).trim();
   assert.equal(editor,selected.name);
   const updated=(await b.txs()).find(t=>t.id===rows[1].id);
@@ -58,5 +68,107 @@ export async function payeeTrial(state,arm) {
     assert.equal(answer.proposal.drop,right);
   }
   console.log('Both legacy policies drop the edited row. Same snapshot before and after payee change.');
-  assert.equal(arm,'probe');
+  if(arm==='probe') return;
+  assert.ok(['native','legacy','ordinary','dataforge'].includes(arm));
+  const book=async c=>(await payees(c)).sort((x,y)=>x.id.localeCompare(y.id));
+  const checkpoint=async()=>{
+    const [x,y,p,q]=await Promise.all([a.read(),b.read(),book(a),book(b)]);
+    assert.deepEqual(x.transactions,y.transactions);
+    assert.deepEqual(p,q);
+    return {transactions:x.transactions,payees:p,accounts:x.accounts};
+  };
+  const start=await checkpoint();
+  assert.deepEqual(start.transactions,observed.transactions);
+  const input={
+    ...snapshot,version:'actual_pair_v2',
+    rows:snapshot.rows.map(row=>({
+      ...row,...(row.id===right?{payee_choice:evidence.selected}:{}),
+      local_payee:lookup(start.payees,start.transactions.find(t=>t.id===row.id).payee),
+    })),
+    origins:origins.map((origin,i)=>({...origin,initial_payee:evidence.initial[i]})),
+  };
+  const answers=policies(input);
+  event('decisions',{input,answers});
+  const sync=async()=>{for(const c of [a,b,a,b]) await c.call('sync');};
+  async function record(label,c) {
+    event(label,{transactions:(await c.read()).transactions,
+      receiver:await c.txs(),payees:await book(c)});
+  }
+  await record('fresh',b);
+  const execute=async()=>{
+    if(arm==='native'){
+      // Equal dates. Select the intended payee as the survivor, moving the split.
+      await a.call('transactions-merge',[{id:left},{id:right}]);
+    }else{
+      const answer=arm==='legacy'?legacy.dataforge:answers[arm];
+      assert.equal(answer.decision,'repair');
+      const p=answer.proposal;
+      assert.equal(p.keep,left);
+      assert.equal(p.drop,right);
+      const patch={id:p.keep,notes:p.notes};
+      if(arm!=='legacy'){
+        assert.deepEqual(p.payee,lookup(start.payees,p.payee.id));
+        patch.payee=p.payee.id;
+      }
+      await a.call('transactions-batch-update',{updated:[patch],deleted:[{id:p.drop}]});
+    }
+    await sync();
+  };
+
+  // A successful retry is a read, and reversal requires the exact recorded state.
+  // Only these two writers are present until after reversal.
+  let post=null;
+  const apply=async()=>{
+    const current=await checkpoint();
+    if(post && equal(current,post)) return 'retry';
+    if(!equal(current,start)) return 'stale';
+    await execute();
+    post=await checkpoint();
+    return 'applied';
+  };
+  const restore=async()=>{
+    if(!post || !equal(await checkpoint(),post)) return false;
+    await a.call('undo');
+    await sync();
+    assert.deepEqual(await checkpoint(),start);
+    return true;
+  };
+  const intervene=async(id,operation,expected)=>{
+    await b.call('transactions-batch-update',{updated:[{id,notes:'Later edit'}]});
+    await sync();
+    const before=await a.read();
+    assert.equal(before.transactions.find(t=>t.id===id).notes,'Later edit');
+    assert.equal(await operation(),expected);
+    assert.deepEqual(await a.read(),before);
+    await b.call('undo');
+    await sync();
+  };
+  await intervene(right,apply,'stale');
+  assert.equal(await apply(),'applied');
+  await record('apply',b);
+  const after=await a.read();
+  assert.equal(await apply(),'retry');
+  assert.deepEqual(await a.read(),after);
+  const survivor=after.transactions.find(t=>!t.is_child && t.imported_id==='booked-1');
+  await intervene(survivor.id,restore,false);
+  assert.ok(await restore());
+  await record('restored',b);
+  event('guards',{stale:true,retry:true,conflict:true});
+  assert.equal(await apply(),'applied');
+  await record('reapply',a);
+
+  await Promise.all([a.reload(),b.reload()]);
+  const clients=[a,b,await state.client('C')];
+  for(const c of clients) await record(c.name+' reopen',c);
+  const result=await a.call('simplefin-batch-sync',{ids:[account]});
+  assert.equal(result.length,1);
+  assert.equal(result[0].res.errors.length,0);
+  await sync();
+  await clients[2].call('sync');
+  for(const c of clients) await record(c.name+' replay',c);
+  await a.page.getByText('Checking',{exact:true}).first().click({timeout:12000});
+  const total=a.page.getByTestId('account-balance');
+  const table=a.page.getByTestId('transaction-table');
+  await table.getByText('Weekend shop',{exact:true}).first().waitFor({timeout:12000});
+  event('account screen',{balance:await total.innerText(),rows:await table.innerText()});
 }
