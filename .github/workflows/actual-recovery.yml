@@ -1,0 +1,50 @@
+name: Actual recovery
+on:
+  push:
+    branches: [codex/actual-recovery]
+    paths:
+      - ".github/workflows/actual-recovery.yml"
+      - "scripts/ci/actual/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    strategy:
+      fail-fast: false
+      matrix:
+        revision:
+          - dff38379a67656f77bbd36adb255bf80c5485a68
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: actualbudget/actual
+          ref: ${{ matrix.revision }}
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Exercise native schedule in isolated clients
+        env:
+          REVISION: ${{ matrix.revision }}
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: bash scripts/ci/actual/site.sh
+      - name: Retain synthetic observations only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: actual-${{ matrix.revision }}
+          path: ${{ runner.temp }}/observations/
+          retention-days: 2
+          if-no-files-found: warn

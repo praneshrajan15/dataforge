@@ -3,7 +3,7 @@ name: ERPNext payment schedule
 on:
   workflow_dispatch:
   push:
-    branches: ["codex/payment-schedule"]
+    branches: ["codex/payment-schedule", "codex/actual-recovery"]
     paths:
       - ".github/workflows/payment-schedule.yml"
       - "scripts/ci/erpnext_schedule*"

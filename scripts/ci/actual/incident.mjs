@@ -1,0 +1,136 @@
+// Runs only in the disposable hosted build. No networked bank, uploaded data or live site.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { chromium } from '@playwright/test';
+
+const {OUT, REVISION, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT} = process.env;
+assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+const origin = 'http://127.0.0.1:5006';
+const login = { password: randomUUID() };
+const browser = await chromium.launch();
+const trace = {
+  revision: REVISION, candidate: GITHUB_SHA, run: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT,
+  browser: browser.version(), instance: randomUUID(), events: [],
+};
+const save = () => writeFileSync(OUT+'/incident.json', JSON.stringify(trace, null, 2));
+const event = (name, fields={}) => {
+  console.log(name);
+  trace.events.push({name,...fields});
+  save();
+};
+async function waitFor(test, label) {
+  for(let i=0;i<100;i++){
+    const value = await test();
+    if(value) return value;
+    await sleep(200);
+  }
+  throw Error('No observation: '+label);
+}
+const date = new Date().toISOString().slice(0,10);
+const purchase = {transactionId:'booked-1',booked:true,date,postedDate:date,
+  sortOrder:1, payeeName:'Corner Store', notes:'',transactionAmount:{amount:'-30.00',currency:'USD'}};
+let armed = false;
+const arrivals = new Set();
+let exchangeBlocked = false;
+let file, account;
+
+async function client(name) {
+  const ctx = await browser.newContext({serviceWorkers:'block',viewport:{width:1250,height:840}});
+  const page = await ctx.newPage();
+  page.on('pageerror',e=>console.log(name,'page error',e.message.slice(0,160)));
+  await ctx.route('**/*', async route=>{
+    const url = new URL(route.request().url());
+    if(url.origin!==origin) return route.abort();
+    if(url.pathname==='/sync/sync' && exchangeBlocked) {
+      while(exchangeBlocked) await sleep(50);
+    }
+    if(url.pathname.startsWith('/simplefin/')){
+      if(url.pathname!='/simplefin/transactions') return route.fulfill({json:{status:'ok',data:{configured:true}}});
+      const batch = Array.isArray(route.request().postDataJSON().accountId);
+      if(armed && !arrivals.has(name)){
+        event('automatic download '+name);
+        arrivals.add(name);
+        while(arrivals.size<2 && armed) await sleep(25);
+        exchangeBlocked=true;
+      }
+      const all = batch || armed ? [purchase] : [];
+      const response = {transactions:{all,booked:all,pending:[]},balances:[],startingBalance:all.length?7000:10000};
+      return route.fulfill({json:{status:'ok',data:batch?{synthetic:response}:response}});
+    }
+    return route.continue();
+  });
+  const call = async (key,args) => {
+    const result = await page.evaluate(([k,a])=>window.$send(k,a),[key,args]);
+    if(result?.error) throw Error(key+' failed '+(result.error.reason || String(result.error)));
+    return result;
+  };
+  await page.goto(origin);
+  await page.waitForFunction(()=>window.$send!==undefined);
+  await call('set-server-url',{url:origin});
+  if(name==='A') await call('subscribe-bootstrap',login);
+  await call('subscribe-sign-in',login);
+  event('connected '+name);
+  if(name==='A'){
+    await call('create-budget',{budgetName:'Recovery fixture'});
+    file=(await call('load-prefs')).cloudFileId;
+    assert.ok(file,'expected a synchronized file');
+    account=await call('account-create',{name:'Checking',balance:100});
+    await call('simplefin-accounts-link',{upgradingId:account,externalAccount:{
+      account_id:'synthetic',institution:'Fixture',orgId:'fixture',name:'Checking'}});
+    await call('df-due',{id:account});
+    await call('preferences/save',{id:'bank-sync-interval',value:'720'});
+    await call('sync');
+  } else {
+    await call('download-budget',{cloudFileId:file});
+  }
+  const read = ()=>call('df-observe');
+  const reload = async ()=>{
+    await page.reload();
+    await page.waitForFunction(()=>window.$send!==undefined);
+    await waitFor(()=>read().then(s=>s.accounts?.length).catch(()=>false),'reopen '+name);
+  };
+  const txs = ()=>call('api/transactions-get',{accountId:account});
+  return {page,call,read,reload,txs,name};
+}
+const candidates = rows=>rows.filter(t=>t.imported_id===purchase.transactionId && !t.is_child);
+async function incident(){
+  const a=await client('A');
+  const b=await client('B');
+  for(const c of [a,b]){
+    const start=await c.read();
+    event('starting '+c.name,{start});
+    assert.equal(start.transactions.reduce((s,t)=>s+t.amount,0),10000);
+  }
+  armed=true;
+  await Promise.all([a.reload(),b.reload()]);
+  await waitFor(()=>arrivals.size===2,'two automatic requests');
+  const rows=await Promise.all([a,b].map(c=>waitFor(async()=>candidates(await c.txs())[0],'import '+c.name)));
+  armed=false;
+  assert.notEqual(rows[0].id,rows[1].id);
+  event('distinct local identities',{rows});
+  const cats=(await a.call('api/categories-get',{})).filter(c=>!c.is_income&&!c.hidden);
+  const categories=cats.slice(0,2);
+  assert.equal(categories.length,2);
+  const [left,right]=rows;
+  const children=categories.map((c,i)=>({id:randomUUID(),account,date,amount:i?-1000:-2000,
+    category:c.id,is_child:true,parent_id:left.id,payee:left.payee,cleared:true}));
+  await a.call('transactions-batch-update',{updated:[{id:left.id,is_parent:true,category:null}],added:children});
+  await b.call('transactions-batch-update',{updated:[{id:right.id,notes:'Weekend shop'}]});
+  event('separate edits',{a:await a.txs(),b:await b.txs(),categories});
+  exchangeBlocked=false;
+  for(const c of [a,b,a,b]) await c.call('sync');
+  const observed=await a.read();
+  event('merged budget',{observed,a:await a.txs(),b:await b.txs()});
+  console.log('observed copies', candidates(await a.txs()).length);
+  return {a,b,account,rows,categories};
+}
+try{
+  const state=await incident();
+  event('incident completed');
+}finally{
+  armed=false;
+  exchangeBlocked=false;
+  await browser.close();
+}
