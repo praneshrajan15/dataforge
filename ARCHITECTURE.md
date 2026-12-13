@@ -7,6 +7,9 @@ DataForge's sole goal is to advance the frontier of autonomous tabular data repa
 The optional `reports` extra uses psycopg 3 for transactional PostgreSQL COPY,
 versioned import and a separate read-only consumer connection. Its binary extra
 provides libpq for isolated runners. The base CLI requires no PostgreSQL client.
+The same extra uses Azure Identity and the Blob SDK for managed identity,
+conditional uploads and immutable version reads. Tenacity is required by the
+existing inference provider module when the runner opts into model investigation.
 Detectors locate suspect cells and repairers propose values. Verification decides
 which proposals the stated premises support, and transaction records let operators
 inspect and reverse writes. This separation lets engineers measure where a correct

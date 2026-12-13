@@ -1,0 +1,234 @@
+"""Coordinate one authorized revision and its reversal across two commit boundaries."""
+
+from __future__ import annotations
+
+import json
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Protocol
+
+from pydantic import AwareDatetime, Field
+
+from dataforge.transactions.files import atomic_write_bytes, source_path_lock
+from dataforge.transactions.log import load_transaction, transaction_log_path_for
+
+from .contract import Contract, Hold, Record, reconcile
+from .receiver import Reader, Receiver, Release, parse
+from .stage import _audit, digest, stage
+
+Hash = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Permits(Record):
+    """Must come from the local steward. Default to review only."""
+
+    policy: Hash
+    issued: Hash
+    source: Hash
+    predecessor: str = Field(min_length=1, max_length=256)
+    expires: AwareDatetime
+    amend: bool = False
+    recover: bool = False
+
+
+@dataclass(frozen=True)
+class Edition:
+    version: str
+    etag: str
+    operation: str | None
+    body: bytes
+
+
+class VersionStore(Protocol):
+    """Adapter must condition on prior ETag and preserve retrievable versions."""
+
+    def current(self) -> Edition: ...
+    def get(self, version: str) -> Edition: ...
+    def replace(self, prior: Edition, operation: str, body: bytes) -> None: ...
+
+
+def _encoded(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+
+def inspect_history(work: Path) -> list[dict[str, str]]:
+    """Check local event chaining before any use of prior state."""
+    path = work / "history.json"
+    if not path.exists():
+        return []
+    records = json.loads(path.read_bytes())
+    if not isinstance(records, list) or not records:
+        raise Hold("Empty operation history")
+    head = ""
+    for row in records:
+        if (
+            not isinstance(row, dict)
+            or row.get("parent") != head
+            or row.get("hash") != digest(_encoded({k: v for k, v in row.items() if k != "hash"}))
+        ):
+            raise Hold("Damaged operation history")
+        head = row["hash"]
+    return records
+
+
+def execute(
+    work: Path,
+    policy: Contract,
+    source: bytes,
+    storage: VersionStore,
+    importer: Receiver,
+    reader: Reader,
+    permit: Permits,
+    *,
+    active: Callable[[], bool],
+    recover: bool = False,
+) -> str:
+    """Serialize a revision locally. Resume only effects attributable to this intent."""
+
+    def check() -> None:
+        if (
+            not active()
+            or datetime.now(UTC) >= permit.expires
+            or not (permit.recover if recover else permit.amend)
+        ):
+            raise Hold("Publication authority unavailable")
+
+    check()
+    if permit.policy != digest(policy.model_dump_json().encode()) or permit.source != digest(
+        source
+    ):
+        raise Hold("Unapproved evidence or policy")
+    work.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = work / "history.json"
+    with source_path_lock(path):
+        check()
+        history = inspect_history(work)
+
+        def record(state: str, **data: str) -> None:
+            row = {
+                "state": state,
+                "time": datetime.now(UTC).isoformat(),
+                "parent": history[-1]["hash"] if history else "",
+                **data,
+            }
+            row["hash"] = digest(_encoded(row))
+            history.append(row)
+            atomic_write_bytes(path, _encoded(history))
+
+        before = storage.get(permit.predecessor)
+        if before.version != permit.predecessor or digest(before.body) != permit.issued:
+            raise Hold("Cannot verify original version")
+        plan = reconcile(policy, before.body, source)
+        current = storage.current()
+        if not history:
+            if recover or current != before:
+                raise Hold("Unexpected starting edition")
+            if not plan.edits:
+                if reader.read(policy.feed).matches(before.version, plan.values):
+                    return "unchanged"
+                raise Hold("Consumer needs a separate import authorization")
+            check()
+            job = secrets.token_hex(16)
+            prepared = stage(work / job, policy, before.body, source)
+            atomic_write_bytes(work / job / "receipt.json", _encoded(prepared.attestation))
+            record(
+                "prepared",
+                job=job,
+                txn=prepared.txn,
+                after=digest(prepared.body),
+                base=before.version,
+                policy=permit.policy,
+                source=permit.source,
+                issued=permit.issued,
+            )
+        first = history[0]
+        if any(
+            first[k] != v
+            for k, v in {
+                "policy": permit.policy,
+                "base": before.version,
+                "source": permit.source,
+                "issued": permit.issued,
+            }.items()
+        ):
+            raise Hold("Operation is bound to a different approval")
+        job = first["job"]
+        candidate = work / job / "candidate.csv"
+        _audit(work / job, first["txn"])
+        txn = load_transaction(transaction_log_path_for(candidate, first["txn"]))
+        staged = candidate.read_bytes()
+        if (
+            not txn.applied
+            or txn.reverted_at
+            or txn.source_sha256 != permit.issued
+            or txn.post_sha256 != first["after"]
+            or digest(staged) != first["after"]
+            or parse(staged) != plan.values
+        ):
+            raise Hold("Candidate changed")
+        if recover:
+            delivered = next((row for row in history if row["state"] == "delivered"), None)
+            if not delivered:
+                raise Hold("Reconcile delivery before recovery")
+            prior = storage.get(delivered["version"])
+            if prior.operation != job or prior.body != staged:
+                raise Hold("Wrong recovery predecessor")
+            operation = job + "-restore"
+            pending, importing, done = "restoring", "restoring_reader", "recovered"
+            ready = "delivered"
+            payload = before.body
+        else:
+            prior = before
+            operation = job
+            pending, importing, done = "publishing", "importing", "delivered"
+            ready = "prepared"
+            payload = staged
+        state = history[-1]["state"]
+        if state == ready:
+            if current != prior or not reader.read(policy.feed).matches(
+                prior.version, parse(prior.body)
+            ):
+                raise Hold("Check concurrent publication or stale receiver")
+            record(pending, operation=operation, etag=prior.etag)
+            state = pending
+        if state == pending:
+            if current == prior:
+                check()
+                storage.replace(prior, operation, payload)
+                current = storage.current()
+            if (
+                current.operation != operation
+                or current.body != payload
+                or current.version == prior.version
+            ):
+                raise Hold("Unattributed change, reconcile before retry")
+            if storage.get(current.version) != current:
+                raise Hold("Published version cannot be reopened")
+            record(importing, version=current.version, operation=operation)
+            state = importing
+        if (
+            state not in (importing, done)
+            or current.version != history[-1]["version"]
+            or current.body != payload
+            or current.operation != operation
+        ):
+            raise Hold("Newer edition or incompatible operation")
+        if state == importing:
+            check()
+            if storage.current() != current:
+                raise Hold("Version changed before import")
+            importer.promote(
+                Release(policy.feed, current.version, operation, prior.version, payload)
+            )
+        check()
+        if (
+            not reader.read(policy.feed).matches(current.version, parse(payload))
+            or storage.current() != current
+        ):
+            raise Hold("Delivery is unresolved")
+        if state != done:
+            record(done, version=current.version, operation=operation)
+        return done

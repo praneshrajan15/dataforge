@@ -1,0 +1,112 @@
+"""Adversarial boundary tests with a versioned object and real PostgreSQL."""
+
+import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from dataforge.reports.contract import Contract, Hold
+from dataforge.reports.publication import Edition, Permits, execute, inspect_history
+from dataforge.reports.receiver import Reader, Receiver, Release
+from dataforge.reports.stage import digest
+from tests.reports.reference import expected
+
+CASE = Path(__file__).parent / "cases" / "weekly"
+
+
+class Bucket:
+    def __init__(self, body):
+        self.versions = [Edition("v1", "e1", None, body)]
+        self.fail = True
+
+    def current(self):
+        return self.versions[-1]
+
+    def get(self, version):
+        return next(e for e in self.versions if e.version == version)
+
+    def replace(self, prior, operation, body):
+        assert self.current() == prior
+        index = len(self.versions) + 1
+        self.versions.append(Edition(f"v{index}", f"e{index}", operation, body))
+        if self.fail:
+            self.fail = False
+            raise TimeoutError("ack lost after commit")
+
+
+@pytest.fixture
+def prepared(tmp_path, request):
+    if not os.environ.get("REPORT_TEST_DSN"):
+        pytest.skip("disposable PostgreSQL only")
+    feed = request.node.name
+    policy = Contract.model_validate_json((CASE / "contract.json").read_bytes()).model_copy(
+        update={"feed": feed}
+    )
+    body = (CASE / "issued.csv").read_bytes()
+    source = (CASE / "source.csv").read_bytes()
+    bucket = Bucket(body)
+    importer = Receiver(os.environ["REPORT_TEST_DSN"])
+    importer.promote(Release(feed, "v1", "seed", None, body))
+    reader = Reader(os.environ["REPORT_READ_DSN"])
+    permit = Permits(
+        policy=digest(policy.model_dump_json().encode()),
+        predecessor="v1",
+        issued=digest(body),
+        source=digest(source),
+        expires=datetime.now(UTC) + timedelta(minutes=10),
+        amend=True,
+        recover=True,
+    )
+    return tmp_path, policy, source, bucket, importer, reader, permit
+
+
+def test_lost_ack(prepared):
+    work, policy, source, bucket, importer, reader, permit = prepared
+    with pytest.raises(TimeoutError):
+        execute(*prepared, active=lambda: True)
+    assert inspect_history(work)[-1]["state"] == "publishing"
+    assert reader.read(policy.feed).version == "v1"
+    assert execute(*prepared, active=lambda: True) == "delivered"
+    assert reader.read(policy.feed).matches("v2", expected(CASE, "revised"))
+    assert execute(*prepared, active=lambda: True) == "delivered"
+    assert len(bucket.versions) == 2
+    assert execute(*prepared, active=lambda: True, recover=True) == "recovered"
+    assert reader.read(policy.feed).matches("v3", expected(CASE, "issued"))
+    assert bucket.current().body == bucket.get("v1").body
+    assert execute(*prepared, active=lambda: True, recover=True) == "recovered"
+    with pytest.raises(Hold):
+        execute(*prepared, active=lambda: True)
+
+
+def test_drift(prepared):
+    work, policy, source, bucket, importer, reader, permit = prepared
+    bucket.fail = False
+    execute(*prepared, active=lambda: True)
+    bucket.replace(bucket.current(), "other", bucket.current().body)
+    with pytest.raises(Hold):
+        execute(*prepared, active=lambda: True, recover=True)
+    assert bucket.current().operation == "other"
+    assert reader.read(policy.feed).version == "v2"
+
+
+def test_revoke(prepared):
+    with pytest.raises(Hold):
+        execute(*prepared, active=lambda: False)
+    with pytest.raises(Hold):
+        execute(
+            *prepared[:-1],
+            prepared[-1].model_copy(update={"expires": datetime.now(UTC)}),
+            active=lambda: True,
+        )
+    assert len(prepared[3].versions) == 1
+
+
+def test_bad_chain(prepared):
+    with pytest.raises(TimeoutError):
+        execute(*prepared, active=lambda: True)
+    path = prepared[0] / "history.json"
+    path.write_text(path.read_text().replace("publishing", "delivered"))
+    with pytest.raises(Hold):
+        execute(*prepared, active=lambda: True)
+    assert prepared[5].read(prepared[1].feed).version == "v1"
