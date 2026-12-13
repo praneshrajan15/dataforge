@@ -39,6 +39,9 @@ Repository = "https://github.com/Praneshrajan137/dataforge"
 Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
 
 [project.optional-dependencies]
+reports = [
+    "psycopg[binary]>=3.2,<4",
+]
 bench = [
     "pandas>=2.2",
     "httpx>=0.27",
@@ -222,6 +225,7 @@ include = ["dataforge", "dataforge.*"]
 
 [tool.setuptools.package-data]
 dataforge = [
+    "reports/*.sql",
     "py.typed",
     "fixtures/*.csv",
     "fixtures/*.yaml",

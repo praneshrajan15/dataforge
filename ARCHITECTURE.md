@@ -3,6 +3,10 @@
 Last updated 10 December 2026.
 
 DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
+
+The optional `reports` extra uses psycopg 3 for transactional PostgreSQL COPY,
+versioned import and a separate read-only consumer connection. Its binary extra
+provides libpq for isolated runners. The base CLI requires no PostgreSQL client.
 Detectors locate suspect cells and repairers propose values. Verification decides
 which proposals the stated premises support, and transaction records let operators
 inspect and reverse writes. This separation lets engineers measure where a correct
