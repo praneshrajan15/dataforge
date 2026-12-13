@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
-import { feed, prepare, compact, rebuild, switchTable, rank, census, startApp } from './dashboard-db.mjs';
+import {
+  feed, prepare, compact, rebuild, switchTable, rank, census, startApp,
+  rankingEvidence, bindSibling, addCountry,
+} from './dashboard-db.mjs';
 import { open, retained } from './dashboard-read.mjs';
 
 const output = '/work/result';
@@ -66,13 +69,33 @@ try {
   const edges = await fresh('endpoints', 'bounds');
   exact(edges, { bdist_wheel: [9, 3], sdist: [3, 7] }, 25);
   record.rank = await rank();
+  record.rank.first = await rankingEvidence();
   const before = await fresh('membership-before', 'ranking', { labelsOnly: true });
   record.rank.after = await compact();
+  record.rank.second = await rankingEvidence();
+  assert.deepEqual(record.rank.first.weighted, record.rank.second.weighted);
+  assert.equal(record.rank.first.weighted[0], 'heavy');
   const after = await fresh('membership-after', 'ranking', { labelsOnly: true });
   assert.deepEqual(before.axes, ['a1', 'a2', 'a3', 'a4', 'a5', 'light']);
   assert.deepEqual(after.axes, ['a1', 'a2', 'a3', 'a4', 'a5', 'heavy']);
   assert.equal(before.total, after.total);
   assert.equal(before.total, 168);
+
+  record.sibling = await bindSibling();
+  assert.deepEqual(record.sibling.ranking.weighted, record.rank.first.weighted);
+  exact(await visit(page, 'direct-sibling', 'mixed', { reload: true }), late, 21);
+  exact(await fresh('direct-pure', 'pure'), pure, 20);
+  const viaView = await fresh('direct-ranking', 'ranking', { labelsOnly: true });
+  assert.deepEqual(viaView.axes, after.axes);
+  assert.equal(viaView.total, 168);
+  record.secondCountry = await addCountry();
+  const combined = { bdist_wheel: [7, 5], sdist: [4, 7] };
+  exact(await visit(page, 'direct-reload', 'mixed', { reload: true }), combined, 23);
+  exact(await fresh('direct-fresh'), combined, 23);
+  exact(await fresh('direct-IN', 'mixed', { country: 'IN' }), late, 21);
+  const baseline = record.requests[0].sqlHash;
+  assert.ok(record.requests.every(q => q.route.endsWith('_by_country') || q.sqlHash === baseline));
+  await page.context().close();
   assert.equal(record.errors.length, 0, 'unexpected browser or server errors');
   record.result = 'observed divergence, native recovery, later event and separate membership change';
 } finally {

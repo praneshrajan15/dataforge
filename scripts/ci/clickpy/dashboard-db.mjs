@@ -26,7 +26,7 @@ export async function prepare() {
   assert.equal(await step("SELECT count() FROM system.databases WHERE name IN ('pypi','github')"), '0');
   await step('CREATE DATABASE pypi');
   for (const stmt of sourceInfo.sqlDefinition) await step(stmt);
-  for (const start of [33, 42, 118, 130, 153, 166, 230, 243, 311, 325, 383, 398, 414, 429]) {
+  for (const start of [33, 43, 118, 130, 153, 166, 230, 243, 311, 325, 383, 398, 414, 429]) {
     await step(definition(start));
   }
   // Local metadata for the surrounding widgets. No real projects, accounts or telemetry.
@@ -141,6 +141,44 @@ export async function rank() {
   const state = await census();
   assert.deepEqual(state.original, state.stored);
   return { before: state };
+}
+
+// Compare two native rankings without changing the dashboard's definition.
+// The count-weighted ordering is a hypothetical policy with a tie breaker.
+export async function rankingEvidence() {
+  const counts = await query(`SELECT installer, count() AS physical, sum(count) AS downloads
+    FROM ${name} WHERE project='ranking' AND version='1'
+    AND date >= '2026-01-13' AND date < '2026-01-15' AND installer != ''
+    GROUP BY installer ORDER BY downloads DESC, installer ASC`);
+  assert.equal(counts.length, 7);
+  assert.equal(counts.reduce((s, r) => s + +r.downloads, 0), 168);
+  return { counts, weighted: counts.slice(0, 6).map(row => row.installer) };
+}
+
+// Replace the reader's binding in this paused, disposable database. Read
+// directly from an already populated sibling. No historical copy or backfill.
+export async function bindSibling() {
+  await step('DROP VIEW ' + name + '_mv');
+  await step('RENAME TABLE ' + name + ' TO pypi.materialized_copy');
+  const keys = 'project, version, date, installer, type';
+  const ddl = `CREATE VIEW ${name} AS SELECT ${keys}, sum(count) AS count
+    FROM ${name}_by_country GROUP BY ${keys}`;
+  await step(ddl);
+  const actual = await census();
+  assert.deepEqual(actual.stored, actual.original);
+  assert.equal(actual.parts.length, 0);
+  return { ddl, actual, ranking: await rankingEvidence() };
+}
+
+export async function addCountry() {
+  const incoming = group('mixed', 'uv', wheel, 2).map(event => ({ ...event, country_code: 'US' }));
+  await insert([incoming]);
+  const actual = await census();
+  assert.deepEqual(actual.stored, actual.original);
+  const previous = await query(`SELECT project, date, installer, type, sum(count) AS n
+    FROM pypi.materialized_copy GROUP BY ALL ORDER BY ALL`);
+  assert.notDeepEqual(previous, actual.original);
+  return { actual, previous };
 }
 
 // Preserve the application's HTTP transport, SQL and bind parameters. Only the
