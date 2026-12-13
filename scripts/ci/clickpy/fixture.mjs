@@ -22,7 +22,7 @@ function pinned(name) {
 const ddl = pinned('create_tables.sh');
 const js = pinned('clickhouse.js');
 // Each selected SQL block ends immediately before its shell delimiter.
-function definition(start) {
+export function definition(start) {
   const block = ddl(start, start + 30).split("\n'\n")[0];
   assert.ok(!block.includes("'") && block.startsWith('CREATE '));
   assert.ok(block.split('\n').length < 30);

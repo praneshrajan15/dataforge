@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           probe="$RUNNER_TEMP/query"
           mkdir -m 755 "$probe"
-          cp scripts/ci/clickpy/*.mjs "$probe"
+          cp scripts/ci/clickpy/{fixture,merge.test}.mjs "$probe"
           cp "$(command -v node)" "$probe/node"
           root="https://raw.githubusercontent.com/ClickHouse/clickpy/$CLICKPY_COMMIT"
           curl --fail --silent --show-error --retry 2 "$root/scripts/create_tables.sh" -o "$probe/create_tables.sh"
@@ -68,5 +68,41 @@ jobs:
         with:
           name: clickpy-query
           path: query-receipt.json
+          if-no-files-found: warn
+          retention-days: 7
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PROBE_IMAGE: clickhouse/clickhouse-server@sha256:bc33a0f45c561bb17041fe3c2ee7710ccf5c7f15a5dba377bbf0bc6857ec60d2
+      BROWSER_IMAGE: mcr.microsoft.com/playwright@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci/clickpy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ClickHouse/clickpy
+          ref: 9476c90241dd089327b54c8f37315caf48b7d6df
+          path: reference
+          sparse-checkout: |
+            src
+            public
+            scripts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Read synthetic counts through the production-built dashboard
+        run: bash scripts/ci/clickpy/dashboard.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: clickpy-dashboard
+          path: |
+            ${{ runner.temp }}/dashboard/result/dashboard.json
+            ${{ runner.temp }}/dashboard/result/*.png
           if-no-files-found: warn
           retention-days: 7
