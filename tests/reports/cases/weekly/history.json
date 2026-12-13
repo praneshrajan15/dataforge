@@ -1,0 +1,47 @@
+{
+  "feed": "weekly",
+  "issuer": "example",
+  "basis": "training_example",
+  "edition": "target",
+  "max_edits": 6,
+  "shapes": [
+    {
+      "op": "replace"
+    },
+    {
+      "op": "adjust"
+    },
+    {
+      "op": "adjust",
+      "width": 4,
+      "step": 7,
+      "denominator": 4
+    },
+    {
+      "op": "mean",
+      "width": 4,
+      "step": 7
+    },
+    {
+      "op": "sum",
+      "width": 4,
+      "step": 7
+    }
+  ],
+  "examples": [
+    {
+      "edition": "2025-01",
+      "basis": "training_example",
+      "issued": "series,period,value\nsa,2025-01-23,904\nnsa,2025-01-23,700\nmean4,2025-01-23,1000\n",
+      "facts": "series,period,value\nsa,2025-01-02,-200\nsa,2025-01-09,100\nsa,2025-01-16,100\nsa,2025-01-23,400\nnsa,2025-01-23,800\n",
+      "revised": "series,period,value\nsa,2025-01-23,1304\nnsa,2025-01-23,800\nmean4,2025-01-23,1100\n"
+    },
+    {
+      "edition": "2025-02",
+      "basis": "training_example",
+      "issued": "series,period,value\nsa,2025-02-23,904\nnsa,2025-02-23,700\nmean4,2025-02-23,1000\n",
+      "facts": "series,period,value\nsa,2025-02-02,80\nsa,2025-02-09,-40\nsa,2025-02-16,20\nsa,2025-02-23,-100\nnsa,2025-02-23,717\n",
+      "revised": "series,period,value\nsa,2025-02-23,804\nnsa,2025-02-23,717\nmean4,2025-02-23,990\n"
+    }
+  ]
+}

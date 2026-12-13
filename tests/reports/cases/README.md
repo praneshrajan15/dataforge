@@ -5,6 +5,10 @@ selected rows, never the publishers' infrastructure. The native procedure
 receives source observations and the old CSV. The revised CSV is reserved for
 the independent reader.
 
+The two transitions in `weekly/history.json` are synthetic training examples
+for optional rule discovery. They have their own stated basis and dates.
+The discovery input excludes the target's revised edition and contract.
+
 * US Department of Labor, seasonally adjusted initial claims, page 4 of
   [September 17](https://www.dol.gov/sites/dolgov/files/OPA/newsreleases/ui-claims/20261529.pdf#page=4)
   and [September 24](https://www.dol.gov/sites/dolgov/files/OPA/newsreleases/ui-claims/20261535.pdf#page=4),

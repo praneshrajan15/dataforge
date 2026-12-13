@@ -14,6 +14,7 @@ from dataforge.reports.contract import reconcile
 from dataforge.reports.forecast import Forecast, compare
 from dataforge.reports.investigate import Endpoint, summarize
 from dataforge.reports.investigate import investigate as consult
+from dataforge.reports.onboard import History, propose
 from dataforge.reports.publication import inspect_history
 from dataforge.reports.runner import Runner, read_inputs, watch_ledger
 from dataforge.reports.stage import digest
@@ -63,9 +64,18 @@ def readiness(folder: Path, confirm: str | None = None) -> None:
 
 
 @report_app.command()
-def discover(folder: Path) -> None:
+def discover(folder: Path, history: bool = False) -> None:
     """Find potential key and source relationships in issued.csv and source.csv."""
-    _emit(candidates((folder / "issued.csv").read_bytes(), (folder / "source.csv").read_bytes()))
+    issued = (folder / "issued.csv").read_bytes()
+    source = (folder / "source.csv").read_bytes()
+    if history:
+        with (folder / "history.json").open("rb") as f:
+            raw = f.read(2_097_153)
+        if len(raw) > 2_097_152:
+            raise typer.BadParameter("Historical examples exceed 2 MiB")
+        _emit(propose(History.model_validate_json(raw), issued, source))
+    else:
+        _emit(candidates(issued, source))
 
 
 @report_app.command()
