@@ -1,6 +1,6 @@
 # DataForge Architecture
 
-Last updated 10 December 2026.
+Last updated 14 December 2026.
 
 DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
 
@@ -10,6 +10,10 @@ provides libpq for isolated runners. The base CLI requires no PostgreSQL client.
 The same extra uses Azure Identity and the Blob SDK for managed identity,
 conditional uploads and immutable version reads. Tenacity is required by the
 existing inference provider module when the runner opts into model investigation.
+The [report recovery reference](docs/report-recovery.md) uses cryptography to
+authenticate source observations and binds local decisions to a reviewed release.
+Its separate FastAPI service holds coordination metadata, never the source rows.
+
 Detectors locate suspect cells and repairers propose values. Verification decides
 which proposals the stated premises support, and transaction records let operators
 inspect and reverse writes. This separation lets engineers measure where a correct

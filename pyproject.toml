@@ -207,7 +207,7 @@ openenv = [
     "hyppo>=0.5.2",
 ]
 all = [
-    "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,train,openenv]",
+    "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,reports,train,openenv]",
 ]
 
 [project.scripts]
@@ -272,6 +272,12 @@ exclude = [
 
 [[tool.mypy.overrides]]
 module = ["torch", "torch.*", "transformers", "transformers.*"]
+ignore_missing_imports = true
+
+# The reference workflow type-checks against the installed reports extra.
+# Ordinary CLI development environments may omit both adapters.
+[[tool.mypy.overrides]]
+module = ["psycopg", "psycopg.*", "azure.identity", "azure.storage.blob", "azure.core"]
 ignore_missing_imports = true
 
 # `mcp` ships in the separate `dataforge-mcp` distribution and is deliberately NOT a

@@ -1,0 +1,97 @@
+# Operating the report recovery reference
+
+This development service works on an isolated, versioned CSV and a dedicated PostgreSQL subscriber. The two [sample histories](../tests/reports/cases/README.md) are constructed from published values. The publishers have no connection to this implementation. Keep customer data and production credentials out of the examples.
+
+## Inspect a proposed repair
+
+In an isolated development environment, install the project with its `reports` extra. Run the following from the repository root. None of these commands contacts a provider, writes a report or activates a grant.
+
+```sh
+python -m pip install '.[reports]'
+dataforge report discover tests/reports/cases/weekly --history
+dataforge report simulate tests/reports/cases/weekly
+dataforge report simulate tests/reports/cases/families
+dataforge report forecast tests/reports/cases/forecast
+dataforge report investigate tests/reports/cases/weekly
+```
+
+The weekly simulation shows six edits. The input changes of 1,000 and 2,000 raise the September 12 four-week mean from 203,250 to 204,000. Using only the larger change would leave 250 uncorrected. The family simulation changes one cell and lists all protected keys. The forecast reads only the rounded observation and hypothetical corrections. It returns the range of adjustments preserving every compatible result, the unresolved scenarios and the partitions created by individual questions.
+
+The [hosted workflow](../.github/workflows/report-recovery.yml) exercises the installed runner, PostgreSQL, the native SQL alternative, the service, the console and both container builds. It uses an ephemeral database, simulated storage and token issuers, and mocked model responses. No Azure credentials are required. The package build also checks that the runner can simulate an amendment without a network or writable input mount.
+
+## Establish meaning and authority
+
+A report folder contains a frozen `issued.csv`, a reviewed `contract.json` and a separate `source.csv` of authorized observations. Each CSV has the columns `series,period,value`. Dates use ISO calendar dates. The (series, period) key must be unique. Values are canonical integers, with negative inputs allowed for signed adjustments. Each input has limits of 10,000 rows and 8 MiB. These limits do not imply a measured latency guarantee.
+
+A [contract](../dataforge/reports/contract.py) binds the feed, issuer, method, edition, complete issued roster, protected cells and change ceiling. Each editable cell names its source, operation, width, interval in days, rational scale, rounding rule and display unit. An omitted rule protects the cell. Every source key must be accounted for. Confirm business meaning, correction scope, archive access, service identities and permissions separately. Check that supplied zero adjustments correspond to real coverage.
+
+With `--history`, discovery reads [prior transitions and allowed calculations](../tests/reports/cases/weekly/history.json). It requires at least two distinct earlier transitions. Historical inputs and revised outputs must use the same method. Repeated inputs, conflicting rosters or a target transition in training stop the search. Several rules fitting the observations leave an unresolved mapping. A draft has no authority. Inspect, amend and save the confirmed contract in the report folder. Independently verify the current period and issuer against the original release.
+
+## Plan for loss of evidence
+
+1. Use `forecast` before requesting any retained information. Reuse an existing result or an authorized, complete recomputation where available. The forecast ranks single-threshold questions by the smallest total priority settled across the two possible answers. It assumes no probability distribution.
+2. Define [watch.json](../dataforge/reports/watch.py) locally. Bind the disclosure group, exact expected dates, source series, rounded window, candidate changes, allowed threshold, minimum number of compatible sums per answer, source loss time, full action budget, retention deadline and issuer's Ed25519 public key. Group all overlapping disclosures together. `dataforge report readiness FOLDER` previews the deadline, both partition sizes and the policy fingerprint without reading source rows.
+3. An authorized issuer must sign the exact bytes returned by `Watch.message(observations_csv_bytes)`. Store the raw 64-byte signature in `observations.sig`. Use a protected, existing absolute directory for `DATAFORGE_WATCH_LEDGER` and an independent local secret of at least 32 random bytes encoded in hex for `DATAFORGE_WATCH_KEY`.
+4. Run `dataforge report readiness FOLDER --confirm FINGERPRINT` before the last safe start. The command checks the signature, date roster and mean and can save one authenticated answer. A second policy for the same group fails. Keep the ledger available across restarts. A new folder, reset ledger, external information or overlapping groups assigned different names can defeat the disclosure limit. The minimum counts compatible sums, not people. This is not a general privacy guarantee.
+5. A later approved `revision.json` can supply the watch policy fingerprint and a complete list of signed adjustments relative to the original mean. Omit `source.csv` in this mode. The contract may contain one exact replacement from the watched source for the last period. Other cells must be protected. A revision requires agreement across every surviving sum. It cannot ask another question. The grant must expire by the retention deadline. See the [post-expiry integration test](../tests/reports/test_watch.py).
+
+The runner never takes ownership of deleting the original publisher data. Authorized cleanup of raw inputs, backups, logs and archived copies remains a deployment responsibility. The watch replaces an expired answer with a tombstone when evaluated. Enforce deletion separately at the deadline even when polling is stopped.
+
+## Connect a disposable subscriber
+
+Provision two distinct least-privilege logins named `report_import` and `report_reader` in a dedicated PostgreSQL database. A migration owner applies [receiver.sql](../dataforge/reports/receiver.sql) once. The reader needs only the ordinary view. The importer stages complete snapshots through COPY and changes the active pointer in the transaction that records the version and operation. Seed the initial edition from the approved storage version with `Receiver.promote(Release(feed, version, operation, None, issued_bytes))`. Confirm its contents with a separate reader.
+
+Use a private, version-enabled, non-hierarchical Azure block blob with an unencoded CSV. Bind a **dedicated untagged** blob and restrict tag modification independently. [Azure tag changes do not advance the ETag](https://learn.microsoft.com/en-us/rest/api/storageservices/set-blob-tags). An ETag check alone cannot exclude a concurrent tag change. Preserve earlier versions under the owner's retention policy. Verify authorization for version reads, tag inspection and conditional publication on that exact object.
+
+Provide `DATAFORGE_IMPORT_DSN` and `DATAFORGE_READ_DSN` through local secret injection with TLS certificate and host verification. Keep the entire folder private to the runner. Use one durable location per feed and secure its backups. `binding.json` has this shape, with placeholders that must be replaced before connection.
+
+```json
+{
+  "account": "storageaccount",
+  "container": "releases",
+  "name": "latest.csv",
+  "client_id": "<local storage managed identity client UUID>",
+  "cumulative_edits": 6,
+  "permit": {
+    "policy": "<reviewed simulate policy SHA-256>",
+    "issued": "<original CSV SHA-256>",
+    "source": "<approved observations SHA-256>",
+    "predecessor": "<exact Azure version ID>",
+    "expires": "<time with zone>",
+    "amend": true,
+    "recover": true
+  }
+}
+```
+
+For a published CSV with a stale subscriber, set both write and recovery flags to false and include `import_version` and `import_digest` for the exact approved successor. The import-only path cannot call Blob replacement.
+
+| Command under `dataforge report` | Effect |
+|---|---|
+| `connect FOLDER` | Compare predecessor and reader, display the local enrollment fingerprint, reserved edits and additional cost. |
+| `activate FOLDER --confirm FINGERPRINT` | Reserve changes and authorize only these inputs, settings and connections. |
+| `run FOLDER` | Execute or resume a standalone grant. A coordinated grant needs a lease through `poll`. |
+| `inspect FOLDER` | Read the local journal and current activation status. |
+| `verify FOLDER` | Reopen both surfaces and compare identity, bytes and complete consumer values. |
+| `recover FOLDER --confirm FINGERPRINT` | Restore a previously delivered, uncontested edition with a distinct version and verify it. |
+| `disconnect FOLDER` | Remove local enrollment and activation flags. Retain the journal, budget and recovery material. |
+
+The local cumulative limit defaults to the contract's maximum edits. Activation reserves the entire change once, including across interrupted imports. Recovery never refunds it. Resuming after disconnection requires reconnecting and explicitly activating the same reviewed operation. A new edition needs a fresh reviewed policy. Never erase state to retry, unblock capacity or override a conflict. The journal needs separate storage protection against deletion and rollback.
+
+A publication conflict requires investigation. Acknowledge delivery only after reader verification. For one subsequent independent edit, [compensate](../dataforge/reports/compensate.py) can prepare a new inverse contract using the exact authorized successor. The steward must confirm why its changes are independent and separately approve the new operation. Overlapping dependencies, changed populations and unidentified versions hold.
+
+## Optional investigation
+
+Without both a local model profile and `DATAFORGE_REPORT_MODEL_KEY`, investigation uses deterministic observations only. Select an approved profile with `--approved-model PATH`. [Endpoint](../dataforge/reports/investigate.py) accepts a full HTTPS URL without a query, model, adapter kind, per-thousand-token prices, call budget in USD and tool allowlist. Use a compatible chat completions endpoint, Azure deployment with a compatible endpoint, or Anthropic Messages. Only fixed Boolean observations can enter the prompt. The model cannot supply code or authorize changes. Provider usage and pricing are estimates. Enforce hard limits at the provider. The parallel review experiment splits the same six calls and cost allowance and is disabled in the CLI.
+
+## Coordinate one invited tenant
+
+The service uses its own database and login. A migration owner provisions `report_control` and applies [coordination.sql](../services/reports/coordination.sql). Only the service receives `REPORT_CONTROL_DSN`. Use `REPORT_TENANT`, `REPORT_BROWSER` and `REPORT_AUDIENCE` for tenant, SPA and API application IDs. Configure v2 tokens, the delegated `Reports.Access` scope and the SPA popup callback at `/auth.html`. Assign human application roles `Report.Admin`, `Report.Steward`, `Report.Editor` or `Report.Observer`. Use an app-only `Report.Runner` role with the `idtyp` claim. The API validates the tenant, subject, client, audience, issuer and roles using the [Entra claims model](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation).
+
+Add a local `coordinator` object with `scope` (fresh UUID), `origin` (HTTPS origin only), `audience` (API UUID) and `client` (runner identity client UUID). An administrator pairs that scope with the runner's object and client IDs and a non-sensitive alias. Start paused. Configure the customer scheduler to run `dataforge report poll FOLDER`. Each poll claims at most one job. Optional cadence creates only read checks when polled. A request to reconcile still needs local activation. Pausing cancels pending work and prevents lease renewal. A write already sent can finish. Inspect the actual destinations before resuming. A steward can revoke a binding. Stop the scheduler and disconnect locally during removal.
+
+The [service template](../services/reports/infra/service.bicep) and [database template](../services/reports/infra/database.bicep) are compile-tested inputs for a separate deployment. They rely on a network-integrated environment, delegated subnet, private DNS, approved registry digest, managed identity and a versioned Key Vault secret. The service checks the commit at `/healthz` and database access at `/readyz`. Follow the [Azure runbook](../playground/web/DEPLOY.md) for subscription selection, rollout and revision rollback. Keep report recovery separate from the Playground.
+
+## Qualification still required
+
+The development runs do not establish live cloud behavior, trusted image signing, unattended evidence cleanup, disaster recovery, performance at the row ceiling, customer usability or comparative advantage. Require independent review of every live grant, integration and incident procedure before invitation. A service rollback restores application code. A report recovery is a separate action with its own authority and readback.
