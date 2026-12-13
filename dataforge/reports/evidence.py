@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from fractions import Fraction
+from importlib import import_module
 from typing import Any, Literal
 
 from pydantic import Field
@@ -15,10 +16,9 @@ from .contract import Cell, Hold, Quantity, Record
 
 def _z3() -> Any:
     try:
-        import z3
+        return import_module("z3")
     except (ImportError, OSError) as exc:
         raise Hold("Independent verifier unavailable") from exc
-    return z3
 
 
 def _rounded(solver: Any, z: Any, x: Any, d: int, label: str) -> Any:

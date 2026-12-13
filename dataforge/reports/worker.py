@@ -17,6 +17,8 @@ class Job(Record):
 
 
 class Worker:
+    token: Callable[[], str]
+
     def __init__(
         self,
         runner: Runner,
@@ -55,9 +57,9 @@ class Worker:
             reply.raise_for_status()
             data = bytearray()
             for chunk in reply.iter_bytes():
-                data.extend(chunk)
-                if len(data) > 2048:
+                if len(data) + len(chunk) > 2048:
                     raise Hold("Unexpected coordination response")
+                data.extend(chunk)
             return bytes(data)
 
     def authorized(self) -> bool:

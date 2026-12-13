@@ -99,6 +99,41 @@ def test_authorization(site):
     assert len(state["feeds"]) == 1
 
 
+def test_automatic_check_never_schedules_repair(site):
+    import psycopg
+
+    client, post, token, _ = site
+    runner, app_id, scope = map(str, (uuid4(), uuid4(), uuid4()))
+    assert post(
+        "enroll",
+        payload={
+            "runner": runner,
+            "client": app_id,
+            "scope": scope,
+            "alias": "weekly",
+            "cadence": 60,
+        },
+    ).is_success
+    post("pause", payload={"paused": False}).raise_for_status()
+
+    def work(action, data=None):
+        return post(scope + "/" + action, "Runner", data, oid=runner, azp=app_id).json()
+
+    job = work("claim")
+    assert job.pop("action") == "verify"
+    assert work("finish", {**job, "result": "drift"})["accepted"]
+    assert work("claim") is None
+    with psycopg.connect(os.environ["REPORT_CONTROL_DSN"]) as db:
+        db.execute(
+            "UPDATE coordination.task SET finished=clock_timestamp()-interval '61 seconds' WHERE request=%s",
+            (job["request"],),
+        )
+    feeds = client.get("/api/status", headers=token("Observer")).json()["feeds"]
+    assert next(f for f in feeds if f["scope"] == scope)["overdue"]
+    assert work("claim")["action"] == "verify"
+    assert work("claim") is None
+
+
 def test_fence(site):
     import psycopg
 
