@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "feed": "families",
+  "issuer": "wmf",
+  "basis": "eu-family",
+  "edition": "552124",
+  "roster": [
+    {
+      "series": "wikipedia",
+      "period": "2025-02-01",
+      "issued": 161642000,
+      "rule": {
+        "source": "devices",
+        "op": "replace",
+        "denominator": 2400,
+        "unit": 1000
+      }
+    },
+    {
+      "series": "wikipedia",
+      "period": "2025-08-01",
+      "issued": 159451000,
+      "rule": null
+    },
+    {
+      "series": "commons",
+      "period": "2025-08-01",
+      "issued": 3133000,
+      "rule": null
+    },
+    {
+      "series": "wikispecies",
+      "period": "2024-08-01",
+      "issued": 159490,
+      "rule": null
+    }
+  ],
+  "max_edits": 1
+}
