@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -65,14 +66,29 @@ def inspect_history(work: Path) -> list[dict[str, str]]:
     if not isinstance(records, list) or not records:
         raise Hold("Empty operation history")
     head = ""
+    next_states = {
+        "start": ("prepared", "replaying"),
+        "prepared": ("publishing",),
+        "publishing": ("importing",),
+        "importing": ("delivered",),
+        "delivered": ("restoring",),
+        "restoring": ("restoring_reader",),
+        "restoring_reader": ("recovered",),
+        "replaying": ("replayed",),
+    }
+    state = "start"
     for row in records:
         if (
             not isinstance(row, dict)
+            or not all(isinstance(v, str) for v in row.values())
+            or row.get("state") not in next_states.get(state, ())
+            or (row["state"] == "prepared" and not re.fullmatch("[0-9a-f]{32}", row.get("job", "")))
             or row.get("parent") != head
             or row.get("hash") != digest(_encoded({k: v for k, v in row.items() if k != "hash"}))
         ):
             raise Hold("Damaged operation history")
         head = row["hash"]
+        state = row["state"]
     return records
 
 

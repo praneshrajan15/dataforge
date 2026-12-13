@@ -79,6 +79,60 @@ def test_lost_ack(prepared):
         execute(*prepared, active=lambda: True)
 
 
+def test_disconnect_with_unresolved_publication(prepared, monkeypatch):
+    from uuid import uuid4
+
+    from dataforge.reports.runner import Binding, Runner
+    from tests.reports.test_cli import run
+
+    work, policy, source, bucket, importer, reader, permit = prepared
+    monkeypatch.setenv("DATAFORGE_IMPORT_DSN", os.environ["REPORT_TEST_DSN"])
+    monkeypatch.setenv("DATAFORGE_READ_DSN", os.environ["REPORT_READ_DSN"])
+    monkeypatch.setattr(Runner, "_binding", lambda self: bucket)
+    binding = Binding(
+        account="example",
+        container="feed",
+        name="weekly.csv",
+        client_id=str(uuid4()),
+        permit=permit,
+    )
+    (work / "binding.json").write_text(binding.model_dump_json())
+    (work / "contract.json").write_text(policy.model_dump_json())
+    (work / "issued.csv").write_bytes(bucket.current().body)
+    (work / "source.csv").write_bytes(source)
+    runner = Runner(work)
+    enrollment = runner.connect()
+    assert enrollment["additional"] == 6
+    runner.activate(enrollment["identity"])
+    with pytest.raises(TimeoutError):
+        runner.run()
+    run("disconnect", str(work))
+    assert not runner.enabled()
+    again = Runner(work)
+    enrollment = again.connect()
+    assert enrollment["resume"] == "publishing"
+    assert enrollment["additional"] == 0 and enrollment["reserved"] == 6
+    again.activate(enrollment["identity"])
+    assert again.run() == "delivered"
+    assert reader.read(policy.feed).matches("v2", expected(CASE, "revised"))
+    assert len(bucket.versions) == 2
+    assert again.run(recover=True) == "recovered"
+    run("disconnect", str(work))
+    later = policy.model_copy(update={"edition": "another"})
+    permit = permit.model_copy(
+        update={"predecessor": "v3", "policy": digest(later.model_dump_json().encode())}
+    )
+    (work / "binding.json").write_text(
+        binding.model_copy(update={"permit": permit}).model_dump_json()
+    )
+    (work / "contract.json").write_text(later.model_dump_json())
+    next_runner = Runner(work)
+    proposal = next_runner.connect()
+    with pytest.raises(Hold, match="Cumulative"):
+        next_runner.activate(proposal["identity"])
+    assert not next_runner.enabled() and len(bucket.versions) == 3
+
+
 def test_drift(prepared):
     work, policy, source, bucket, importer, reader, permit = prepared
     bucket.fail = False

@@ -10,11 +10,11 @@ from uuid import UUID
 
 from pydantic import Field
 
-from dataforge.transactions.files import atomic_write_bytes
+from dataforge.transactions.files import atomic_write_bytes, source_path_lock
 
 from .blob import AzureFeed
 from .contract import Contract, Hold, Record, Rule, reconcile
-from .publication import Permits, execute, inspect_history
+from .publication import Hash, Permits, execute, inspect_history
 from .receiver import Reader, Receiver, parse
 from .stage import digest
 from .watch import Revision, Watch, revision_source
@@ -37,7 +37,14 @@ class Binding(Record):
     name: str
     client_id: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
     permit: Permits
+    cumulative_edits: int | None = Field(default=None, ge=0, le=1000000)
     coordinator: Coordination | None = None
+
+
+class Reservations(Record):
+    """One durable reservation per immutable operation across the local folder."""
+
+    amounts: dict[Hash, int]
 
 
 def watch_ledger() -> Path:
@@ -105,6 +112,46 @@ class Runner:
         if initial != self.identity:
             raise Hold("Inputs changed during enrollment")
         self.work = self.state / permit.policy
+        self.capacity = self.state / "reservations.json"
+        self.ceiling = (
+            self.policy.max_edits
+            if self.binding.cumulative_edits is None
+            else self.binding.cumulative_edits
+        )
+        self.reservation = digest(
+            (
+                "|".join(
+                    (
+                        permit.policy,
+                        permit.issued,
+                        permit.source,
+                        digest(permit.predecessor.encode()),
+                        digest((permit.import_version or "").encode()),
+                    )
+                )
+            ).encode()
+        )
+
+    def _reservations(self) -> dict[str, int]:
+        if self.capacity.is_symlink():
+            raise Hold("Invalid reservation file")
+        amounts = Reservations.model_validate_json(self.capacity.read_bytes()).amounts
+        if any(v < 0 or v > 10000 for v in amounts.values()):
+            raise Hold("Invalid reservation")
+        return amounts
+
+    def _reserve(self) -> None:
+        with source_path_lock(self.capacity):
+            amounts = self._reservations()
+            count = len(self.plan.edits)
+            if (
+                amounts.setdefault(self.reservation, count) != count
+                or sum(amounts.values()) > self.ceiling
+            ):
+                raise Hold("Cumulative change authority exhausted")
+            atomic_write_bytes(
+                self.capacity, Reservations(amounts=amounts).model_dump_json().encode()
+            )
 
     def _identity(self) -> str:
         fields = [
@@ -145,6 +192,7 @@ class Runner:
         original = storage.get(self.binding.permit.predecessor)
         permit = self.binding.permit
         target = storage.current()
+        history = inspect_history(self.work)
         if original.body != self.issued or original.version != permit.predecessor:
             raise Hold("Unapproved predecessor")
         if permit.import_version:
@@ -156,21 +204,63 @@ class Runner:
                 or parse(target.body) != self.plan.values
             ):
                 raise Hold("Invalid import binding")
-        elif original != target or permit.import_digest is not None:
+        elif permit.import_digest is not None:
+            raise Hold("Invalid import approval")
+        elif original != target and not history:
             raise Hold("Feed is no longer the approved version")
         observation = self._reader().read(self.policy.feed)
-        if not observation.matches(original.version, parse(self.issued)):
+        if history:
+            first = history[0]
+            valid_versions = {original.version: parse(self.issued)}
+            if permit.import_version:
+                valid_versions[permit.import_version] = self.plan.values
+            else:
+                if (
+                    first.get("policy") != permit.policy
+                    or first.get("source") != permit.source
+                    or first.get("base") != original.version
+                    or first.get("issued") != permit.issued
+                ):
+                    raise Hold("Unrelated operation history")
+                job = first["job"]
+                if target != original:
+                    if target.operation == job and digest(target.body) == first["after"]:
+                        valid_versions[target.version] = self.plan.values
+                    elif target.operation == job + "-restore" and target.body == self.issued:
+                        valid_versions[target.version] = parse(self.issued)
+                    else:
+                        raise Hold("Unattributed current version")
+                for item in history:
+                    if item["state"] == "delivered":
+                        valid_versions[item["version"]] = self.plan.values
+            if not any(observation.matches(v, rows) for v, rows in valid_versions.items()):
+                raise Hold("Unattributed consumer state")
+        elif not observation.matches(original.version, parse(self.issued)):
             raise Hold("Before image differs at reader")
         self.state.mkdir(mode=0o700, exist_ok=True)
         if (self.state / "active").exists():
             raise Hold("Deactivate before re-enrollment")
+        with source_path_lock(self.capacity):
+            if not self.capacity.exists():
+                if history or self.capacity.is_symlink():
+                    raise Hold("Missing prior reservation ledger")
+                atomic_write_bytes(self.capacity, b'{"amounts":{}}')
+            amounts = self._reservations()
         if self.binding.coordinator:
             seal = self.state / str(self.binding.coordinator.scope)
             if seal.exists() and seal.read_text() != self.identity:
                 raise Hold("Use a fresh enrollment for changed inputs")
             atomic_write_bytes(seal, self.identity.encode())
         atomic_write_bytes(self.state / "connected", self.identity.encode())
-        return {"mode": "shadow", "feed": self.policy.feed, "identity": self.identity}
+        return {
+            "mode": "shadow",
+            "feed": self.policy.feed,
+            "identity": self.identity,
+            "reserved": sum(amounts.values()),
+            "ceiling": self.ceiling,
+            "additional": 0 if self.reservation in amounts else len(self.plan.edits),
+            "resume": history[-1]["state"] if history else None,
+        }
 
     def activate(self, confirm: str) -> None:
         """Bind explicit local approval to the exact reviewed inputs and connections."""
@@ -181,6 +271,7 @@ class Runner:
             or self._identity() != confirm
         ):
             raise Hold("Confirm the connected identity and grant")
+        self._reserve()
         atomic_write_bytes(self.state / "active", confirm.encode())
 
     def connected(self) -> bool:
@@ -196,8 +287,14 @@ class Runner:
     def enabled(self) -> bool:
         """Revocation, local policy drift or endpoint drift invalidate activation."""
         try:
-            return (self.state / "active").read_text() == self.identity and self.connected()
-        except (KeyError, OSError):
+            amounts = self._reservations()
+            return (
+                (self.state / "active").read_text() == self.identity
+                and self.connected()
+                and amounts.get(self.reservation) == len(self.plan.edits)
+                and sum(amounts.values()) <= self.ceiling
+            )
+        except (KeyError, OSError, ValueError):
             return False
 
     def run(self, *, recover: bool = False, authorized: Callable[[], bool] | None = None) -> str:
@@ -234,6 +331,14 @@ class Runner:
         target = self.plan.values if state in ("delivered", "replayed") else parse(self.issued)
         if (
             live.version != revision.get("version", self.binding.permit.predecessor)
+            or digest(live.body)
+            != (
+                history[0]["after"]
+                if state == "delivered"
+                else self.binding.permit.import_digest
+                if state == "replayed"
+                else self.binding.permit.issued
+            )
             or parse(live.body) != target
             or not self._reader().read(self.policy.feed).matches(live.version, target)
             or storage.current() != live
