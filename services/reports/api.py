@@ -212,6 +212,13 @@ def create(identity: Identity, dsn: str) -> FastAPI:
                 event(db, actor, item.action, scope, item.request)
         return item
 
+    @app.post("/api/{scope}/active")
+    def active(scope: UUID, actor: Principal):
+        actor.require("Report.Runner")
+        with db_for(actor) as db:
+            bound(db, actor, scope)
+        return {"active": True}
+
     @app.post("/api/{scope}/claim")
     def claim(scope: UUID, actor: Principal):
         actor.require("Report.Runner")

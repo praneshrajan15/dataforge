@@ -6,6 +6,7 @@ import os
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
 from pydantic import Field
 
@@ -18,6 +19,15 @@ from .receiver import Reader, Receiver, parse
 from .stage import digest
 
 
+class Coordination(Record):
+    """A new opaque local enrollment identifier for each approved input bundle."""
+
+    scope: UUID
+    audience: UUID
+    client: UUID
+    origin: str = Field(pattern=r"^https://[a-z0-9-]+(?:\.[a-z0-9-]+)+$", max_length=256)
+
+
 class Binding(Record):
     """Public workload identifiers only. Secrets stay in the local environment."""
 
@@ -26,6 +36,7 @@ class Binding(Record):
     name: str
     client_id: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
     permit: Permits
+    coordinator: Coordination | None = None
 
 
 def read_inputs(folder: Path) -> tuple[Contract, bytes, bytes]:
@@ -42,9 +53,12 @@ class Runner:
 
     def __init__(self, folder: Path):
         self.folder = folder.resolve(strict=True)
+        initial = self._identity()
         self.policy, self.issued, self.source = read_inputs(self.folder)
         self.binding = Binding.model_validate_json((self.folder / "binding.json").read_bytes())
         self.state = self.folder / ".runner"
+        if self.state.is_symlink() or (self.state / self.binding.permit.policy).is_symlink():
+            raise Hold("Invalid runner storage")
         self.plan = reconcile(self.policy, self.issued, self.source)
         permit = self.binding.permit
         if (
@@ -55,6 +69,8 @@ class Runner:
         ):
             raise Hold("Unapproved or expired inputs")
         self.identity = self._identity()
+        if initial != self.identity:
+            raise Hold("Inputs changed during enrollment")
         self.work = self.state / permit.policy
 
     def _identity(self) -> str:
@@ -99,6 +115,11 @@ class Runner:
         self.state.mkdir(mode=0o700, exist_ok=True)
         if (self.state / "active").exists():
             raise Hold("Deactivate before re-enrollment")
+        if self.binding.coordinator:
+            seal = self.state / str(self.binding.coordinator.scope)
+            if seal.exists() and seal.read_text() != self.identity:
+                raise Hold("Use a fresh enrollment for changed inputs")
+            atomic_write_bytes(seal, self.identity.encode())
         atomic_write_bytes(self.state / "connected", self.identity.encode())
         return {"mode": "shadow", "feed": self.policy.feed, "identity": self.identity}
 
@@ -113,14 +134,20 @@ class Runner:
             raise Hold("Confirm the connected identity and grant")
         atomic_write_bytes(self.state / "active", confirm.encode())
 
+    def connected(self) -> bool:
+        try:
+            return (
+                self.state / "connected"
+            ).read_text() == self.identity == self._identity() and datetime.now(
+                UTC
+            ) < self.binding.permit.expires
+        except (KeyError, OSError):
+            return False
+
     def enabled(self) -> bool:
         """Revocation, local policy drift or endpoint drift invalidate activation."""
         try:
-            return (
-                (self.state / "active").read_text() == self.identity == self._identity()
-                and (self.state / "connected").read_text() == self.identity
-                and datetime.now(UTC) < self.binding.permit.expires
-            )
+            return (self.state / "active").read_text() == self.identity and self.connected()
         except (KeyError, OSError):
             return False
 
@@ -128,6 +155,8 @@ class Runner:
         """Resume the one allowed operation. A coordinator can only narrow access."""
         if not self.enabled():
             raise Hold("Shadow mode or grant changed")
+        if self.binding.coordinator and authorized is None:
+            raise Hold("Coordinated runner requires a live authority check")
 
         def active() -> bool:
             return self.enabled() and (authorized is None or authorized())

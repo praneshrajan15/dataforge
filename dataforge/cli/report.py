@@ -17,6 +17,7 @@ from dataforge.reports.publication import inspect_history
 from dataforge.reports.runner import Runner, read_inputs
 from dataforge.reports.stage import digest
 from dataforge.reports.watch import Watch, decide, preview
+from dataforge.reports.worker import Worker
 
 report_app = typer.Typer(
     help="Inspect and operate versioned report revisions.", no_args_is_help=True
@@ -121,6 +122,12 @@ def activate(folder: Path, confirm: str = typer.Option(...)) -> None:
 
 
 @report_app.command()
+def poll(folder: Path) -> None:
+    """Claim at most one check or reconciliation via the local service binding."""
+    _emit({"state": Worker(Runner(folder)).once()})
+
+
+@report_app.command()
 def run(folder: Path) -> None:
     """Publish or reconcile one locally approved revision."""
     _emit({"state": Runner(folder).run()})
@@ -141,7 +148,8 @@ def recover(folder: Path, confirm: str = typer.Option(...)) -> None:
     runner = Runner(folder)
     if confirm != runner.identity:
         raise typer.BadParameter("Confirm the original enrollment identity")
-    _emit({"state": runner.run(recover=True)})
+    check = Worker(runner).authorized if runner.binding.coordinator else None
+    _emit({"state": runner.run(recover=True, authorized=check)})
 
 
 @report_app.command()
