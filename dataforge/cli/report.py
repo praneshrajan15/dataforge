@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -15,6 +16,7 @@ from dataforge.reports.investigate import investigate as consult
 from dataforge.reports.publication import inspect_history
 from dataforge.reports.runner import Runner, read_inputs
 from dataforge.reports.stage import digest
+from dataforge.reports.watch import Watch, decide, preview
 
 report_app = typer.Typer(
     help="Inspect and operate versioned report revisions.", no_args_is_help=True
@@ -23,6 +25,36 @@ report_app = typer.Typer(
 
 def _emit(payload: object) -> None:
     typer.echo(json.dumps(payload, sort_keys=True))
+
+
+@report_app.command()
+def readiness(folder: Path, confirm: str | None = None) -> None:
+    """Preview loss and disclosure. Confirm to use the one approved observation."""
+    w = Watch.model_validate_json((folder / "watch.json").read_bytes())
+    if confirm is None:
+        _emit(preview(w))
+        return
+    if confirm != w.identity:
+        raise typer.BadParameter("Confirm the watch fingerprint")
+
+    def inputs() -> tuple[bytes, bytes]:
+        with (
+            (folder / "observations.csv").open("rb") as f,
+            (folder / "observations.sig").open("rb") as sig,
+        ):
+            return f.read(8388609), sig.read(65)
+
+    ledger = Path(os.environ["DATAFORGE_WATCH_LEDGER"])
+    if not ledger.is_absolute() or not ledger.is_dir() or ledger.is_symlink():
+        raise typer.BadParameter("Select the existing local disclosure ledger")
+    result = decide(
+        w,
+        ledger,
+        bytes.fromhex(os.environ["DATAFORGE_WATCH_KEY"]),
+        now=lambda: datetime.now(UTC),
+        fetch=inputs,
+    )
+    _emit({"result": result, "mode": "shadow"})
 
 
 @report_app.command()

@@ -40,6 +40,7 @@ Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
 
 [project.optional-dependencies]
 reports = [
+    "cryptography>=43",
     "psycopg[binary]>=3.2,<4",
     "azure-identity>=1.19,<2",
     "azure-storage-blob>=12.25,<13",
