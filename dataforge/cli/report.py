@@ -6,23 +6,54 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
+import click
 import typer
+from pydantic import ValidationError
 
+from dataforge.reports.contract import Contract, Hold, reconcile
 from dataforge.reports.contract import discover as candidates
-from dataforge.reports.contract import reconcile
 from dataforge.reports.forecast import Forecast, compare
 from dataforge.reports.investigate import Endpoint, summarize
 from dataforge.reports.investigate import investigate as consult
 from dataforge.reports.onboard import History, propose
 from dataforge.reports.publication import inspect_history
+from dataforge.reports.receiver import parse
 from dataforge.reports.runner import Runner, read_inputs, watch_ledger
 from dataforge.reports.stage import digest
 from dataforge.reports.watch import Watch, decide, preview
 from dataforge.reports.worker import Worker
 
+
+class ReportGroup(typer.core.TyperGroup):
+    """Keep sensitive validation inputs, traceback locals and connection strings out of logs."""
+
+    def invoke(self, ctx: click.Context) -> Any:
+        try:
+            return super().invoke(ctx)
+        except (click.exceptions.Exit, click.ClickException, click.Abort):
+            raise
+        except Exception as exc:
+            message = (
+                "Operation unresolved. Inspect the local history and verify both destinations."
+            )
+            if isinstance(exc, Hold):
+                message = str(exc)
+            elif isinstance(exc, ValidationError):
+                message = "Invalid report configuration. Check required fields and value types."
+            elif isinstance(exc, FileNotFoundError):
+                message = "A required local file is missing."
+            elif isinstance(exc, KeyError):
+                message = "Check local settings and the report schema."
+            elif isinstance(exc, ValueError):
+                message = "Invalid input format or value."
+            typer.echo(json.dumps({"state": "held", "reason": message}), err=True)
+            raise typer.Exit(2) from None
+
+
 report_app = typer.Typer(
-    help="Inspect and operate versioned report revisions.", no_args_is_help=True
+    cls=ReportGroup, help="Inspect and operate versioned report revisions.", no_args_is_help=True
 )
 
 
@@ -83,6 +114,32 @@ def simulate(folder: Path) -> None:
     """Preview verified changes, local dependencies and protected keys."""
     policy, original, source = read_inputs(folder)
     decision = reconcile(policy, original, source)
+    facts = parse(source, signed=True)
+    interacting = []
+    for cell in policy.roster:
+        r = cell.rule
+        if not r or r.op != "adjust" or cell.key not in decision.edits:
+            continue
+        parts = [(k, facts[k]) for k in decision.dependencies[cell.key] if facts[k]]
+        if len(parts) < 2:
+            continue
+        # This is a labeled counterfactual using the largest individual input.
+        # Exclude fractional partial results and ambiguous ties.
+        parts.sort(key=lambda item: abs(item[1]), reverse=True)
+        if abs(parts[0][1]) == abs(parts[1][1]):
+            continue
+        numerator = parts[0][1] * r.numerator
+        if numerator % r.denominator:
+            continue
+        partial = cell.issued + numerator // r.denominator * r.unit
+        interacting.append(
+            {
+                "key": cell.key,
+                "inputs": parts,
+                "largest_input_only": partial,
+                "remaining_difference": decision.values[cell.key] - partial,
+            }
+        )
     _emit(
         {
             "mode": "shadow",
@@ -90,6 +147,7 @@ def simulate(folder: Path) -> None:
             "policy": digest(policy.model_dump_json().encode()),
             "issued": digest(original),
             "source": digest(source),
+            "interactions": interacting,
             "protected": [cell.key for cell in policy.roster if not cell.rule],
             "changes": [
                 {"key": key, "before": old, "after": new, "depends_on": decision.dependencies[key]}
@@ -115,10 +173,13 @@ def investigate(folder: Path, approved_model: Path | None = None) -> None:
 @report_app.command("inspect")
 def inspect_report(folder: Path) -> None:
     """Inspect local grant and journal status without contacting a recipient."""
-    policy, _, _ = read_inputs(folder)
+    policy = Contract.model_validate_json((folder / "contract.json").read_bytes())
     state = folder / ".runner"
     records = inspect_history(state / digest(policy.model_dump_json().encode()))
-    active = (state / "active").exists() and Runner(folder).enabled()
+    try:
+        active = (state / "active").exists() and Runner(folder).enabled()
+    except (KeyError, OSError, ValueError):
+        active = False
     _emit({"feed": policy.feed, "mode": "active" if active else "shadow", "history": records})
 
 
