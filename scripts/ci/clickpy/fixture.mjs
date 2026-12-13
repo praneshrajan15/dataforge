@@ -72,11 +72,11 @@ function grid(result) {
   return cells;
 }
 
-function parts() {
+function parts(targets = tables) {
   const result = rows(`SELECT database, table, name, partition_id, rows, level,
        min_block_number, max_block_number FROM system.parts
-       WHERE active AND database IN ('pypi', 'corrected') ORDER BY min_block_number`);
-  return Object.fromEntries(tables.map(table =>
+       WHERE active AND database != 'system' ORDER BY min_block_number`);
+  return Object.fromEntries(targets.map(table =>
     [table, result.filter(r => r.database + '.' + r.table === table)]));
 }
 
@@ -103,8 +103,8 @@ export function stop() {
   for (const table of tables) client('SYSTEM STOP MERGES ' + table);
 }
 
-export function merge() {
-  for (const table of tables) {
+export function merge(targets = tables) {
+  for (const table of targets) {
     client('SYSTEM START MERGES ' + table);
     client('OPTIMIZE TABLE ' + table + ' FINAL');
   }
@@ -172,13 +172,13 @@ export function measure(phase, samples, types) {
 
 // All of these targets start empty AFTER the source has been compacted.
 // A database name selects a private copy of the table for the same reader.
-function snapshot(db, requests) {
+function snapshot(db, requests, partCount = 1) {
   const target = db + '.' + short;
   const [definition] = rows(`SELECT sorting_key, create_table_query FROM system.tables
     WHERE database = {db:String} AND name = {t:String}`, { db, t: short });
   const active = rows(`SELECT name, rows, level FROM system.parts WHERE active AND
     database = {db:String} AND table = {t:String}`, { db, t: short });
-  assert.equal(active.length, 1, 'expected one non-merged input part for ' + target);
+  assert.equal(active.length, partCount, 'unexpected part count for ' + target);
   const reads = requests.map(request => {
     const call = capture(db, parameters(request));
     return { request, route: call.route, sqlHash: digest(call.sql), grid: grid(rows(call.sql, call.bind)) };
@@ -205,20 +205,36 @@ export function recover(requests) {
   return result;
 }
 
-export function singleInsert(events, requests) {
+export function layouts(left, right, extra, requests) {
   const result = {};
-  for (const [db, optimize] of [['blockon', 1], ['blockoff', 0]]) {
+  for (const [db, optimize] of [['blockon', 1], ['blockoff', 0], ['backwards', 1]]) {
+    const reversed = db === 'backwards';
+    const fixed = db + 'typed';
     client('CREATE DATABASE ' + db);
+    client('CREATE DATABASE ' + fixed);
     for (const ddl of [sqlDefinition[0], sqlDefinition[3], sqlDefinition[4]]) {
       client(ddl.replaceAll('pypi.', db + '.'));
     }
-    client('SYSTEM STOP MERGES ' + db + '.' + short);
+    for (const ddl of corrected) {
+      client(ddl.replaceAll('corrected.', fixed + '.').replace('FROM pypi.pypi', 'FROM ' + db + '.pypi'));
+    }
+    const targets = [db + '.' + short, fixed + '.' + short];
+    for (const target of targets) client('SYSTEM STOP MERGES ' + target);
     const settings = ['--optimize_on_insert=' + optimize];
-    client('INSERT INTO ' + db + '.pypi FORMAT JSONEachRow', settings,
-      events.map(event => JSON.stringify(event)).join('\n') + '\n');
+    function insert(events) {
+      client('INSERT INTO ' + db + '.pypi FORMAT JSONEachRow', settings,
+        events.map(event => JSON.stringify(event)).join('\n') + '\n');
+    }
+    for (const block of reversed ? [right, left] : [[...left, ...right]]) insert(block);
+    const run = { optimize, first: snapshot(db, requests, reversed ? 2 : 1),
+      firstTyped: snapshot(fixed, requests, reversed ? 2 : 1) };
+    if (!reversed) insert(extra);
+    run.parts = parts(targets);
+    merge(targets);
+    run.merged = { parts: parts(targets), original: snapshot(db, requests), typed: snapshot(fixed, requests) };
     const [audit] = rows('SELECT count() AS events FROM ' + db + '.pypi');
-    assert.equal(+audit.events, events.length);
-    result[db] = { optimize, audit, ...snapshot(db, requests) };
+    assert.equal(+audit.events, left.length + right.length + (reversed ? 0 : extra.length));
+    result[db] = { ...run, audit };
   }
   return result;
 }

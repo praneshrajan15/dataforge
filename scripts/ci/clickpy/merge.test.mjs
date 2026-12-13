@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import test from 'node:test';
-import { createFixture, measure, merge, sourceInfo, stop, load, recover, singleInsert } from './fixture.mjs';
+import { createFixture, measure, merge, sourceInfo, stop, load, recover, layouts } from './fixture.mjs';
 
 const day = '2026-01-14';
 const wheel = 'bdist_wheel';
@@ -103,6 +103,23 @@ function observe(phase, bag, compacted) {
   return report;
 }
 
+function compareLayout(reads, expected, expectLoss) {
+  for (const [i, read] of reads.entries()) {
+    const truth = expected[i].expected;
+    const { project, date, version, type } = read.request;
+    const affected = !date && !version && project !== 'pure';
+    if (affected && expectLoss) {
+      assert.notDeepEqual(read.grid, truth);
+      if (!type) {
+        const sum = grid => Object.values(grid).reduce((a, b) => a + b, 0);
+        assert.equal(sum(read.grid), sum(truth));
+      }
+    } else {
+      assert.deepEqual(read.grid, truth);
+    }
+  }
+}
+
 test('pinned reader loses the split on merge, both native controls preserve it', () => {
   try {
     receipt.engine = createFixture();
@@ -116,21 +133,11 @@ test('pinned reader loses the split on merge, both native controls preserve it',
     assertCompacted(before, after);
     const requests = after.reads.map(row => row.request);
     receipt.recovery = recover(requests);
-    receipt.layout = singleInsert(original, requests);
     for (const [i, row] of after.reads.entries()) {
       const { rawrebuild, finerrollup, damagedcopy } = receipt.recovery;
       assert.deepEqual(rawrebuild.reads[i].grid, row.expected);
       assert.deepEqual(finerrollup.reads[i].grid, row.expected);
       assert.deepEqual(damagedcopy.reads[i].grid, row.reader);
-      for (const run of Object.values(receipt.layout)) {
-        const read = run.reads[i];
-        read.agrees = Object.keys({ ...read.grid, ...row.expected })
-          .every(key => read.grid[key] === row.expected[key]);
-        if (!row.request.type) {
-          const sum = grid => Object.values(grid).reduce((a, b) => a + b, 0);
-          assert.equal(sum(read.grid), sum(row.expected));
-        }
-      }
     }
     stop();
     load(extra);
@@ -138,6 +145,19 @@ test('pinned reader loses the split on merge, both native controls preserve it',
     merge();
     const next = observe('new event and second compaction', [...original, ...extra], true);
     assertCompacted({ parts: receipt.beforeNextMerge }, next);
+    receipt.layout = layouts(left, right, extra, requests);
+    for (const [name, run] of Object.entries(receipt.layout)) {
+      const expected = name === 'backwards' ? after.reads : next.reads;
+      assertCompacted(run, run.merged);
+      compareLayout(run.first.reads, before.reads, name === 'blockon');
+      compareLayout(run.firstTyped.reads, before.reads, false);
+      compareLayout(run.merged.original.reads, expected, true);
+      compareLayout(run.merged.typed.reads, expected, false);
+      console.log(name, JSON.stringify({ before: run.first.reads[1].grid,
+        after: run.merged.original.reads[1].grid, typed: run.merged.typed.reads[1].grid }));
+    }
+    console.log('rebuild', JSON.stringify(Object.fromEntries(Object.entries(receipt.recovery)
+      .map(([name, result]) => [name, result.reads[1].grid]))));
     receipt.verdict = 'query divergence reproduced with both native controls intact';
   } finally {
     writeFileSync('/tmp/query-receipt.json', JSON.stringify(receipt, null, 2) + '\n');
