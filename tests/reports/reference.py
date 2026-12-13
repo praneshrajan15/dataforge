@@ -31,7 +31,7 @@ def native(case: Path, dsn: str) -> bytes:
             SELECT p.series, p.period,
                 CASE
                 WHEN p.series='mean4' AND w.n=4 AND mod(w.delta,4)=0
-                    THEN p.value+w.delta/4
+                    THEN p.value+(w.delta/4)::bigint
                 WHEN p.series='mean4' THEN NULL
                 WHEN p.series='sa' THEN p.value+f.value
                 WHEN p.series='nsa' THEN f.value
