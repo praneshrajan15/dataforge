@@ -119,14 +119,25 @@ export async function open(page, record, dir, phase, project, options = {}) {
     await page.addInitScript(observeCanvas);
     page.on('pageerror', e => { console.error(e.message); record.errors.push(e.message); });
   } else assert.equal(page.url(), address);
+  const suggestions = page.waitForResponse(res => new URL(res.url()).pathname === '/packages',
+    { timeout: 18000 });
   const response = options.reload ? await page.reload() : await page.goto(address);
   assert.equal(response.status(), 200);
+  const search = await suggestions;
+  assert.equal(search.status(), 200);
+  const result = await search.json();
+  assert.equal(result.query, project);
+  assert.ok(result.response.some(item => item.project === project));
   const view = await capture(page, record, dir, phase, { labelsOnly: !!options.labelsOnly,
-    navigation: options.reload ? 'reload' : 'new context', cache: response.headers()['cache-control'] });
+    navigation: options.reload ? 'reload' : 'new context', search: search.status(),
+    cache: response.headers()['cache-control'] });
   assert.equal(page.url(), address);
   assert.equal(record.requests.length - count, 1, 'expected one fresh chart query');
   const query = record.requests[view.request];
   assert.equal(query.params.param_package_name, project);
+  assert.equal(query.params.param_version, '1');
+  assert.equal(query.params.param_min_date, '2026-01-13');
+  assert.equal(query.params.param_max_date, '2026-01-15');
   assert.equal(query.route.endsWith('_by_country'), Boolean(options.country));
   return view;
 }

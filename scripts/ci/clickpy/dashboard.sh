@@ -12,7 +12,7 @@ for item in reference/src/*; do
   esac
   cp -R "$item" "$app/src/"
 done
-cp -R reference/src/app/{dashboard,globals.css} "$app/src/app/"
+cp -R reference/src/app/{dashboard,packages,globals.css} "$app/src/app/"
 cp scripts/ci/clickpy/{fixture,dashboard-db,dashboard-read,dashboard.test}.mjs "$app/probe/"
 cp reference/scripts/create_tables.sh reference/src/utils/clickhouse.js "$app/probe/"
 cp "$(command -v node)" "$app/probe/node"

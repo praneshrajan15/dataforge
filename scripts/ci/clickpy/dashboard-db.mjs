@@ -26,7 +26,7 @@ export async function prepare() {
   assert.equal(await step("SELECT count() FROM system.databases WHERE name IN ('pypi','github')"), '0');
   await step('CREATE DATABASE pypi');
   for (const stmt of sourceInfo.sqlDefinition) await step(stmt);
-  for (const start of [118, 130, 153, 166, 230, 243, 311, 325, 383, 398, 414, 429]) {
+  for (const start of [33, 42, 118, 130, 153, 166, 230, 243, 311, 325, 383, 398, 414, 429]) {
     await step(definition(start));
   }
   // Local metadata for the surrounding widgets. No real projects, accounts or telemetry.
