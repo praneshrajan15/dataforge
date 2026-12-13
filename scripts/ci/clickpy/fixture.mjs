@@ -21,8 +21,14 @@ function pinned(name) {
 
 const ddl = pinned('create_tables.sh');
 const js = pinned('clickhouse.js');
-const sqlDefinition = [ddl(15, 27), ddl(87, 95), ddl(98, 112), ddl(268, 278),
-  ddl(282, 304), ddl(350, 361), ddl(365, 377)];
+// Each selected SQL block ends immediately before its shell delimiter.
+function definition(start) {
+  const block = ddl(start, start + 30).split("\n'\n")[0];
+  assert.ok(!block.includes("'") && block.startsWith('CREATE '));
+  assert.ok(block.split('\n').length < 30);
+  return block;
+}
+const sqlDefinition = [15, 87, 98, 268, 282, 350, 365].map(definition);
 const short = 'pypi_downloads_per_day_by_version_by_installer_by_type';
 const country = short + '_by_country';
 const daily = 'pypi_downloads_per_day';
