@@ -118,7 +118,22 @@ def create(identity: Identity, dsn: str) -> FastAPI:
 
     @app.get("/healthz")
     def health():
-        return {"status": "up"}
+        return {"status": "up", "commit": os.getenv("REPORT_COMMIT", "development")}
+
+    @app.get("/readyz")
+    def ready():
+        try:
+            with psycopg.connect(dsn, connect_timeout=3) as db:
+                db.execute("SET LOCAL statement_timeout='2s'")
+                db.execute("SELECT tenant,scope,request FROM coordination.task LIMIT 0")
+                if db.execute("""SELECT current_user='report_control' AND
+                    NOT has_table_privilege('coordination.event','UPDATE')""").fetchone() != (
+                    True,
+                ):
+                    raise HTTPException(503, "Database role unavailable")
+        except psycopg.Error as exc:
+            raise HTTPException(503, "Database unavailable") from exc
+        return {"ready": True}
 
     @app.get("/api/session")
     def config():

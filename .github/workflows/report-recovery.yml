@@ -3,6 +3,8 @@ on:
   push:
     branches: [codex/report-recovery, main]
     paths:
+      - 'pyproject.toml'
+      - 'dataforge/cli/__init__.py'
       - 'dataforge/reports/**'
       - 'dataforge/cli/report.py'
       - 'tests/reports/**'
@@ -25,15 +27,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm install --no-audit --ignore-scripts --no-fund
+      - run: npm ci --no-audit --ignore-scripts --no-fund
       - run: npm run build
       - run: node smoke.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
+  packaging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: console-lock
-          path: services/reports/ui/package-lock.json
-          retention-days: 2
+          persist-credentials: false
+      - name: Compile infrastructure without an Azure session
+        run: |
+          az bicep build --file services/reports/infra/service.bicep --stdout > /dev/null
+          az bicep build --file services/reports/infra/database.bicep --stdout > /dev/null
+      - name: Exercise non-root service image
+        run: |
+          git archive HEAD services/reports | docker build --build-arg COMMIT="$GITHUB_SHA" -f services/reports/Control.Dockerfile -t control -
+          id=$(cat /proc/sys/kernel/random/uuid)
+          docker run --rm -d --name control --read-only --tmpfs /tmp --cap-drop=ALL -p 127.0.0.1:8000:8000 \
+            -e REPORT_CONTROL_DSN=host=localhost -e REPORT_BROWSER="$id" -e REPORT_TENANT="$id" -e REPORT_AUDIENCE="$id" control
+          trap 'docker stop control' EXIT
+          curl --retry 12 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:8000/healthz | grep "$GITHUB_SHA"
+          curl -fsS http://127.0.0.1:8000/ | grep 'main.js'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/readyz)" = 503
+      - name: Exercise installed runner without write access to source
+        run: |
+          git archive HEAD dataforge pyproject.toml LICENSE README.md services/reports/Runner.Dockerfile | docker build -f services/reports/Runner.Dockerfile -t runner -
+          docker run --rm --network none --read-only --tmpfs /tmp --cap-drop=ALL \
+            -v "$PWD/tests/reports/cases/weekly:/input:ro" runner simulate /input | grep '204000'
   replay:
     runs-on: ubuntu-latest
     timeout-minutes: 12

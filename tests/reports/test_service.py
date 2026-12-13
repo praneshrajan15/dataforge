@@ -62,6 +62,7 @@ def site(monkeypatch):
 
 def test_authorization(site):
     client, post, token, p = site
+    assert client.get("/readyz").is_success
     assert client.get("/api/status").status_code == 401
     assert client.get("/api/status", headers=token("Runner")).status_code == 403
     for changes in [
