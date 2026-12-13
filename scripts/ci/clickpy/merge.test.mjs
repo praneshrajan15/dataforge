@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import test from 'node:test';
-import { createFixture, measure, merge, sourceInfo, stop, load } from './fixture.mjs';
+import { createFixture, measure, merge, sourceInfo, stop, load, recover, singleInsert } from './fixture.mjs';
 
 const day = '2026-01-14';
 const wheel = 'bdist_wheel';
@@ -114,6 +114,24 @@ test('pinned reader loses the split on merge, both native controls preserve it',
     merge();
     const after = observe('compacted', original, true);
     assertCompacted(before, after);
+    const requests = after.reads.map(row => row.request);
+    receipt.recovery = recover(requests);
+    receipt.layout = singleInsert(original, requests);
+    for (const [i, row] of after.reads.entries()) {
+      const { rawrebuild, finerrollup, damagedcopy } = receipt.recovery;
+      assert.deepEqual(rawrebuild.reads[i].grid, row.expected);
+      assert.deepEqual(finerrollup.reads[i].grid, row.expected);
+      assert.deepEqual(damagedcopy.reads[i].grid, row.reader);
+      for (const run of Object.values(receipt.layout)) {
+        const read = run.reads[i];
+        read.agrees = Object.keys({ ...read.grid, ...row.expected })
+          .every(key => read.grid[key] === row.expected[key]);
+        if (!row.request.type) {
+          const sum = grid => Object.values(grid).reduce((a, b) => a + b, 0);
+          assert.equal(sum(read.grid), sum(row.expected));
+        }
+      }
+    }
     stop();
     load(extra);
     receipt.beforeNextMerge = measure('part census', [], []).parts;

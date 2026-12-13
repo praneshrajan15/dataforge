@@ -133,10 +133,15 @@ function capture(db, params) {
   return { ...call, route };
 }
 
-function observeRequest(request) {
+function parameters(request) {
   const { date = '2026-01-14', version = '1', type, project } = request;
   const tomorrow = new Date(Date.parse(date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-  const params = { package_name: project, version, min_date: date, max_date: tomorrow, type };
+  return { package_name: project, version, min_date: date, max_date: tomorrow, type };
+}
+
+function observeRequest(request) {
+  const params = parameters(request);
+  const { package_name: project, version, min_date: date, type } = params;
   const normal = capture('pypi', params);
   const native = capture('corrected', params);
   const filtered = capture('pypi', { ...params, country_code: 'IN' });
@@ -163,4 +168,57 @@ export function measure(phase, samples, types) {
     WHERE date = '2026-01-14' GROUP BY project`);
   const totals = Object.fromEntries(counts.map(({ project, n }) => [project, +n]));
   return { phase, parts: census, daily: totals, reads };
+}
+
+// All of these targets start empty AFTER the source has been compacted.
+// A database name selects a private copy of the table for the same reader.
+function snapshot(db, requests) {
+  const target = db + '.' + short;
+  const [definition] = rows(`SELECT sorting_key, create_table_query FROM system.tables
+    WHERE database = {db:String} AND name = {t:String}`, { db, t: short });
+  const active = rows(`SELECT name, rows, level FROM system.parts WHERE active AND
+    database = {db:String} AND table = {t:String}`, { db, t: short });
+  assert.equal(active.length, 1, 'expected one non-merged input part for ' + target);
+  const reads = requests.map(request => {
+    const call = capture(db, parameters(request));
+    return { request, route: call.route, sqlHash: digest(call.sql), grid: grid(rows(call.sql, call.bind)) };
+  });
+  return { definition, active, reads };
+}
+
+export function recover(requests) {
+  const groups = 'project, version, date, installer, type';
+  const variants = [
+    ['damagedcopy', short, 'sum(count)'],
+    ['finerrollup', country, 'sum(count)'],
+    ['rawrebuild', 'pypi', 'count()'],
+  ];
+  const result = {};
+  for (const [db, source, expression] of variants) {
+    client('CREATE DATABASE ' + db);
+    client(corrected[0].replace('corrected.', db + '.'));
+    const statement = `INSERT INTO ${db}.${short} SELECT ${groups}, ${expression} AS n
+      FROM pypi.${source} GROUP BY ${groups}`;
+    client(statement);
+    result[db] = { statement, ...snapshot(db, requests) };
+  }
+  return result;
+}
+
+export function singleInsert(events, requests) {
+  const result = {};
+  for (const [db, optimize] of [['blockon', 1], ['blockoff', 0]]) {
+    client('CREATE DATABASE ' + db);
+    for (const ddl of [sqlDefinition[0], sqlDefinition[3], sqlDefinition[4]]) {
+      client(ddl.replaceAll('pypi.', db + '.'));
+    }
+    client('SYSTEM STOP MERGES ' + db + '.' + short);
+    const settings = ['--optimize_on_insert=' + optimize];
+    client('INSERT INTO ' + db + '.pypi FORMAT JSONEachRow', settings,
+      events.map(event => JSON.stringify(event)).join('\n') + '\n');
+    const [audit] = rows('SELECT count() AS events FROM ' + db + '.pypi');
+    assert.equal(+audit.events, events.length);
+    result[db] = { optimize, audit, ...snapshot(db, requests) };
+  }
+  return result;
 }
