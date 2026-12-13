@@ -27,6 +27,7 @@ class Enrollment(Message):
     runner: UUID
     client: UUID
     cadence: int | None = Field(default=None, ge=60, le=86400, strict=True)
+    automatic: StrictBool = False
 
 
 class Pause(Message):
@@ -152,7 +153,7 @@ def create(identity: Identity, dsn: str) -> FastAPI:
                 "SELECT paused FROM coordination.org WHERE tenant=%s", (actor.tenant,)
             ).fetchone()
             feeds = db.execute(
-                """SELECT b.scope,b.alias,b.revoked,b.cadence,t.action,t.result,t.queued,t.finished,t.attempts,
+                """SELECT b.scope,b.alias,b.revoked,b.cadence,b.automatic,t.action,t.result,t.queued,t.finished,t.attempts,
                 t.finished IS NOT NULL AND t.finished + b.cadence * interval '1 second' < clock_timestamp() AS overdue,
                 CASE WHEN t.result IS NULL AND t.deadline > clock_timestamp() THEN 'working'
                 WHEN t.result IS NULL AND t.lease IS NOT NULL THEN 'interrupted'
@@ -178,11 +179,21 @@ def create(identity: Identity, dsn: str) -> FastAPI:
     @app.post("/api/enroll")
     def enroll(item: Enrollment, actor: Principal):
         actor.require("Report.Admin")
+        if item.automatic and item.cadence is None:
+            raise HTTPException(422, "Automatic checks need a cadence")
         with db_for(actor, ready=False) as db:
             db.execute(
-                """INSERT INTO coordination.binding(tenant,scope,alias,runner,client,cadence)
-                VALUES (%s,%s,%s,%s,%s,%s)""",
-                (actor.tenant, item.scope, item.alias, item.runner, item.client, item.cadence),
+                """INSERT INTO coordination.binding(tenant,scope,alias,runner,client,cadence,automatic)
+                VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                (
+                    actor.tenant,
+                    item.scope,
+                    item.alias,
+                    item.runner,
+                    item.client,
+                    item.cadence,
+                    item.automatic,
+                ),
             )
             event(db, actor, "enrolled", item.scope)
         return {"enrolled": True}
@@ -256,7 +267,7 @@ def create(identity: Identity, dsn: str) -> FastAPI:
             scheduled = uuid4()
             if db.execute(
                 """INSERT INTO coordination.task(tenant,scope,request,action)
-                SELECT tenant,scope,%s,'verify' FROM coordination.binding b
+                SELECT tenant,scope,%s,CASE WHEN b.automatic THEN 'follow' ELSE 'verify' END FROM coordination.binding b
                 WHERE tenant=%s AND scope=%s AND cadence IS NOT NULL AND NOT revoked AND NOT EXISTS (
                   SELECT 1 FROM coordination.task t WHERE t.tenant=b.tenant AND t.scope=b.scope
                   AND (t.finished IS NULL OR t.finished > clock_timestamp()-b.cadence * interval '1 second')

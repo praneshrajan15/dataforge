@@ -6,12 +6,13 @@ from uuid import UUID
 
 import httpx
 
+from .continuous import Continuous
 from .contract import Hold, Record
 from .runner import Runner
 
 
 class Job(Record):
-    action: Literal["verify", "reconcile"]
+    action: Literal["verify", "reconcile", "follow"]
     request: UUID
     lease: UUID
 
@@ -21,7 +22,7 @@ class Worker:
 
     def __init__(
         self,
-        runner: Runner,
+        runner: Runner | Continuous,
         *,
         token: Callable[[], str] | None = None,
         transport: httpx.BaseTransport | None = None,
@@ -81,9 +82,13 @@ class Worker:
         try:
             if job.action == "verify":
                 result = self.local.verify()
+            elif job.action == "follow" and not isinstance(self.local, Continuous):
+                result = "held"
+            elif job.action == "follow" and not self.local.enabled():
+                result = self.local.verify()
             else:
                 result = self.local.run(authorized=permitted)
-        except Hold:
+        except (ValueError, FileNotFoundError):
             result = "held"
         if self._post("finish", {**context, "result": result}) != b'{"accepted":true}':
             raise Hold("Unacknowledged result")

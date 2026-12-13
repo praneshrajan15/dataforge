@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import click
+import httpx
 import typer
 from pydantic import ValidationError
 
+from dataforge.reports.continuous import Continuous
 from dataforge.reports.contract import Contract, Hold, reconcile
 from dataforge.reports.contract import discover as candidates
 from dataforge.reports.forecast import Forecast, compare
@@ -59,6 +62,12 @@ report_app = typer.Typer(
 
 def _emit(payload: object) -> None:
     typer.echo(json.dumps(payload, sort_keys=True))
+
+
+def _runner(folder: Path) -> Runner | Continuous:
+    if (folder / "recurring.json").exists() or (folder / ".runner" / "series.json").exists():
+        return Continuous(folder)
+    return Runner(folder)
 
 
 @report_app.command()
@@ -173,6 +182,9 @@ def investigate(folder: Path, approved_model: Path | None = None) -> None:
 @report_app.command("inspect")
 def inspect_report(folder: Path) -> None:
     """Inspect local grant and journal status without contacting a recipient."""
+    if (folder / ".runner" / "series.json").exists():
+        _emit(Continuous(folder).inspect())
+        return
     policy = Contract.model_validate_json((folder / "contract.json").read_bytes())
     state = folder / ".runner"
     records = inspect_history(state / digest(policy.model_dump_json().encode()))
@@ -186,41 +198,86 @@ def inspect_report(folder: Path) -> None:
 @report_app.command()
 def connect(folder: Path) -> None:
     """Check the issued blob, local contract and PostgreSQL consumer in shadow mode."""
-    _emit(Runner(folder).connect())
+    _emit(_runner(folder).connect())
 
 
 @report_app.command()
 def activate(folder: Path, confirm: str = typer.Option(...)) -> None:
     """Confirm the enrollment fingerprint on this runner. No publication yet."""
-    Runner(folder).activate(confirm)
+    _runner(folder).activate(confirm)
     _emit({"mode": "active"})
 
 
 @report_app.command()
 def poll(folder: Path) -> None:
     """Claim at most one check or reconciliation via the local service binding."""
-    _emit({"state": Worker(Runner(folder)).once()})
+    _emit({"state": Worker(_runner(folder)).once()})
 
 
 @report_app.command()
 def run(folder: Path) -> None:
     """Publish or reconcile one locally approved revision."""
-    _emit({"state": Runner(folder).run()})
+    _emit({"state": _runner(folder).run()})
+
+
+@report_app.command()
+def follow(
+    folder: Path, interval: int = typer.Option(30, min=10, max=3600), once: bool = False
+) -> None:
+    """Monitor a standing mandate until disconnected. Use --once with a customer scheduler."""
+    runner = Continuous(folder)
+    if not runner.connected():
+        raise Hold("Connect the standing mandate first")
+    worker = Worker(runner) if runner.binding.coordinator else None
+    while runner.connected():
+        try:
+            if worker:
+                state = worker.once()
+            elif runner.enabled():
+                state = runner.run()
+            else:
+                state = runner.verify()
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 409:
+                state = "paused_or_lease_changed"
+            elif exc.response.status_code in (401, 403):
+                raise Hold("Workload access revoked or invalid") from None
+            else:
+                state = "unavailable"
+        except (ValueError, FileNotFoundError) as exc:
+            if once:
+                raise
+            state = "held"
+            if isinstance(exc, Hold):
+                _emit({"state": state, "reason": str(exc)})
+        except (httpx.HTTPError, TimeoutError):
+            state = "unavailable"
+        _emit({"state": state})
+        if once:
+            if state in ("held", "unresolved", "drift", "paused_or_lease_changed", "unavailable"):
+                raise typer.Exit(2)
+            return
+        time.sleep(interval)
+    _emit({"state": "disconnected"})
 
 
 @report_app.command()
 def verify(folder: Path) -> None:
     """Check the live feed and the ordinary subscriber."""
-    result = Runner(folder).verify()
+    result = _runner(folder).verify()
     _emit({"state": result})
-    if result in ("drift", "unresolved"):
+    if result in ("drift", "unresolved", "held"):
         raise typer.Exit(2)
 
 
 @report_app.command()
 def recover(folder: Path, confirm: str = typer.Option(...)) -> None:
     """Re-publish the original only after an uncontested verified delivery."""
-    runner = Runner(folder)
+    runner = _runner(folder)
+    if isinstance(runner, Continuous):
+        check = Worker(runner).authorized if runner.binding.coordinator else None
+        _emit({"state": runner.run(recover=True, authorized=check, confirmation=confirm)})
+        return
     if confirm != runner.identity:
         raise typer.BadParameter("Confirm the original enrollment identity")
     check = Worker(runner).authorized if runner.binding.coordinator else None

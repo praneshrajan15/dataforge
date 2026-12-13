@@ -13,6 +13,7 @@ CREATE TABLE coordination.binding (
     runner uuid NOT NULL,
     client uuid NOT NULL,
     cadence integer CHECK (cadence BETWEEN 60 AND 86400),
+    automatic boolean NOT NULL DEFAULT false CHECK (NOT automatic OR cadence IS NOT NULL),
     alias text NOT NULL CHECK (alias ~ '^[a-z][a-z0-9_]{0,62}$'),
     revoked boolean NOT NULL DEFAULT false,
     PRIMARY KEY (tenant,scope)
@@ -22,7 +23,7 @@ CREATE TABLE coordination.task (
     tenant uuid NOT NULL,
     scope uuid NOT NULL,
     request uuid NOT NULL,
-    action text NOT NULL CHECK (action IN ('verify','reconcile')),
+    action text NOT NULL CHECK (action IN ('verify','reconcile','follow')),
     queued timestamptz NOT NULL DEFAULT clock_timestamp(),
     lease uuid,
     deadline timestamptz,

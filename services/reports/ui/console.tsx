@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, type ReactNode } from "react"
 
-type Feed = { alias:string,scope:string,revoked:boolean,cadence:number|null,result:string|null,
+type Feed = { alias:string,scope:string,revoked:boolean,cadence:number|null,automatic:boolean,result:string|null,
   action:string|null, pending:string|null,finished:string|null,queued:string|null, attempts:number|null,overdue:boolean|null }
 type Event = { scope:string|null,at:string,action:string, actor:string, request:string|null }
 type Snapshot = { roles:string[],paused:boolean,feeds:Feed[],events:Event[] }
@@ -13,7 +13,7 @@ export function Frame({children,logout}:{children:ReactNode,logout?:()=>void}){
     <main>{children}</main></>
 }
 const meanings: Record<string,[string,string]>={
-  shadow:["Shadow mode","The reader matches the issued edition. Review the proposed changes on the runner before activation."],
+  shadow:["Shadow mode","The runner inspected the proposed release. Review its mandate and proposed changes locally before activation."],
   delivered:["Delivery verified","The runner observed the revised version and every expected value in the consumer view."],
   recovered:["Recovery verified","The runner observed the restored edition in storage and at the reader."],
   replayed:["Import verified","The reader caught up to the authorized CSV. The stored file stayed unchanged."],
@@ -101,6 +101,7 @@ export function Console({call,logout}:{call:Call,logout:()=>void}){
           <dl><dt>Last request</dt><dd>{f.action || "None"} {f.queued && " · "+time(f.queued)}</dd>
             <dt>Finished</dt><dd>{time(f.finished)}</dd>
             <dt>Check interval</dt><dd>{f.cadence?f.cadence+" seconds":"On request"}</dd>
+            <dt>Schedule</dt><dd>{f.automatic?"Follow signed releases within the local mandate":f.cadence?"Verification only":"Manual requests"}</dd>
             <dt>Evidence</dt><dd>Retained locally under customer policy</dd></dl>
           {editor && !f.revoked && <div className="actions">
             <button className="primary" disabled={!enabled} onClick={()=>request("verify")}>Check delivery</button>
@@ -115,13 +116,20 @@ export function Console({call,logout}:{call:Call,logout:()=>void}){
       {admin && <details className="box"><summary>Enroll a runner</summary><form onSubmit={e=>{
         e.preventDefault()
         const input=Object.fromEntries(new FormData(e.currentTarget))
-        void send("enroll",{...input,cadence:Number(input.cadence)||null},"Pair this scope with the specified workload identity?")
+        const automatic=input.automatic==="on"
+        void send("enroll",{...input,automatic,cadence:Number(input.cadence)||null},automatic?
+          "Schedule checks and repairs under the runner’s local mandate? A connected runner stays in shadow until local activation.":
+          "Pair this scope with the specified workload identity?")
       }}>
         <label>Report alias<input name="alias" pattern="[a-z][a-z0-9_]{0,62}" required/></label>
         <label>Local scope ID<input name="scope" required/></label>
         <label>Runner object ID<input name="runner" required/></label>
         <label>Runner client ID<input name="client" required/></label>
         <label>Optional check interval in seconds<input name="cadence" type="number" min="60" max="86400"/></label>
+        <label className="follow"><input name="automatic" type="checkbox"
+          onChange={e=>{const interval=e.currentTarget.form?.elements.namedItem("cadence")
+            if(interval instanceof HTMLInputElement)interval.required=e.currentTarget.checked}}/>
+          Follow signed releases and run locally authorized repairs at this interval</label>
         <button disabled={busy}>Enroll</button>
       </form></details>}
       <section><h2>Recent activity</h2>
