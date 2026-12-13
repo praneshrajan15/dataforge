@@ -1,0 +1,411 @@
+"""Customer-side recurring report control. One explicit enrollment, many bounded releases."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from pydantic import Field
+
+from dataforge.transactions.files import atomic_write_bytes, source_path_lock
+
+from .blob import AzureFeed
+from .contract import Contract, Hold, Record
+from .publication import Edition, Hash, VersionStore, execute, inspect_history
+from .receiver import Reader, Receiver, parse
+from .series import (
+    MAX_PACKET,
+    Head,
+    Mandate,
+    ObservationPacket,
+    RevisionPlan,
+    advance,
+    authenticate,
+    compile_revision,
+)
+from .stage import digest
+
+
+class Pending(Record):
+    packet: Hash
+    predecessor: str
+    predecessor_hash: Hash
+    reader_version: str
+    plan: Hash
+    edits: int = Field(ge=0, le=10000)
+    restoring: bool = False
+
+
+class Ledger(Record):
+    owner: Hash
+    completed: tuple[Head, ...] = Field(default=(), max_length=10000)
+    pending: Pending | None = None
+
+    @property
+    def last(self) -> Head | None:
+        return self.completed[-1] if self.completed else None
+
+
+class Cursor(Record):
+    data: Ledger
+    checksum: Hash
+
+
+class Continuous:
+    """A durable local feed with exactly one in-flight operation."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder.resolve(strict=True)
+        self.state = self.folder / ".runner"
+        self.path = self.state / "series.json"
+        self.packet_path = self.folder / "latest.dfr"
+        self.identity = self._identity()
+        self.policy = Contract.model_validate_json(self._file("contract.json"))
+        self.binding = Mandate.model_validate_json(self._file("recurring.json"))
+        self.binding.check_template(self.policy)
+        self.import_dsn = os.environ["DATAFORGE_IMPORT_DSN"]
+        self.read_dsn = os.environ["DATAFORGE_READ_DSN"]
+        if (
+            self.identity != self._identity()
+            or self.state.is_symlink()
+            or self.path.is_symlink()
+            or self.import_dsn == self.read_dsn
+            or (self.folder / "binding.json").exists()
+        ):
+            raise Hold("Separate the feed, identities and local state")
+
+    def _file(self, name: str, limit: int = MAX_PACKET) -> bytes:
+        path = self.folder / name
+        if path.is_symlink() or not path.is_file():
+            raise Hold("Missing or redirected series input")
+        with path.open("rb") as file:
+            body = file.read(limit + 1)
+        if len(body) > limit:
+            raise Hold("Oversized series input")
+        return body
+
+    def _identity(self) -> str:
+        documents = [self._file("recurring.json", 65536), self._file("contract.json")]
+        documents.extend(
+            os.environ[k].encode() for k in ("DATAFORGE_IMPORT_DSN", "DATAFORGE_READ_DSN")
+        )
+        return digest(("series-v1:" + "".join(map(digest, documents))).encode())
+
+    def _storage(self) -> VersionStore:
+        b = self.binding
+        return AzureFeed(b.account, b.container, b.name, str(b.client_id))
+
+    def _reader(self) -> Reader:
+        return Reader(self.read_dsn)
+
+    def _grant(self) -> bool:
+        try:
+            return (
+                self._identity() == self.identity
+                and datetime.now(UTC) < self.binding.expires
+                and not self.state.is_symlink()
+                and not self.path.is_symlink()
+                and not (self.folder / "binding.json").exists()
+            )
+        except (OSError, KeyError, ValueError):
+            return False
+
+    def connected(self) -> bool:
+        try:
+            return (
+                self._grant()
+                and self._file(".runner/connected", 64) == self.identity.encode()
+                and self.path.is_file()
+            )
+        except (OSError, ValueError):
+            return False
+
+    def enabled(self) -> bool:
+        try:
+            return self.connected() and self._file(".runner/active", 64) == self.identity.encode()
+        except (OSError, ValueError):
+            return False
+
+    def _load(self) -> Ledger:
+        saved = Cursor.model_validate_json(self._file(".runner/series.json", 16 * 1024 * 1024))
+        data = saved.data
+        if data.owner != self.identity or digest(data.model_dump_json().encode()) != saved.checksum:
+            raise Hold("Damaged checkpoint or changed standing mandate")
+        spent = 0
+        for i, h in enumerate(data.completed, 1):
+            spent += h.edits
+            if i != h.number or spent != h.spent or spent > self.binding.total_edits:
+                raise Hold("Invalid cumulative history")
+        return data
+
+    def _save(self, data: Ledger) -> None:
+        saved = Cursor(data=data, checksum=digest(data.model_dump_json().encode()))
+        atomic_write_bytes(self.path, saved.model_dump_json().encode())
+
+    def _packet(self) -> tuple[ObservationPacket, str]:
+        raw = self._file("latest.dfr")
+        return authenticate(raw, self.binding, self.policy), digest(raw)
+
+    def _before(
+        self, storage: VersionStore, p: ObservationPacket, ledger: Ledger, index: int
+    ) -> tuple[Edition, Edition]:
+        base = storage.get(p.base_version)
+        last = ledger.last
+        if last and last.index == index:
+            before = storage.get(last.version)
+            if before.version != last.version or digest(before.body) != last.sha256:
+                raise Hold("Cannot verify the previous delivery")
+        else:
+            before = base
+        return base, before
+
+    def _plan(
+        self, storage: VersionStore, p: ObservationPacket, packet: str, ledger: Ledger
+    ) -> tuple[RevisionPlan, Pending]:
+        last = ledger.last
+        index = advance(self.binding, p, last, datetime.now(UTC))
+        base, before = self._before(storage, p, ledger, index)
+        plan = compile_revision(
+            self.binding, self.policy, p, index, base, before, last.spent if last else 0
+        )
+        if ledger.pending:
+            parent = ledger.pending.reader_version
+        else:
+            if storage.current() != before:
+                raise Hold("Competing publisher version")
+            view = self._reader().read(self.policy.feed)
+            parent = before.version
+            if not view.matches(before.version, parse(before.body)):
+                if not last or last.index == index:
+                    raise Hold("Consumer no longer matches the last verified delivery")
+                prior = storage.get(last.version)
+                if (
+                    prior.version != last.version
+                    or digest(prior.body) != last.sha256
+                    or not view.matches(last.version, parse(prior.body))
+                ):
+                    raise Hold("Unrecognized consumer version")
+                parent = last.version
+        if parent != before.version and (not last or parent != last.version or last.index == index):
+            raise Hold("Unapproved subscription predecessor")
+        pending = Pending(
+            packet=packet,
+            predecessor=before.version,
+            predecessor_hash=digest(before.body),
+            reader_version=parent,
+            plan=plan.permit.policy,
+            edits=plan.edits,
+        )
+        if ledger.pending and ledger.pending != pending:
+            raise Hold("Finish the in-flight operation with its original signed packet")
+        return plan, pending
+
+    def connect(self) -> dict[str, object]:
+        """Establish the shadow preview, including issuer and consumer coverage."""
+        if not self._grant() or (self.state / "active").exists():
+            raise Hold("Invalid grant or already active")
+        self.state.mkdir(mode=0o700, exist_ok=True)
+        with source_path_lock(self.path):
+            if self.path.exists():
+                ledger = self._load()
+            else:
+                if (
+                    (self.state / "connected").exists()
+                    or (self.state / "cycles").exists()
+                    or (self.state / "reservations.json").exists()
+                ):
+                    raise Hold("Cannot initialize over existing state")
+                ledger = Ledger(owner=self.identity)
+            p, packet = self._packet()
+            if ledger.pending and ledger.pending.restoring:
+                if ledger.pending.packet != packet:
+                    raise Hold("Recover against the recorded packet")
+                edits = ledger.pending.edits
+            elif ledger.last and ledger.last.packet == packet and not ledger.pending:
+                if self.verify() not in ("delivered", "unchanged", "recovered", "replayed"):
+                    raise Hold("Verify the current operation before reconnecting")
+                edits = 0
+            else:
+                plan, _ = self._plan(self._storage(), p, packet, ledger)
+                edits = plan.edits
+            if not self.path.exists():
+                self._save(ledger)
+            atomic_write_bytes(self.state / "connected", self.identity.encode())
+            return {
+                "mode": "shadow",
+                "identity": self.identity,
+                "feed": p.feed,
+                "next": p.number,
+                "edits": edits,
+                "allowance": self.binding.total_edits,
+                "expires": self.binding.expires.isoformat(),
+                "spent": ledger.last.spent if ledger.last else 0,
+            }
+
+    def activate(self, confirm: str) -> None:
+        if not self.connected() or confirm != self.identity:
+            raise Hold("Confirm the connected standing mandate")
+        self._load()
+        atomic_write_bytes(self.state / "active", confirm.encode())
+
+    def inspect(self) -> dict[str, object]:
+        data = self._load()
+        return {
+            "feed": self.policy.feed,
+            "mode": "active" if self.enabled() else "shadow",
+            "sequence": len(data.completed),
+            "latest": data.last.model_dump(mode="json") if data.last else None,
+            "pending": data.pending.model_dump() if data.pending else None,
+            "remaining_edits": self.binding.total_edits - (data.last.spent if data.last else 0),
+            "remaining_releases": self.binding.max_releases - len(data.completed),
+        }
+
+    def _confirmed(self, storage: VersionStore, head: Head) -> bool:
+        live = storage.current()
+        return (
+            live.version == head.version
+            and digest(live.body) == head.sha256
+            and self._reader().read(self.policy.feed).matches(live.version, parse(live.body))
+            and storage.current() == live
+        )
+
+    def verify(self) -> str:
+        if not self.connected():
+            raise Hold("Disconnected or expired")
+        ledger = self._load()
+        if ledger.pending:
+            return "unresolved"
+        p, packet = self._packet()
+        storage = self._storage()
+        if ledger.last and ledger.last.packet == packet:
+            if not self._confirmed(storage, ledger.last):
+                return "drift"
+            if datetime.now(UTC) >= p.observed + timedelta(seconds=self.binding.max_age_seconds):
+                return "held"
+            return ledger.last.result
+        self._plan(storage, p, packet, ledger)
+        return "unresolved" if self.enabled() else "shadow"
+
+    def run(
+        self,
+        *,
+        recover: bool = False,
+        authorized: Callable[[], bool] | None = None,
+        confirmation: str | None = None,
+    ) -> str:
+        """The only write path. Resume the exact reserved intent before accepting another packet."""
+        if not self.enabled() or (self.binding.coordinator and authorized is None):
+            raise Hold("Activation and any required lease must be current")
+        with source_path_lock(self.path):
+            data = self._load()
+            p, packet = self._packet()
+
+            def active() -> bool:
+                try:
+                    fresh = datetime.now(UTC) < p.observed + timedelta(
+                        seconds=self.binding.max_age_seconds
+                    )
+                    return (
+                        self.enabled()
+                        and (recover or fresh)
+                        and digest(self._file("latest.dfr")) == packet
+                        and (authorized is None or authorized())
+                        and self.enabled()
+                    )
+                except (OSError, ValueError):
+                    return False
+
+            if not active():
+                raise Hold("Expired evidence or revoked authority")
+            storage = self._storage()
+            last = data.last
+            if recover:
+                if (
+                    not self.binding.allow_recovery
+                    or not last
+                    or last.packet != packet
+                    or confirmation != packet
+                    or last.result != "delivered"
+                    or not last.shared_predecessor
+                    or data.pending
+                    and not data.pending.restoring
+                ):
+                    raise Hold(
+                        "Recovery requires the latest delivered packet and a separate confirmation"
+                    )
+                previous = Ledger(owner=self.identity, completed=data.completed[:-1])
+                base, before = self._before(storage, p, previous, last.index)
+                plan = compile_revision(
+                    self.binding, self.policy, p, last.index, base, before, last.spent - last.edits
+                )
+                pending = Pending(
+                    packet=packet,
+                    predecessor=before.version,
+                    predecessor_hash=digest(before.body),
+                    reader_version=last.version,
+                    plan=plan.permit.policy,
+                    edits=last.edits,
+                    restoring=True,
+                )
+                if data.pending and pending != data.pending:
+                    raise Hold("Unrelated recovery")
+                if not data.pending and not self._confirmed(storage, last):
+                    raise Hold("The delivered revision is no longer current")
+            elif last and last.packet == packet and data.pending is None:
+                if not self._confirmed(storage, last):
+                    raise Hold("Live report differs from verified head")
+                return last.result
+            else:
+                plan, pending = self._plan(storage, p, packet, data)
+            work = self.state / "cycles" / packet
+            if not data.pending:
+                if not active():
+                    raise Hold("Authority changed before reservation")
+                self._save(data.model_copy(update={"pending": pending}))
+            subscriber = None
+            if not recover and pending.reader_version != pending.predecessor:
+                subscriber = storage.get(pending.reader_version)
+                if (
+                    not last
+                    or subscriber.version != last.version
+                    or digest(subscriber.body) != last.sha256
+                ):
+                    raise Hold("Subscriber predecessor changed")
+            result = execute(
+                work,
+                plan.contract,
+                plan.source,
+                storage,
+                Receiver(self.import_dsn),
+                self._reader(),
+                plan.permit,
+                active=active,
+                recover=recover,
+                subscriber=subscriber,
+            )
+            history = inspect_history(work)
+            version = history[-1]["version"] if history else pending.predecessor
+            live = storage.get(version)
+            head = Head(
+                number=p.number,
+                packet=packet,
+                observed=p.observed,
+                index=plan.index,
+                base_version=p.base_version,
+                base_sha256=p.base_sha256,
+                version=version,
+                sha256=digest(live.body),
+                result=result,
+                shared_predecessor=pending.reader_version == pending.predecessor,
+                edits=plan.edits,
+                spent=(
+                    last.spent if recover and last else (last.spent if last else 0) + plan.edits
+                ),
+            )
+            if live.version != version or not active() or not self._confirmed(storage, head):
+                raise Hold("Recipient changed before checkpoint")
+            retained = data.completed[:-1] if recover else data.completed
+            self._save(Ledger(owner=self.identity, completed=(*retained, head)))
+            return result

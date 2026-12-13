@@ -103,6 +103,7 @@ def execute(
     *,
     active: Callable[[], bool],
     recover: bool = False,
+    subscriber: Edition | None = None,
 ) -> str:
     """Serialize a revision locally. Resume only effects attributable to this intent."""
 
@@ -141,6 +142,52 @@ def execute(
             raise Hold("Cannot verify original version")
         plan = reconcile(policy, before.body, source)
         current = storage.current()
+        parent = subscriber or before
+        if subscriber is not None:
+            if (
+                recover
+                or permit.import_version
+                or permit.import_digest
+                or parent.version == before.version
+                or storage.get(parent.version) != parent
+            ):
+                raise Hold("Invalid earlier subscriber edition")
+            if not plan.edits:
+                # The publisher has already supplied the complete right answer.
+                # Repair only the subscriber. Never rewrite the publisher's version.
+                operation = "catchup-" + digest(
+                    _encoded([permit.policy, permit.source, parent.version, before.version])
+                )
+                if current != before:
+                    raise Hold("Publisher advanced before subscriber catch-up")
+                if not history:
+                    if not reader.read(policy.feed).matches(parent.version, parse(parent.body)):
+                        raise Hold("Consumer changed before catch-up")
+                    record("replaying", version=current.version, operation=operation)
+                if (
+                    history[-1]["state"] not in ("replaying", "replayed")
+                    or history[-1]["operation"] != operation
+                    or history[-1]["version"] != before.version
+                ):
+                    raise Hold("Conflicting subscriber catch-up")
+                if history[-1]["state"] == "replaying":
+                    check()
+                    if storage.current() != current:
+                        raise Hold("Published edition changed")
+                    importer.promote(
+                        Release(
+                            policy.feed, current.version, operation, parent.version, current.body
+                        )
+                    )
+                check()
+                if (
+                    not reader.read(policy.feed).matches(current.version, plan.values)
+                    or storage.current() != current
+                ):
+                    raise Hold("Unverified subscriber catch-up")
+                if history[-1]["state"] != "replayed":
+                    record("replayed", version=current.version, operation=operation)
+                return "replayed"
         if permit.import_version is not None or permit.import_digest is not None:
             # An import grant confers no Blob write or restore authority. The exact
             # successor must already be published and independently authorized.
@@ -203,6 +250,7 @@ def execute(
                 job=job,
                 txn=prepared.txn,
                 after=digest(prepared.body),
+                subscriber=parent.version,
                 base=before.version,
                 policy=permit.policy,
                 source=permit.source,
@@ -211,6 +259,8 @@ def execute(
         first = history[0]
         if first["state"] != "prepared":
             raise Hold("Incompatible prior operation")
+        if not recover and first.get("subscriber", before.version) != parent.version:
+            raise Hold("Consumer predecessor changed")
         if any(
             first[k] != v
             for k, v in {
@@ -253,15 +303,21 @@ def execute(
             ready = "prepared"
             payload = staged
         state = history[-1]["state"]
+        reader_before = prior if recover else parent
         if state == ready:
             if current != prior or not reader.read(policy.feed).matches(
-                prior.version, parse(prior.body)
+                reader_before.version, parse(reader_before.body)
             ):
                 raise Hold("Check concurrent publication or stale receiver")
             record(pending, operation=operation, etag=prior.etag)
             state = pending
         if state == pending:
             if current == prior:
+                check()
+                if not reader.read(policy.feed).matches(
+                    reader_before.version, parse(reader_before.body)
+                ):
+                    raise Hold("Consumer changed after preparation")
                 check()
                 storage.replace(prior, operation, payload)
                 current = storage.current()
@@ -287,7 +343,7 @@ def execute(
             if storage.current() != current:
                 raise Hold("Version changed before import")
             importer.promote(
-                Release(policy.feed, current.version, operation, prior.version, payload)
+                Release(policy.feed, current.version, operation, reader_before.version, payload)
             )
         check()
         if (
