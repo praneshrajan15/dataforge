@@ -1,0 +1,151 @@
+"""Customer-owned bindings. Only a locally activated revision may be scheduled."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from pydantic import Field
+
+from dataforge.transactions.files import atomic_write_bytes
+
+from .blob import AzureFeed
+from .contract import Contract, Hold, Record, reconcile
+from .publication import Permits, execute, inspect_history
+from .receiver import Reader, Receiver, parse
+from .stage import digest
+
+
+class Binding(Record):
+    """Public workload identifiers only. Secrets stay in the local environment."""
+
+    account: str
+    container: str
+    name: str
+    client_id: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
+    permit: Permits
+
+
+def read_inputs(folder: Path) -> tuple[Contract, bytes, bytes]:
+    """Consume only fixed local files."""
+    return (
+        Contract.model_validate_json((folder / "contract.json").read_bytes()),
+        (folder / "issued.csv").read_bytes(),
+        (folder / "source.csv").read_bytes(),
+    )
+
+
+class Runner:
+    """A local capability tied to one immutable release and one configured recipient."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder.resolve(strict=True)
+        self.policy, self.issued, self.source = read_inputs(self.folder)
+        self.binding = Binding.model_validate_json((self.folder / "binding.json").read_bytes())
+        self.state = self.folder / ".runner"
+        self.plan = reconcile(self.policy, self.issued, self.source)
+        permit = self.binding.permit
+        if (
+            permit.policy != digest(self.policy.model_dump_json().encode())
+            or permit.source != digest(self.source)
+            or permit.issued != digest(self.issued)
+            or datetime.now(UTC) >= permit.expires
+        ):
+            raise Hold("Unapproved or expired inputs")
+        self.identity = self._identity()
+        self.work = self.state / permit.policy
+
+    def _identity(self) -> str:
+        fields = [
+            (self.folder / p).read_bytes()
+            for p in ["binding.json", "issued.csv", "contract.json", "source.csv"]
+        ]
+        fields.extend(
+            os.environ[v].encode() for v in ["DATAFORGE_IMPORT_DSN", "DATAFORGE_READ_DSN"]
+        )
+        return digest("".join(digest(f) for f in fields).encode())
+
+    def _binding(self) -> AzureFeed:
+        b = self.binding
+        return AzureFeed(b.account, b.container, b.name, b.client_id)
+
+    def _reader(self) -> Reader:
+        return Reader(os.environ["DATAFORGE_READ_DSN"])
+
+    def connect(self) -> dict[str, object]:
+        """Check both ends and enrollment identity before allowing activation."""
+        storage = self._binding()
+        original = storage.get(self.binding.permit.predecessor)
+        if original.body != self.issued or original != storage.current():
+            raise Hold("Feed is no longer the approved version")
+        observation = self._reader().read(self.policy.feed)
+        if not observation.matches(original.version, parse(self.issued)):
+            raise Hold("Before image differs at reader")
+        self.state.mkdir(mode=0o700, exist_ok=True)
+        if (self.state / "active").exists():
+            raise Hold("Deactivate before re-enrollment")
+        atomic_write_bytes(self.state / "connected", self.identity.encode())
+        return {"mode": "shadow", "feed": self.policy.feed, "identity": self.identity}
+
+    def activate(self, confirm: str) -> None:
+        """Bind explicit local approval to the exact reviewed inputs and connections."""
+        if (
+            not self.binding.permit.amend
+            or self.identity != confirm
+            or (self.state / "connected").read_text() != confirm
+            or self._identity() != confirm
+        ):
+            raise Hold("Confirm the connected identity and grant")
+        atomic_write_bytes(self.state / "active", confirm.encode())
+
+    def enabled(self) -> bool:
+        """Revocation, local policy drift or endpoint drift invalidate activation."""
+        try:
+            return (
+                (self.state / "active").read_text() == self.identity == self._identity()
+                and (self.state / "connected").read_text() == self.identity
+                and datetime.now(UTC) < self.binding.permit.expires
+            )
+        except (KeyError, OSError):
+            return False
+
+    def run(self, *, recover: bool = False, authorized: Callable[[], bool] | None = None) -> str:
+        """Resume the one allowed operation. A coordinator can only narrow access."""
+        if not self.enabled():
+            raise Hold("Shadow mode or grant changed")
+
+        def active() -> bool:
+            return self.enabled() and (authorized is None or authorized())
+
+        return execute(
+            self.work,
+            self.policy,
+            self.source,
+            self._binding(),
+            Receiver(os.environ["DATAFORGE_IMPORT_DSN"]),
+            self._reader(),
+            self.binding.permit,
+            active=active,
+            recover=recover,
+        )
+
+    def verify(self) -> str:
+        """Re-open both surfaces without modifying either one."""
+        storage = self._binding()
+        live = storage.current()
+        history = inspect_history(self.work)
+        revision = history[-1] if history else {}
+        state = revision.get("state", "shadow")
+        if state not in ("recovered", "delivered", "shadow"):
+            return "unresolved"
+        target = self.plan.values if state == "delivered" else parse(self.issued)
+        if (
+            live.version != revision.get("version", self.binding.permit.predecessor)
+            or parse(live.body) != target
+            or not self._reader().read(self.policy.feed).matches(live.version, target)
+            or storage.current() != live
+        ):
+            return "drift"
+        return state
