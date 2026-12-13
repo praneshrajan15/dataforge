@@ -40,6 +40,7 @@ jobs:
           persist-credentials: false
       - name: Compile infrastructure without an Azure session
         run: |
+          az bicep build --file services/reports/infra/network.bicep --stdout > /dev/null
           az bicep build --file services/reports/infra/service.bicep --stdout > /dev/null
           az bicep build --file services/reports/infra/database.bicep --stdout > /dev/null
       - name: Exercise non-root service image
