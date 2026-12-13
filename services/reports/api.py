@@ -12,7 +12,8 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from psycopg.types.json import Jsonb
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
 
 from .auth import Actor, Identity
 
@@ -44,7 +45,16 @@ class Token(Message):
     lease: UUID
 
 
+class Progress(Message):
+    sequence: int = Field(strict=True, ge=0, le=10000)
+    remaining: int = Field(strict=True, ge=0, le=1000000)
+    releases: int = Field(strict=True, ge=0, le=10000)
+    pending: StrictBool
+    valid_until: AwareDatetime | None
+
+
 class Receipt(Token):
+    progress: Progress | None = None
     result: Literal[
         "shadow", "delivered", "recovered", "replayed", "unchanged", "drift", "unresolved", "held"
     ]
@@ -153,7 +163,8 @@ def create(identity: Identity, dsn: str) -> FastAPI:
                 "SELECT paused FROM coordination.org WHERE tenant=%s", (actor.tenant,)
             ).fetchone()
             feeds = db.execute(
-                """SELECT b.scope,b.alias,b.revoked,b.cadence,b.automatic,t.action,t.result,t.queued,t.finished,t.attempts,
+                """SELECT b.scope,b.alias,b.revoked,b.cadence,b.automatic,t.action,t.result,t.queued,t.finished,t.attempts,t.progress,
+                (t.progress->>'valid_until')::timestamptz<=clock_timestamp() AS stale,
                 t.finished IS NOT NULL AND t.finished + b.cadence * interval '1 second' < clock_timestamp() AS overdue,
                 CASE WHEN t.result IS NULL AND t.deadline > clock_timestamp() THEN 'working'
                 WHEN t.result IS NULL AND t.lease IS NOT NULL THEN 'interrupted'
@@ -315,21 +326,40 @@ def create(identity: Identity, dsn: str) -> FastAPI:
         with db_for(actor) as db:
             bound(db, actor, scope)
             row = db.execute(
-                """SELECT result,deadline>clock_timestamp() AS live FROM coordination.task
+                """SELECT result,progress,deadline>clock_timestamp() AS live FROM coordination.task
                 WHERE tenant=%s AND scope=%s AND request=%s AND lease=%s FOR UPDATE""",
                 (actor.tenant, scope, item.request, item.lease),
             ).fetchone()
-            if not row or (row["result"] is not None and row["result"] != item.result):
+            detail = item.progress.model_dump(mode="json") if item.progress else None
+            if not row or (
+                row["result"] is not None
+                and (row["result"], row["progress"]) != (item.result, detail)
+            ):
                 conflict()
             if row["result"] is None:
                 if not row["live"]:
                     conflict()
                 db.execute(
-                    """UPDATE coordination.task SET result=%s,finished=clock_timestamp()
+                    """UPDATE coordination.task SET result=%s,progress=%s,finished=clock_timestamp()
                     WHERE tenant=%s AND request=%s""",
-                    (item.result, actor.tenant, item.request),
+                    (item.result, Jsonb(detail) if detail else None, actor.tenant, item.request),
                 )
-                event(db, actor, item.result, scope, item.request)
+                action = item.result
+                if item.result in ("delivered", "replayed", "recovered", "unchanged"):
+                    previous = db.execute(
+                        """SELECT progress,result FROM coordination.task
+                        WHERE tenant=%s AND scope=%s AND request!=%s AND finished IS NOT NULL
+                        ORDER BY finished DESC LIMIT 1""",
+                        (actor.tenant, scope, item.request),
+                    ).fetchone()
+                    if (
+                        detail
+                        and previous
+                        and previous["progress"] == detail
+                        and previous["result"] == item.result
+                    ):
+                        action = "verified_again"
+                event(db, actor, action, scope, item.request)
         return {"accepted": True}
 
     public = Path(__file__).with_name("dist")

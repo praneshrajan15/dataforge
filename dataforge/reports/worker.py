@@ -41,7 +41,7 @@ class Worker:
         self.base = f"{c.origin}/api/{c.scope}/"
         self.transport = transport
 
-    def _post(self, route: str, payload: dict[str, str] | None = None) -> bytes:
+    def _post(self, route: str, payload: object | None = None) -> bytes:
         if not self.local.connected():
             raise Hold("Disconnected")
         with (
@@ -90,6 +90,9 @@ class Worker:
                 result = self.local.run(authorized=permitted)
         except (ValueError, FileNotFoundError):
             result = "held"
-        if self._post("finish", {**context, "result": result}) != b'{"accepted":true}':
+        receipt: dict[str, object] = {**context, "result": result}
+        if isinstance(self.local, Continuous) and self.local.binding.share_progress:
+            receipt["progress"] = self.local.progress()
+        if self._post("finish", receipt) != b'{"accepted":true}':
             raise Hold("Unacknowledged result")
         return result

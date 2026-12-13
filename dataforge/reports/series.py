@@ -45,6 +45,7 @@ class Mandate(Record):
     total_edits: int = Field(ge=1, le=1_000_000)
     max_delta: dict[Name, Quantity]
     allow_recovery: bool = False
+    share_progress: bool = False
 
     @model_validator(mode="after")
     def limits(self) -> Mandate:

@@ -7,7 +7,8 @@ const bundle=await build({stdin:{contents:`
 import {createRoot} from "react-dom/client"
 import {Console} from "./console"
 const feed={alias:"weekly_claims",scope:"scoped",result:"delivered",action:"verify",finished:"2026-09-25T10:00:00Z"}
-const data={paused:false,roles:["Report.Observer"],events:[],feeds:[feed,{...feed,alias:"audience",scope:"other",overdue:true}]}
+const data={paused:false,roles:["Report.Observer"],events:[],feeds:[feed,{...feed,alias:"audience",scope:"other",overdue:true},
+  {...feed,alias:"expired_release",scope:"later",stale:true,automatic:true,progress:{sequence:52,remaining:9,releases:0,pending:false,valid_until:"2026-09-26T10:00:00Z"}}]}
 createRoot(document.getElementById("root")).render(<Console call={async()=>data} logout={()=>{}}/>)
 `,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,jsx:"automatic"})
 const browser=await chromium.launch({channel:"chrome", headless:true})
@@ -20,6 +21,9 @@ try {
     await page.getByRole("heading",{name:"Check overdue"}).waitFor()
     await page.getByRole("button",{name:/weekly claims/i}).click()
     await page.getByRole("heading",{name:"Delivery verified"}).waitFor()
+    await page.getByRole("button",{name:/expired release/i}).click()
+    await page.getByRole("heading",{name:"Evidence expired"}).waitFor()
+    await page.getByText("9 cell edits · 0 releases").waitFor()
     assert.equal(await page.getByRole("button",{name:/Run approved|Pause all|Revoke enrollment/}).count(),0)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false)
     await page.addScriptTag({path:"node_modules/axe-core/axe.min.js"})

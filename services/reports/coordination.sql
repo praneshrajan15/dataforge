@@ -28,6 +28,7 @@ CREATE TABLE coordination.task (
     lease uuid,
     deadline timestamptz,
     attempts integer NOT NULL DEFAULT 0,
+    progress jsonb,
     result text CHECK (result IN ('shadow','delivered','recovered','replayed','unchanged','drift','unresolved','held','cancelled')),
     finished timestamptz,
     PRIMARY KEY (tenant,request),
@@ -51,5 +52,5 @@ CREATE INDEX latest_event ON coordination.event(tenant,at DESC);
 GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA coordination TO report_control;
 GRANT UPDATE(paused) ON coordination.org TO report_control;
 GRANT UPDATE(revoked) ON coordination.binding TO report_control;
-GRANT UPDATE(lease,deadline,attempts,result,finished) ON coordination.task TO report_control;
+GRANT UPDATE(lease,deadline,attempts,result,finished,progress) ON coordination.task TO report_control;
 COMMIT;

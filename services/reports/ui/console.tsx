@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, type ReactNode } from "react"
 
 type Feed = { alias:string,scope:string,revoked:boolean,cadence:number|null,automatic:boolean,result:string|null,
+  stale:boolean|null,progress:{sequence:number,remaining:number,releases:number,valid_until:string|null,pending:boolean}|null,
   action:string|null, pending:string|null,finished:string|null,queued:string|null, attempts:number|null,overdue:boolean|null }
 type Event = { scope:string|null,at:string,action:string, actor:string, request:string|null }
 type Snapshot = { roles:string[],paused:boolean,feeds:Feed[],events:Event[] }
@@ -27,11 +28,12 @@ const meanings: Record<string,[string,string]>={
   cancelled:["Cancelled","Check both destinations before requesting more work. A previous write may already have committed."],
   revoked:["Revoked","This enrollment is closed. Use a new scope to reconnect."],
   overdue:["Check overdue","The last reading has aged beyond the selected interval. Check the runner and request another reading."],
+  stale:["Evidence expired","The last successful check is too old or its mandate has expired. Check the issuer and the local grant."],
   new:["Awaiting first check","Request a read-only check to establish what the consumer receives."]
 }
 const verified=["delivered","replayed","recovered","unchanged"]
-const needs=["drift","held","unresolved","interrupted","overdue","cancelled"]
-const state=(f:Feed)=>f.revoked ? "revoked": f.pending || (f.overdue ? "overdue" : f.result || "new")
+const needs=["drift","held","unresolved","interrupted","overdue","cancelled","stale"]
+const state=(f:Feed)=>f.revoked ? "revoked": f.pending || (f.stale && verified.includes(f.result||"") ? "stale": f.overdue ? "overdue" : f.result || "new")
 const time=(value:string|null)=>value ? new Date(value).toLocaleString():"No observation yet"
 const label=(s:string)=>s.replaceAll("_"," ")
 const tone=(s:string)=>verified.includes(s)?"good":needs.includes(s)?"attention":"neutral"
@@ -102,7 +104,14 @@ export function Console({call,logout}:{call:Call,logout:()=>void}){
             <dt>Finished</dt><dd>{time(f.finished)}</dd>
             <dt>Check interval</dt><dd>{f.cadence?f.cadence+" seconds":"On request"}</dd>
             <dt>Schedule</dt><dd>{f.automatic?"Follow signed releases within the local mandate":f.cadence?"Verification only":"Manual requests"}</dd>
+            {f.progress && <>
+              <dt>Last verified release</dt><dd>{f.progress.sequence || "Awaiting first release"}</dd>
+              <dt>Authority left</dt><dd>{f.progress.remaining} cell edits · {f.progress.releases} releases</dd>
+              {f.progress.valid_until && <><dt>Valid until</dt><dd>{time(f.progress.valid_until)}</dd></>}
+            </>}
             <dt>Evidence</dt><dd>Retained locally under customer policy</dd></dl>
+          {f.progress?.pending && <p className="notice">An earlier operation is unresolved. Inspect the runner journal before retrying.</p>}
+          {f.progress && (!f.progress.remaining || !f.progress.releases) && <p className="notice">The standing allowance has reached its limit. A steward needs to review the next grant.</p>}
           {editor && !f.revoked && <div className="actions">
             <button className="primary" disabled={!enabled} onClick={()=>request("verify")}>Check delivery</button>
             <button disabled={!enabled} onClick={()=>request("reconcile")}>Run approved revision</button>

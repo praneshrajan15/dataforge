@@ -29,6 +29,9 @@ def test_service_follows_without_operator_requests(site, tmp_path, monkeypatch):
         client=app,
     )
     s = Publisher(tmp_path, monkeypatch, coordinator=cfg)
+    (tmp_path / "recurring.json").write_text(
+        s.grant.model_copy(update={"share_progress": True}).model_dump_json()
+    )
     binding = {
         "runner": str(runner),
         "client": str(app),
@@ -90,8 +93,13 @@ def test_service_follows_without_operator_requests(site, tmp_path, monkeypatch):
     post("pause", payload={"paused": False}).raise_for_status()
     assert tick() == "delivered"
     assert s.reader.read(s.feed).rows["mean4", "2026-09-19"] == 204000
+    due()
+    assert tick() == "delivered"
     status = client.get("/api/status", headers=token("Observer")).json()
-    assert next(v for v in status["feeds"] if v["scope"] == str(scope))["automatic"]
+    detail = next(v for v in status["feeds"] if v["scope"] == str(scope))
+    assert detail["automatic"] and detail["progress"]["sequence"] == 2
+    assert detail["progress"]["remaining"] == 38 and not detail["stale"]
+    assert status["events"][0]["action"] == "verified_again"
     assert not any(e["action"] == "reconcile" for e in status["events"])
     post(str(scope) + "/revoke", "Steward").raise_for_status()
     with pytest.raises(httpx.HTTPStatusError):
@@ -102,6 +110,8 @@ def test_installed_commands_follow(tmp_path, monkeypatch):
     if not os.getenv("REPORT_TEST_DSN"):
         pytest.skip("disposable PostgreSQL only")
     s = Publisher(tmp_path, monkeypatch)
+    with pytest.raises(Hold, match="disclosure"):
+        s.runner().progress()
     cli = CliRunner()
 
     def invoke(command, *args):

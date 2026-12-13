@@ -306,6 +306,7 @@ class Continuous:
 
     def inspect(self) -> dict[str, object]:
         data = self._load()
+        reserved = data.pending.edits if data.pending and not data.pending.restoring else 0
         return {
             "feed": self.policy.feed,
             "mode": "active" if self.enabled() else "shadow",
@@ -313,9 +314,35 @@ class Continuous:
             "superseded": (data.last.number if data.last else 0) - len(data.completed),
             "latest": data.last.model_dump(mode="json") if data.last else None,
             "pending": data.pending.model_dump() if data.pending else None,
-            "remaining_edits": self.binding.total_edits - (data.last.spent if data.last else 0),
+            "reserved_edits": reserved,
+            "remaining_edits": self.binding.total_edits
+            - (data.last.spent if data.last else 0)
+            - reserved,
             "remaining_releases": self.binding.max_releases
             - (data.last.number if data.last else 0),
+        }
+
+    def progress(self) -> dict[str, object]:
+        """An explicit opt-in exports counts and the validity boundary only."""
+        if not self.binding.share_progress:
+            raise Hold("Operational detail disclosure is disabled")
+        data = self._load()
+        last = data.last
+        reserved = data.pending.edits if data.pending and not data.pending.restoring else 0
+        until = (
+            min(
+                self.binding.expires,
+                last.observed + timedelta(seconds=self.binding.max_age_seconds),
+            )
+            if last
+            else None
+        )
+        return {
+            "sequence": last.number if last else 0,
+            "remaining": self.binding.total_edits - (last.spent if last else 0) - reserved,
+            "releases": self.binding.max_releases - (last.number if last else 0),
+            "pending": bool(data.pending),
+            "valid_until": until.isoformat() if until else None,
         }
 
     def _confirmed(self, storage: VersionStore, head: Head) -> bool:
