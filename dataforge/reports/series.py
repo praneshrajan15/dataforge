@@ -41,6 +41,7 @@ class Mandate(Record):
     expires: AwareDatetime
     max_age_seconds: int = Field(ge=1, le=31_622_400)
     max_releases: int = Field(ge=1, le=10000)
+    max_superseded: int = Field(default=0, ge=0, le=32)
     total_edits: int = Field(ge=1, le=1_000_000)
     max_delta: dict[Name, Quantity]
     allow_recovery: bool = False
@@ -92,12 +93,13 @@ class ObservationPacket(Record):
     base_version: str = Field(min_length=1, max_length=256)
     base_sha256: Hash
     facts: str = Field(min_length=1, max_length=MAX_PACKET)
+    supersedes: tuple[Hash, ...] = Field(default=(), max_length=32)
 
     def message(self) -> bytes:
-        return DOMAIN + self.model_dump_json().encode()
+        return DOMAIN + self.model_dump_json(exclude_defaults=True).encode()
 
 
-def authenticate(envelope: bytes, grant: Mandate, template: Contract) -> ObservationPacket:
+def decode_signed(envelope: bytes, public_key: str) -> ObservationPacket:
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
@@ -105,19 +107,23 @@ def authenticate(envelope: bytes, grant: Mandate, template: Contract) -> Observa
         raise Hold("Invalid packet length")
     signed = envelope[64:]
     try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(grant.public_key)).verify(
-            envelope[:64], signed
-        )
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_key)).verify(envelope[:64], signed)
     except InvalidSignature as exc:
         raise Hold("Unverified issuer signature") from exc
     if not signed.startswith(DOMAIN):
         raise Hold("Wrong observation type")
     packet = ObservationPacket.model_validate_json(signed[len(DOMAIN) :])
-    if (
-        packet.message() != signed
-        or packet.stream != grant.stream
-        or (packet.issuer, packet.feed, packet.basis)
-        != (template.issuer, template.feed, template.basis)
+    if packet.message() != signed or (packet.number == 1) != (packet.previous is None):
+        raise Hold("Invalid canonical observation or sequence")
+    return packet
+
+
+def authenticate(envelope: bytes, grant: Mandate, template: Contract) -> ObservationPacket:
+    packet = decode_signed(envelope, grant.public_key)
+    if packet.stream != grant.stream or (packet.issuer, packet.feed, packet.basis) != (
+        template.issuer,
+        template.feed,
+        template.basis,
     ):
         raise Hold("Issuer, feed, encoding or method changed")
     return packet
@@ -142,8 +148,14 @@ class Head(Record):
 
 def advance(grant: Mandate, p: ObservationPacket, head: Head | None, now: datetime) -> int:
     """Advance the publication sequence and the business calendar independently."""
-    if p.number != (1 if head is None else head.number + 1) or p.previous != (
-        head.packet if head else None
+    gap = p.number - (1 if head is None else head.number + 1)
+    links = (p.previous, *p.supersedes)
+    if (
+        not 0 <= gap <= grant.max_superseded
+        or gap >= len(links)
+        or links[gap] != (head.packet if head else None)
+        or (gap and (not head or p.period != grant.shift(grant.first_period, head.index)))
+        or len(set(links)) != len(links)
     ):
         raise Hold("Missing, replayed or forked observation")
     if p.number > grant.max_releases:

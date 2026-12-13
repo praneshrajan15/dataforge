@@ -134,10 +134,17 @@ class Continuous:
         if data.owner != self.identity or digest(data.model_dump_json().encode()) != saved.checksum:
             raise Hold("Damaged checkpoint or changed standing mandate")
         spent = 0
-        for i, h in enumerate(data.completed, 1):
+        previous = 0
+        for h in data.completed:
             spent += h.edits
-            if i != h.number or spent != h.spent or spent > self.binding.total_edits:
+            if (
+                not 1 <= h.number - previous <= 1 + self.binding.max_superseded
+                or h.number > self.binding.max_releases
+                or spent != h.spent
+                or spent > self.binding.total_edits
+            ):
                 raise Hold("Invalid cumulative history")
+            previous = h.number
         return data
 
     def _save(self, data: Ledger) -> None:
@@ -255,11 +262,13 @@ class Continuous:
         return {
             "feed": self.policy.feed,
             "mode": "active" if self.enabled() else "shadow",
-            "sequence": len(data.completed),
+            "sequence": data.last.number if data.last else 0,
+            "superseded": (data.last.number if data.last else 0) - len(data.completed),
             "latest": data.last.model_dump(mode="json") if data.last else None,
             "pending": data.pending.model_dump() if data.pending else None,
             "remaining_edits": self.binding.total_edits - (data.last.spent if data.last else 0),
-            "remaining_releases": self.binding.max_releases - len(data.completed),
+            "remaining_releases": self.binding.max_releases
+            - (data.last.number if data.last else 0),
         }
 
     def _confirmed(self, storage: VersionStore, head: Head) -> bool:

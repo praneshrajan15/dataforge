@@ -71,6 +71,14 @@ def _runner(folder: Path) -> Runner | Continuous:
 
 
 @report_app.command()
+def issue(folder: Path) -> None:
+    """Publisher only. Sign an atomic source snapshot for the separate customer runner."""
+    from dataforge.reports.issuer import issue_with_file
+
+    _emit({"packet": issue_with_file(folder, Path(os.environ["DATAFORGE_ISSUER_KEY_FILE"]))})
+
+
+@report_app.command()
 def forecast(folder: Path) -> None:
     """Find stable adjustment bounds and compare possible observations without source access."""
     _emit(compare(Forecast.model_validate_json((folder / "forecast.json").read_bytes())))
