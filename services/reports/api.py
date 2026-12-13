@@ -26,6 +26,7 @@ class Enrollment(Message):
     alias: str = Field(pattern="^[a-z][a-z0-9_]{0,62}$")
     runner: UUID
     client: UUID
+    cadence: int | None = Field(default=None, ge=60, le=86400, strict=True)
 
 
 class Pause(Message):
@@ -69,6 +70,18 @@ def create(identity: Identity, dsn: str) -> FastAPI:
 
     Principal = Annotated[Actor, Depends(auth)]  # noqa: N806
     humans = ("Report.Admin", "Report.Steward", "Report.Editor", "Report.Observer")
+
+    @app.middleware("http")
+    async def headers(request, call_next):
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+            "connect-src 'self' https://login.microsoftonline.com; frame-src 'self' https://login.microsoftonline.com"
+        )
+        return response
 
     @contextmanager
     def db_for(actor: Actor, *, ready: bool = True) -> Iterator:
@@ -124,7 +137,8 @@ def create(identity: Identity, dsn: str) -> FastAPI:
                 "SELECT paused FROM coordination.org WHERE tenant=%s", (actor.tenant,)
             ).fetchone()
             feeds = db.execute(
-                """SELECT b.scope,b.alias,b.revoked,t.action,t.result,t.queued,t.finished,t.attempts,
+                """SELECT b.scope,b.alias,b.revoked,b.cadence,t.action,t.result,t.queued,t.finished,t.attempts,
+                t.finished IS NOT NULL AND t.finished + b.cadence * interval '1 second' < clock_timestamp() AS overdue,
                 CASE WHEN t.result IS NULL AND t.deadline > clock_timestamp() THEN 'working'
                 WHEN t.result IS NULL AND t.lease IS NOT NULL THEN 'interrupted'
                 WHEN t.result IS NULL AND t.request IS NOT NULL THEN 'queued' END AS pending
@@ -151,9 +165,9 @@ def create(identity: Identity, dsn: str) -> FastAPI:
         actor.require("Report.Admin")
         with db_for(actor, ready=False) as db:
             db.execute(
-                """INSERT INTO coordination.binding(tenant,scope,alias,runner,client)
-                VALUES (%s,%s,%s,%s,%s)""",
-                (actor.tenant, item.scope, item.alias, item.runner, item.client),
+                """INSERT INTO coordination.binding(tenant,scope,alias,runner,client,cadence)
+                VALUES (%s,%s,%s,%s,%s,%s)""",
+                (actor.tenant, item.scope, item.alias, item.runner, item.client, item.cadence),
             )
             event(db, actor, "enrolled", item.scope)
         return {"enrolled": True}
@@ -224,6 +238,17 @@ def create(identity: Identity, dsn: str) -> FastAPI:
         actor.require("Report.Runner")
         with db_for(actor) as db:
             bound(db, actor, scope)
+            scheduled = uuid4()
+            if db.execute(
+                """INSERT INTO coordination.task(tenant,scope,request,action)
+                SELECT tenant,scope,%s,'verify' FROM coordination.binding b
+                WHERE tenant=%s AND scope=%s AND cadence IS NOT NULL AND NOT revoked AND NOT EXISTS (
+                  SELECT 1 FROM coordination.task t WHERE t.tenant=b.tenant AND t.scope=b.scope
+                  AND (t.finished IS NULL OR t.finished > clock_timestamp()-b.cadence * interval '1 second')
+                )""",
+                (scheduled, actor.tenant, scope),
+            ).rowcount:
+                event(db, actor, "scheduled", scope, scheduled)
             request = db.execute(
                 """SELECT request FROM coordination.task WHERE tenant=%s AND scope=%s
                 AND result IS NULL AND (deadline IS NULL OR deadline<=clock_timestamp())

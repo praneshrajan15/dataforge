@@ -12,6 +12,7 @@ CREATE TABLE coordination.binding (
     scope uuid NOT NULL,
     runner uuid NOT NULL,
     client uuid NOT NULL,
+    cadence integer CHECK (cadence BETWEEN 60 AND 86400),
     alias text NOT NULL CHECK (alias ~ '^[a-z][a-z0-9_]{0,62}$'),
     revoked boolean NOT NULL DEFAULT false,
     PRIMARY KEY (tenant,scope)

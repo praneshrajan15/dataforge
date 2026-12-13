@@ -1,0 +1,21 @@
+{
+  "name": "dataforge-operator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit --strict --skipLibCheck --jsx react-jsx --target ES2022 --module esnext --moduleResolution bundler main.tsx && esbuild main.tsx --bundle --jsx=automatic --minify --outfile=../dist/main.js && cp index.html auth.html ../dist/"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "4.25.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3",
+    "playwright-core": "1.56.1",
+    "axe-core": "4.11.1"
+  }
+}

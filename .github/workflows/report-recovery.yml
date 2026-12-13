@@ -12,6 +12,28 @@ on:
 permissions:
   contents: read
 jobs:
+  console:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    defaults:
+      run:
+        working-directory: services/reports/ui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --ignore-scripts --no-fund
+      - run: npm run build
+      - run: node smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: console-lock
+          path: services/reports/ui/package-lock.json
+          retention-days: 2
   replay:
     runs-on: ubuntu-latest
     timeout-minutes: 12
