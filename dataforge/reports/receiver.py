@@ -71,6 +71,22 @@ class Receiver:
     def __init__(self, dsn: str) -> None:
         self._dsn = dsn
 
+    def committed(self, item: Release) -> bool:
+        """Inspect the exact committed operation without attempting another import."""
+        import psycopg
+
+        with psycopg.connect(self._dsn) as db:
+            db.execute("SET TRANSACTION READ ONLY")
+            return db.execute(
+                """SELECT operation,predecessor,digest FROM report.imports
+                JOIN report.head USING(feed,edition) WHERE feed=%s AND edition=%s""",
+                (item.feed, item.version),
+            ).fetchone() == (
+                item.operation,
+                item.predecessor,
+                hashlib.sha256(item.body).hexdigest(),
+            )
+
     def promote(self, item: Release) -> bool:
         """Return False only for an exact repeat still at the head."""
         import psycopg

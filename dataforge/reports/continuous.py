@@ -7,13 +7,13 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from dataforge.transactions.files import atomic_write_bytes, source_path_lock
 
 from .blob import AzureFeed
 from .contract import Contract, Hold, Record
-from .publication import Edition, Hash, VersionStore, execute, inspect_history
+from .publication import Edition, Hash, VersionStore, confirm_committed, execute, inspect_history
 from .receiver import Reader, Receiver, parse
 from .series import (
     MAX_PACKET,
@@ -30,6 +30,12 @@ from .stage import digest
 
 class Pending(Record):
     packet: Hash
+    number: int
+    observed: AwareDatetime
+    index: int
+    base_version: str
+    base_sha256: Hash
+    source: Hash
     predecessor: str
     predecessor_hash: Hash
     reader_version: str
@@ -60,7 +66,6 @@ class Continuous:
         self.folder = folder.resolve(strict=True)
         self.state = self.folder / ".runner"
         self.path = self.state / "series.json"
-        self.packet_path = self.folder / "latest.dfr"
         self.identity = self._identity()
         self.policy = Contract.model_validate_json(self._file("contract.json"))
         self.binding = Mandate.model_validate_json(self._file("recurring.json"))
@@ -199,6 +204,12 @@ class Continuous:
             raise Hold("Unapproved subscription predecessor")
         pending = Pending(
             packet=packet,
+            number=p.number,
+            observed=p.observed,
+            index=index,
+            base_version=p.base_version,
+            base_sha256=p.base_sha256,
+            source=plan.permit.source,
             predecessor=before.version,
             predecessor_hash=digest(before.body),
             reader_version=parent,
@@ -208,6 +219,42 @@ class Continuous:
         if ledger.pending and ledger.pending != pending:
             raise Hold("Finish the in-flight operation with its original signed packet")
         return plan, pending
+
+    def _settle(self, data: Ledger, storage: VersionStore, active: Callable[[], bool]) -> Ledger:
+        """A newer source cannot authorize replaying a superseded operation."""
+        item = data.pending
+        if not item or item.restoring or not item.edits:
+            raise Hold("Finish the pending edition with its original packet")
+        live = confirm_committed(
+            self.state / "cycles" / item.packet,
+            self.policy.feed,
+            storage,
+            Receiver(self.import_dsn),
+            self._reader(),
+            policy=item.plan,
+            source=item.source,
+            base=item.predecessor,
+            issued=item.predecessor_hash,
+            parent=item.reader_version,
+            active=active,
+        )
+        head = Head(
+            number=item.number,
+            observed=item.observed,
+            index=item.index,
+            packet=item.packet,
+            base_version=item.base_version,
+            base_sha256=item.base_sha256,
+            version=live.version,
+            sha256=digest(live.body),
+            result="delivered",
+            edits=item.edits,
+            spent=(data.last.spent if data.last else 0) + item.edits,
+            shared_predecessor=item.reader_version == item.predecessor,
+        )
+        settled = Ledger(owner=self.identity, completed=(*data.completed, head))
+        self._save(settled)
+        return settled
 
     def connect(self) -> dict[str, object]:
         """Establish the shadow preview, including issuer and consumer coverage."""
@@ -322,6 +369,7 @@ class Continuous:
                         and digest(self._file("latest.dfr")) == packet
                         and (authorized is None or authorized())
                         and self.enabled()
+                        and digest(self._file("latest.dfr")) == packet
                     )
                 except (OSError, ValueError):
                     return False
@@ -329,6 +377,8 @@ class Continuous:
             if not active():
                 raise Hold("Expired evidence or revoked authority")
             storage = self._storage()
+            if not recover and data.pending and data.pending.packet != packet:
+                data = self._settle(data, storage, active)
             last = data.last
             if recover:
                 if (
@@ -351,6 +401,12 @@ class Continuous:
                 )
                 pending = Pending(
                     packet=packet,
+                    number=p.number,
+                    observed=p.observed,
+                    index=last.index,
+                    base_version=p.base_version,
+                    base_sha256=p.base_sha256,
+                    source=plan.permit.source,
                     predecessor=before.version,
                     predecessor_hash=digest(before.body),
                     reader_version=last.version,

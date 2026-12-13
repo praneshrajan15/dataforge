@@ -92,6 +92,77 @@ def inspect_history(work: Path) -> list[dict[str, str]]:
     return records
 
 
+def _record(path: Path, history: list[dict[str, str]], state: str, **data: str) -> None:
+    row = {
+        "state": state,
+        "time": datetime.now(UTC).isoformat(),
+        "parent": history[-1]["hash"] if history else "",
+        **data,
+    }
+    row["hash"] = digest(_encoded(row))
+    history.append(row)
+    atomic_write_bytes(path, _encoded(history))
+
+
+def confirm_committed(
+    work: Path,
+    feed: str,
+    storage: VersionStore,
+    importer: Receiver,
+    reader: Reader,
+    *,
+    policy: str,
+    source: str,
+    base: str,
+    issued: str,
+    parent: str,
+    active: Callable[[], bool],
+) -> Edition:
+    """Close a lost acknowledgment using only durable proof. No storage or database writes."""
+    path = work / "history.json"
+    with source_path_lock(path):
+        history = inspect_history(work)
+        if not history or history[-1]["state"] not in ("importing", "delivered"):
+            raise Hold("No completed delivery to reconcile")
+        first, last = history[0], history[-1]
+        if any(
+            first[k] != v
+            for k, v in {
+                "policy": policy,
+                "source": source,
+                "base": base,
+                "issued": issued,
+                "subscriber": parent,
+            }.items()
+        ):
+            raise Hold("Wrong pending delivery")
+        job = first["job"]
+        candidate = work / job / "candidate.csv"
+        _audit(work / job, first["txn"])
+        txn = load_transaction(transaction_log_path_for(candidate, first["txn"]))
+        live = storage.current()
+        if (
+            not txn.applied
+            or txn.reverted_at
+            or txn.source_sha256 != issued
+            or txn.post_sha256 != first["after"]
+            or digest(live.body) != first["after"]
+            or live.body != candidate.read_bytes()
+            or live.operation != job
+            or last["operation"] != job
+            or live.version != last["version"]
+            or storage.get(live.version) != live
+            or not importer.committed(Release(feed, live.version, job, parent, live.body))
+            or not reader.read(feed).matches(live.version, parse(live.body))
+            or storage.current() != live
+            or not active()
+        ):
+            raise Hold("Unconfirmed interrupted delivery")
+        if last["state"] == "importing":
+            _record(path, history, "delivered", version=live.version, operation=job)
+        return live
+
+
 def execute(
     work: Path,
     policy: Contract,
@@ -127,15 +198,7 @@ def execute(
         history = inspect_history(work)
 
         def record(state: str, **data: str) -> None:
-            row = {
-                "state": state,
-                "time": datetime.now(UTC).isoformat(),
-                "parent": history[-1]["hash"] if history else "",
-                **data,
-            }
-            row["hash"] = digest(_encoded(row))
-            history.append(row)
-            atomic_write_bytes(path, _encoded(history))
+            _record(path, history, state, **data)
 
         before = storage.get(permit.predecessor)
         if before.version != permit.predecessor or digest(before.body) != permit.issued:
