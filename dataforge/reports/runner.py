@@ -78,7 +78,20 @@ class Runner:
         """Check both ends and enrollment identity before allowing activation."""
         storage = self._binding()
         original = storage.get(self.binding.permit.predecessor)
-        if original.body != self.issued or original != storage.current():
+        permit = self.binding.permit
+        target = storage.current()
+        if original.body != self.issued or original.version != permit.predecessor:
+            raise Hold("Unapproved predecessor")
+        if permit.import_version:
+            if (
+                permit.amend
+                or permit.recover
+                or permit.import_version != target.version
+                or permit.import_digest != digest(target.body)
+                or parse(target.body) != self.plan.values
+            ):
+                raise Hold("Invalid import binding")
+        elif original != target or permit.import_digest is not None:
             raise Hold("Feed is no longer the approved version")
         observation = self._reader().read(self.policy.feed)
         if not observation.matches(original.version, parse(self.issued)):
@@ -92,7 +105,7 @@ class Runner:
     def activate(self, confirm: str) -> None:
         """Bind explicit local approval to the exact reviewed inputs and connections."""
         if (
-            not self.binding.permit.amend
+            not (self.binding.permit.amend or self.binding.permit.import_version)
             or self.identity != confirm
             or (self.state / "connected").read_text() != confirm
             or self._identity() != confirm
@@ -138,9 +151,9 @@ class Runner:
         history = inspect_history(self.work)
         revision = history[-1] if history else {}
         state = revision.get("state", "shadow")
-        if state not in ("recovered", "delivered", "shadow"):
+        if state not in ("recovered", "delivered", "replayed", "shadow"):
             return "unresolved"
-        target = self.plan.values if state == "delivered" else parse(self.issued)
+        target = self.plan.values if state in ("delivered", "replayed") else parse(self.issued)
         if (
             live.version != revision.get("version", self.binding.permit.predecessor)
             or parse(live.body) != target

@@ -38,6 +38,7 @@
         "op": "adjust",
         "width": 4,
         "step": 7,
+        "rounding": "exact",
         "denominator": 4
       }
     },
@@ -50,6 +51,7 @@
         "op": "adjust",
         "width": 4,
         "step": 7,
+        "rounding": "exact",
         "denominator": 4
       }
     },

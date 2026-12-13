@@ -110,3 +110,35 @@ def test_bad_chain(prepared):
     with pytest.raises(Hold):
         execute(*prepared, active=lambda: True)
     assert prepared[5].read(prepared[1].feed).version == "v1"
+
+
+def test_import_only(prepared):
+    work, policy, source, bucket, importer, reader, permit = prepared
+    from dataforge.reports.stage import stage
+
+    external = stage(work / "external", policy, bucket.current().body, source).body
+    bucket.fail = False
+    bucket.replace(bucket.current(), "external", external)
+    with pytest.raises(Hold):
+        execute(*prepared, active=lambda: True)
+    grant = permit.model_copy(
+        update={
+            "amend": False,
+            "recover": False,
+            "import_version": "v2",
+            "import_digest": digest(external),
+        }
+    )
+    with pytest.raises(Hold):
+        execute(
+            *prepared[:-1],
+            grant.model_copy(update={"import_digest": digest(b"wrong")}),
+            active=lambda: True,
+        )
+    for _ in range(2):
+        assert execute(*prepared[:-1], grant, active=lambda: True) == "replayed"
+    assert reader.read(policy.feed).matches("v2", expected(CASE, "revised"))
+    with pytest.raises(Hold):
+        execute(*prepared[:-1], grant, active=lambda: True, recover=True)
+    assert bucket.current().operation == "external"
+    assert len(bucket.versions) == 2

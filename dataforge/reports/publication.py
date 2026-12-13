@@ -32,6 +32,8 @@ class Permits(Record):
     expires: AwareDatetime
     amend: bool = False
     recover: bool = False
+    import_version: str | None = Field(default=None, min_length=1, max_length=256)
+    import_digest: Hash | None = None
 
 
 @dataclass(frozen=True)
@@ -92,7 +94,7 @@ def execute(
         if (
             not active()
             or datetime.now(UTC) >= permit.expires
-            or not (permit.recover if recover else permit.amend)
+            or not (permit.recover if recover else permit.amend or permit.import_version)
         ):
             raise Hold("Publication authority unavailable")
 
@@ -123,6 +125,52 @@ def execute(
             raise Hold("Cannot verify original version")
         plan = reconcile(policy, before.body, source)
         current = storage.current()
+        if permit.import_version is not None or permit.import_digest is not None:
+            # An import grant confers no Blob write or restore authority. The exact
+            # successor must already be published and independently authorized.
+            if (
+                recover
+                or permit.amend
+                or permit.recover
+                or current.version == before.version
+                or current.version != permit.import_version
+                or digest(current.body) != permit.import_digest
+                or storage.get(current.version) != current
+                or parse(current.body) != plan.values
+                or list(parse(current.body)) != list(parse(before.body))
+            ):
+                raise Hold("Unapproved import target")
+            operation = "import-" + digest(permit.model_dump_json().encode())
+            actual = reader.read(policy.feed)
+            if not history:
+                if actual.matches(current.version, plan.values):
+                    return "unchanged"
+                if not actual.matches(before.version, parse(before.body)):
+                    raise Hold("Unexpected consumer predecessor")
+                record("replaying", version=current.version, operation=operation)
+            last = history[-1]
+            if (
+                last["state"] not in ("replaying", "replayed")
+                or last["version"] != current.version
+                or last["operation"] != operation
+            ):
+                raise Hold("Grant or import changed")
+            if last["state"] == "replaying":
+                check()
+                if storage.current() != current:
+                    raise Hold("Published feed moved")
+                importer.promote(
+                    Release(policy.feed, current.version, operation, before.version, current.body)
+                )
+            check()
+            if (
+                not reader.read(policy.feed).matches(current.version, plan.values)
+                or storage.current() != current
+            ):
+                raise Hold("Import still unresolved")
+            if last["state"] == "replaying":
+                record("replayed", version=current.version, operation=operation)
+            return "replayed"
         if not history:
             if recover or current != before:
                 raise Hold("Unexpected starting edition")
@@ -145,6 +193,8 @@ def execute(
                 issued=permit.issued,
             )
         first = history[0]
+        if first["state"] != "prepared":
+            raise Hold("Incompatible prior operation")
         if any(
             first[k] != v
             for k, v in {
