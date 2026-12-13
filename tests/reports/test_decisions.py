@@ -14,6 +14,30 @@ from tests.reports.reference import expected
 ROOT = Path(__file__).parent / "cases"
 
 
+def test_confirmed_report_origin_cannot_approve_volume(tmp_path):
+    from dataforge.engine.repair import ExternalFix, VerifyAndApplyRequest, verify_and_apply
+    from dataforge.verifier.schema import Schema
+
+    original = ("id,value\n" + "".join(f"r{i},17\n" for i in range(101))).encode()
+    path = tmp_path / "test.csv"
+    path.write_bytes(original)
+    result = verify_and_apply(
+        VerifyAndApplyRequest(
+            source_path=path,
+            schema=Schema(columns={"value": "int"}),
+            mode="apply",
+            confirm_untrusted_write=True,
+            fixes=[
+                ExternalFix(row=i, column="value", expected_old_value="17", new_value="18")
+                for i in range(101)
+            ],
+        )
+    )
+    assert not result.receipt.applied
+    assert len(result.receipt.suggested_fixes) == 101
+    assert path.read_bytes() == original
+
+
 def test_invisible_changes_interact():
     w = RoundedWindow(mean=377576556, months=6, divisor=2400, unit=1000)
     a = Adjustment(id="prior", delta=-936)

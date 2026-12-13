@@ -58,7 +58,7 @@ def stage(directory: Path, policy: Contract, original: bytes, source: bytes) -> 
         source_path=target,
         schema=Schema(columns={"value": "int"}),
         fixes=proposals,
-        confirm_escalations=True,
+        confirm_untrusted_write=True,
         proposer="report-contract",
     )
     preview = verify_and_apply(check)

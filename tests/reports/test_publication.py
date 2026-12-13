@@ -90,6 +90,48 @@ def test_drift(prepared):
     assert reader.read(policy.feed).version == "v2"
 
 
+def test_import_ack_lost_then_refresh(prepared, monkeypatch):
+    work, policy, source, bucket, importer, reader, permit = prepared
+    bucket.fail = False
+    promote = importer.promote
+
+    def lose_ack(item):
+        assert promote(item)
+        raise TimeoutError("lost after database commit")
+
+    monkeypatch.setattr(importer, "promote", lose_ack)
+    with pytest.raises(TimeoutError):
+        execute(*prepared, active=lambda: True)
+    assert reader.read(policy.feed).matches("v2", expected(CASE, "revised"))
+    assert inspect_history(work)[-1]["state"] == "importing"
+    monkeypatch.setattr(importer, "promote", promote)
+    assert execute(*prepared, active=lambda: True) == "delivered"
+    assert len(bucket.versions) == 2
+    # The ordinary publisher advances. An old retry must never move the head back.
+    next_edition = bucket.current().body
+    bucket.replace(bucket.current(), "refresh", next_edition)
+    promote(Release(policy.feed, "v3", "refresh", "v2", next_edition))
+    assert reader.read(policy.feed).matches("v3", expected(CASE, "revised"))
+    with pytest.raises(Hold):
+        execute(*prepared, active=lambda: True)
+    assert reader.read(policy.feed).version == "v3"
+
+
+def test_restore_ack_lost(prepared):
+    work, policy, source, bucket, importer, reader, permit = prepared
+    bucket.fail = False
+    execute(*prepared, active=lambda: True)
+    bucket.fail = True
+    with pytest.raises(TimeoutError):
+        execute(*prepared, active=lambda: True, recover=True)
+    assert reader.read(policy.feed).version == "v2"
+    with pytest.raises(Hold):
+        execute(*prepared, active=lambda: False, recover=True)
+    assert execute(*prepared, active=lambda: True, recover=True) == "recovered"
+    assert len(bucket.versions) == 3
+    assert reader.read(policy.feed).matches("v3", expected(CASE, "issued"))
+
+
 def test_revoke(prepared):
     with pytest.raises(Hold):
         execute(*prepared, active=lambda: False)

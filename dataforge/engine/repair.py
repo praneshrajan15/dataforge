@@ -2390,7 +2390,7 @@ class VerifyAndApplyRequest(BaseModel):
     constitution and prove-gate as an internal repair, is applied only inside a
     reversible, hash-chained transaction, and yields the same self-verifying
     certificate. A fix auto-applies only when it (a) clears the unconfirmed-write
-    escalation (``confirm_escalations``) and (b) is proven -- verified against an
+    escalation (``confirm_untrusted_write``) and (b) is proven -- verified against an
     authoritative schema. Without a schema it is held for review unless the
     explicit ``allow_unproven_autoapply`` opt-in is set.
     """
@@ -2402,6 +2402,7 @@ class VerifyAndApplyRequest(BaseModel):
     constraints: ConstraintReviewArtifact | None = None
     constraints_artifact_sha256: str | None = None
     proposer: str = Field(default="external", min_length=1)
+    confirm_untrusted_write: bool = False
     confirm_escalations: bool = False
     allow_unproven_autoapply: bool = False
     require_independent_agreement: bool = True
@@ -2519,7 +2520,10 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
 
     safety_filter = SafetyFilter()
     verifier = SMTVerifier()
-    safety_context = SafetyContext(confirm_escalations=request.confirm_escalations)
+    safety_context = SafetyContext(
+        confirm_untrusted_write=request.confirm_untrusted_write,
+        confirm_escalations=request.confirm_escalations,
+    )
 
     verified: list[ProposedFix] = []
     invalid_target: list[ProposedFix] = []

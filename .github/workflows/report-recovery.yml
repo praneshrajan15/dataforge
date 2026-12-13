@@ -5,6 +5,7 @@ on:
     paths:
       - 'pyproject.toml'
       - 'dataforge/cli/__init__.py'
+      - 'dataforge/engine/repair.py'
       - 'dataforge/reports/**'
       - 'dataforge/cli/report.py'
       - 'tests/reports/**'
@@ -91,6 +92,6 @@ jobs:
       - name: Install package and reference adapter
         run: python -m pip install '.[reports]' -r services/reports/requirements.txt pytest pytest-xdist ruff
       - name: Exercise both subscriber workflows
-        run: python -m pytest -q tests/reports -rs
+        run: python -m pytest -q tests/reports tests/unit/test_verify_and_apply.py tests/unit/test_cli_verify_apply.py -rs
       - name: Check package formatting
         run: ruff check dataforge/reports tests/reports services/reports dataforge/cli/report.py
