@@ -14,6 +14,9 @@ def run(*args):
 
 
 def test_preview():
+    forecast = json.loads(run("forecast", str(ROOT.parent / "forecast")).stdout)
+    assert forecast["unchanged_delta_inclusive"] == [-936, 13464]
+    assert forecast["suggested_threshold"] == 2265459335
     result = json.loads(run("simulate", str(ROOT)).stdout)
     assert result["mode"] == "shadow"
     assert len(result["changes"]) == 6

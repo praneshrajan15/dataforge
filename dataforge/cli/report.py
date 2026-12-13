@@ -11,6 +11,7 @@ import typer
 
 from dataforge.reports.contract import discover as candidates
 from dataforge.reports.contract import reconcile
+from dataforge.reports.forecast import Forecast, compare
 from dataforge.reports.investigate import Endpoint, summarize
 from dataforge.reports.investigate import investigate as consult
 from dataforge.reports.publication import inspect_history
@@ -26,6 +27,12 @@ report_app = typer.Typer(
 
 def _emit(payload: object) -> None:
     typer.echo(json.dumps(payload, sort_keys=True))
+
+
+@report_app.command()
+def forecast(folder: Path) -> None:
+    """Find stable adjustment bounds and compare possible observations without source access."""
+    _emit(compare(Forecast.model_validate_json((folder / "forecast.json").read_bytes())))
 
 
 @report_app.command()
