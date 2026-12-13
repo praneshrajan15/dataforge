@@ -99,3 +99,57 @@ def test_hostile_result():
         == 0
     )
     assert investigate(packet(), None, None)["status"] == "disabled"
+
+
+def test_split_budget_and_permission():
+    import json
+    from threading import Barrier
+
+    gate = Barrier(3, timeout=10)
+    cfg = Endpoint(
+        kind="compatible",
+        url="https://example.org/v1/chat/completions",
+        model="example",
+        input_price=0.01,
+        output_price=0.01,
+        limit=0.15,
+    )
+
+    def respond(request):
+        prompt = json.loads(request.content)["messages"][0]["content"]
+        assert not any(v in prompt for v in ("2026-09", "204000", "weekly"))
+        if prompt.endswith("Observed {}"):
+            gate.wait()
+            choice = {"tool": "windows"}
+        else:
+            choice = {"finding": "overlap", "basis": ["windows"]}
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(choice)}}],
+                "usage": {"prompt_tokens": 240, "completion_tokens": 20},
+            },
+        )
+
+    transport = httpx.MockTransport(respond)
+    review = investigate(packet(), cfg, "key", transport=transport, multi_review=True)
+    assert review["findings"] == ["overlap"]
+    assert review["calls"] == 6 and review["estimated_usd"] <= cfg.limit
+    blocked = investigate(
+        packet(),
+        cfg.model_copy(update={"allowed": ("proof",)}),
+        "key",
+        transport=transport,
+        multi_review=True,
+    )
+    assert blocked["calls"] == 3 and blocked["findings"] == [] and blocked["status"] == "incomplete"
+    assert (
+        investigate(
+            packet(),
+            cfg.model_copy(update={"limit": 0.05}),
+            "key",
+            transport=transport,
+            multi_review=True,
+        )["calls"]
+        == 0
+    )

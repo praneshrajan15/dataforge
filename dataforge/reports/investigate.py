@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import Literal
+from concurrent.futures import ThreadPoolExecutor
+from typing import Literal, TypedDict
 from urllib.parse import urlsplit
 
 import httpx
@@ -13,6 +14,8 @@ from dataforge.spend import CostCapExceededError, ModelPrice, SpendMeter
 
 from .contract import Contract, Hold, Record, reconcile
 from .receiver import parse
+
+Tool = Literal["scope", "windows", "controls", "proof"]
 
 
 class Endpoint(Record):
@@ -24,6 +27,7 @@ class Endpoint(Record):
     input_price: float = Field(ge=0, allow_inf_nan=False)
     output_price: float = Field(ge=0, allow_inf_nan=False)
     limit: float = Field(gt=0, allow_inf_nan=False)
+    allowed: tuple[Tool, ...] = ("scope", "windows", "controls", "proof")
 
     @model_validator(mode="after")
     def secure(self) -> Endpoint:
@@ -70,7 +74,11 @@ def summarize(contract: Contract, body: bytes, source: bytes) -> Summary:
     )
 
 
-Tool = Literal["scope", "windows", "controls", "proof"]
+class Review(TypedDict):
+    status: str
+    calls: int
+    estimated_usd: float
+    findings: list[str]
 
 
 class Request(Record):
@@ -91,10 +99,35 @@ def investigate(
     *,
     transport: httpx.BaseTransport | None = None,
     multi_review: bool = False,
-) -> dict[str, object]:
+) -> Review:
     """Run bounded local tool selection, with no model-provided commands or text returned."""
     if endpoint is None or not key:
-        return {"status": "disabled", "calls": 0, "findings": []}
+        return {"status": "disabled", "calls": 0, "estimated_usd": 0.0, "findings": []}
+    if not multi_review:
+        return _review(summary, endpoint, key, "investigator", 6, transport)
+    # Opt-in experiment only. Split both calls and spend up front so one
+    # investigator cannot exhaust the others' budgets during parallel work.
+    roles = ("investigator", "counterexample", "dependency")
+    share = endpoint.model_copy(update={"limit": endpoint.limit / len(roles)})
+    with ThreadPoolExecutor(max_workers=len(roles)) as pool:
+        futures = [pool.submit(_review, summary, share, key, role, 2, transport) for role in roles]
+        results = [job.result() for job in futures]
+    return {
+        "status": "complete" if all(r["status"] == "complete" for r in results) else "incomplete",
+        "calls": sum(r["calls"] for r in results),
+        "estimated_usd": sum(r["estimated_usd"] for r in results),
+        "findings": sorted({f for r in results for f in r["findings"]}),
+    }
+
+
+def _review(
+    summary: Summary,
+    endpoint: Endpoint,
+    key: str,
+    role: str,
+    turns: int,
+    transport: httpx.BaseTransport | None,
+) -> Review:
     from dataforge.agent.providers import _usage_from_anthropic, _usage_from_openai
 
     price = ModelPrice(
@@ -128,67 +161,83 @@ def investigate(
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
     client = httpx.Client(transport=transport, follow_redirects=False, trust_env=False, timeout=15)
     findings: list[str] = []
-    roles = ["investigator", "counterexample", "dependency"] if multi_review else ["investigator"]
+    focus = {
+        "investigator": "Check for an incomplete input or a change requiring investigation.",
+        "counterexample": "Look for protected exceptions or an unproved calculation.",
+        "dependency": "Look for shared inputs across dependent results.",
+    }[role]
     status = "complete"
     calls = 0
     try:
         with client:
-            for role in roles:
-                observations: dict[str, dict[str, bool]] = {}
-                for _ in range(6 // len(roles)):
-                    prompt = (
-                        "As " + role + " investigate report delivery. Return only JSON. Request "
-                        '{"tool":"scope"} or choose windows, controls or proof. After observing evidence return '
-                        '{"finding":"overlap","basis":["windows"]} or use coverage_gap, preserve_exception, '
-                        "check_proof, no_change, review_change. Observed "
-                        + json.dumps(observations)
-                    )
-                    # Conservative request reservation. The provider remains responsible for its own billing limit.
-                    if meter.cumulative_usd + price.usd_for(2048, 256) > endpoint.limit:
-                        raise Hold("Insufficient reservation")
-                    calls += 1
-                    payload = {
-                        "model": endpoint.model,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "max_tokens": 256,
-                    }
-                    response = client.post(endpoint.url, headers=headers, json=payload)
+            observations: dict[str, dict[str, bool]] = {}
+            for _ in range(turns):
+                prompt = (
+                    "As "
+                    + role
+                    + " investigate report delivery. "
+                    + focus
+                    + " Allowed tools "
+                    + json.dumps(endpoint.allowed)
+                    + ". Return only JSON. Request "
+                    '{"tool":"scope"} or choose windows, controls or proof. After observing evidence return '
+                    '{"finding":"overlap","basis":["windows"]} or use coverage_gap, preserve_exception, '
+                    "check_proof, no_change, review_change. Observed " + json.dumps(observations)
+                )
+                # Conservative request reservation. The provider remains responsible for its own billing limit.
+                if meter.cumulative_usd + price.usd_for(2048, 256) > endpoint.limit:
+                    raise Hold("Insufficient reservation")
+                calls += 1
+                payload = {
+                    "model": endpoint.model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": 256,
+                }
+                with client.stream(
+                    "POST",
+                    endpoint.url,
+                    headers={**headers, "Accept-Encoding": "identity"},
+                    json=payload,
+                ) as response:
                     response.raise_for_status()
-                    if len(response.content) > 65536:
-                        raise Hold("Excessive response")
-                    data = response.json()
-                    if not isinstance(data, dict):
-                        raise Hold("Invalid response")
-                    if endpoint.kind == "anthropic":
-                        usage = _usage_from_anthropic(data)
-                        text = data["content"][0]["text"]
-                    else:
-                        usage = _usage_from_openai(data)
-                        text = data["choices"][0]["message"]["content"]
-                    if min(usage.prompt_tokens, usage.completion_tokens) <= 0:
-                        raise Hold("Missing provider usage")
-                    meter.record(
-                        prompt_tokens=usage.prompt_tokens,
-                        completion_tokens=usage.completion_tokens,
-                        usage_present=usage.present,
-                    )
-                    choice = TypeAdapter(Request | Finding).validate_json(text)
-                    if isinstance(choice, Request):
-                        if choice.tool in observations:
-                            raise Hold("Repeated query")
-                        observations[choice.tool] = tools[choice.tool]
-                    else:
-                        required, valid = admissible[choice.finding]
-                        if (
-                            not valid
-                            or not set(choice.basis) <= observations.keys()
-                            or required not in choice.basis
-                        ):
-                            raise Hold("Unsupported finding")
-                        findings.append(choice.finding)
-                        break
+                    content = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(content) + len(chunk) > 65536:
+                            raise Hold("Excessive response")
+                        content.extend(chunk)
+                data = json.loads(content)
+                if not isinstance(data, dict):
+                    raise Hold("Invalid response")
+                if endpoint.kind == "anthropic":
+                    usage = _usage_from_anthropic(data)
+                    text = data["content"][0]["text"]
                 else:
-                    status = "incomplete"
+                    usage = _usage_from_openai(data)
+                    text = data["choices"][0]["message"]["content"]
+                if min(usage.prompt_tokens, usage.completion_tokens) <= 0:
+                    raise Hold("Missing provider usage")
+                meter.record(
+                    prompt_tokens=usage.prompt_tokens,
+                    completion_tokens=usage.completion_tokens,
+                    usage_present=usage.present,
+                )
+                choice = TypeAdapter(Request | Finding).validate_json(text)
+                if isinstance(choice, Request):
+                    if choice.tool in observations or choice.tool not in endpoint.allowed:
+                        raise Hold("Repeated or unauthorized query")
+                    observations[choice.tool] = tools[choice.tool]
+                else:
+                    required, valid = admissible[choice.finding]
+                    if (
+                        not valid
+                        or not set(choice.basis) <= observations.keys()
+                        or required not in choice.basis
+                    ):
+                        raise Hold("Unsupported finding")
+                    findings.append(choice.finding)
+                    break
+            else:
+                status = "incomplete"
     except (
         httpx.HTTPError,
         ValueError,
