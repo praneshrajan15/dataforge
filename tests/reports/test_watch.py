@@ -81,3 +81,113 @@ def test_no_unverified_or_incomplete_answer(example, tmp_path):
     assert not (tmp_path / "audience.json").exists()
     easy = w.model_copy(update={"changes": w.changes[:1]})
     assert decide(easy, tmp_path, b"k" * 32, now=lambda: w.loss) == 157324000
+
+
+@pytest.mark.parametrize("offset", [-2, 0])
+def test_unforeseen_revision_after_loss(example, tmp_path, monkeypatch, offset):
+    """A prospective -938 result can resolve a later -939 without learning a unique total."""
+    import os
+    from uuid import uuid4
+
+    from dataforge.reports.contract import Cell, Contract, Rule
+    from dataforge.reports.publication import Permits
+    from dataforge.reports.receiver import Reader, Receiver, Release, parse
+    from dataforge.reports.runner import Binding, Runner, read_inputs
+    from dataforge.reports.stage import digest
+    from dataforge.reports.watch import Revision
+    from tests.reports.test_publication import Bucket
+
+    if not os.environ.get("REPORT_TEST_DSN"):
+        pytest.skip("disposable PostgreSQL only")
+    _, issuer, w = example
+    now = datetime.now(UTC)
+    w = w.model_copy(
+        update={
+            "loss": now - timedelta(minutes=2),
+            "valid_until": now + timedelta(hours=1),
+            "approved_threshold": 2265459334,
+            "changes": (Adjustment(id="prospective", delta=-938),),
+        }
+    )
+    assert preview(w)["histories"] == [2, 5]
+    assert preview(w)["state"] == "permitted"
+    key = os.urandom(32)
+    monkeypatch.setenv("DATAFORGE_WATCH_KEY", key.hex())
+    monkeypatch.setenv("DATAFORGE_WATCH_LEDGER", str(tmp_path))
+    monkeypatch.setenv("DATAFORGE_IMPORT_DSN", os.environ["REPORT_TEST_DSN"])
+    monkeypatch.setenv("DATAFORGE_READ_DSN", os.environ["REPORT_READ_DSN"])
+    before = now - timedelta(hours=1)
+    raw = tmp_path / "observations.csv"
+    raw.write_text(
+        "series,period,value\n"
+        + "".join(
+            f"devices,{d},{377576556 + (offset if i == 0 else 0)}\n"
+            for i, d in enumerate(w.periods)
+        )
+    )
+    decide(
+        w,
+        tmp_path,
+        key,
+        now=lambda: before,
+        fetch=lambda: (raw.read_bytes(), issuer.sign(w.message(raw.read_bytes()))),
+    )
+    raw.unlink()
+    prior = b"series,period,value\naudience,2026-06-01,157324000\nprotected,2026-06-01,159490\n"
+    contract = Contract(
+        version=1,
+        feed="postloss",
+        issuer="example",
+        basis="rounded",
+        edition="next",
+        roster=(
+            Cell(
+                series="audience",
+                period=w.periods[-1],
+                issued=157324000,
+                rule=Rule(source=w.series, op="replace", rounding="exact"),
+            ),
+            Cell(series="protected", period=w.periods[-1], issued=159490),
+        ),
+        max_edits=1,
+    )
+    rev = Revision(policy=w.identity, changes=(Adjustment(id="new", delta=-939),))
+    for name, model in [("contract", contract), ("revision", rev), ("watch", w)]:
+        (tmp_path / (name + ".json")).write_text(model.model_dump_json())
+    (tmp_path / "issued.csv").write_bytes(prior)
+    if offset == 0:
+        with pytest.raises(Hold, match="Surviving evidence"):
+            read_inputs(tmp_path)
+        return
+    expected = b"series,period,value\ndevices,2026-06-01,157323000\n"
+    assert read_inputs(tmp_path)[2] == expected
+    permit = Permits(
+        policy=digest(contract.model_dump_json().encode()),
+        issued=digest(prior),
+        source=digest(expected),
+        predecessor="v1",
+        expires=now + timedelta(minutes=10),
+        amend=True,
+        recover=True,
+    )
+    binding = Binding(
+        account="example",
+        container="feed",
+        name="synthetic.csv",
+        client_id=str(uuid4()),
+        permit=permit,
+    )
+    (tmp_path / "binding.json").write_text(binding.model_dump_json())
+    bucket = Bucket(prior)
+    bucket.fail = False
+    monkeypatch.setattr(Runner, "_binding", lambda self: bucket)
+    Receiver(os.environ["REPORT_TEST_DSN"]).promote(Release("postloss", "v1", "seed", None, prior))
+    reader = Reader(os.environ["REPORT_READ_DSN"])
+    runner = Runner(tmp_path)
+    runner.activate(runner.connect()["identity"])
+    assert runner.run() == "delivered"
+    assert reader.read("postloss").matches(
+        "v2", {("audience", "2026-06-01"): 157323000, ("protected", "2026-06-01"): 159490}
+    )
+    assert Runner(tmp_path).run(recover=True) == "recovered"
+    assert reader.read("postloss").matches("v3", parse(prior))

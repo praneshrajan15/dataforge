@@ -13,10 +13,11 @@ from pydantic import Field
 from dataforge.transactions.files import atomic_write_bytes
 
 from .blob import AzureFeed
-from .contract import Contract, Hold, Record, reconcile
+from .contract import Contract, Hold, Record, Rule, reconcile
 from .publication import Permits, execute, inspect_history
 from .receiver import Reader, Receiver, parse
 from .stage import digest
+from .watch import Revision, Watch, revision_source
 
 
 class Coordination(Record):
@@ -39,13 +40,41 @@ class Binding(Record):
     coordinator: Coordination | None = None
 
 
+def watch_ledger() -> Path:
+    ledger = Path(os.environ["DATAFORGE_WATCH_LEDGER"])
+    if not ledger.is_absolute() or not ledger.is_dir() or ledger.is_symlink():
+        raise Hold("Select the existing local disclosure ledger")
+    return ledger
+
+
 def read_inputs(folder: Path) -> tuple[Contract, bytes, bytes]:
-    """Consume only fixed local files."""
-    return (
-        Contract.model_validate_json((folder / "contract.json").read_bytes()),
-        (folder / "issued.csv").read_bytes(),
-        (folder / "source.csv").read_bytes(),
+    """Use exactly one source, either explicit facts or a previously authorized decision."""
+    policy = Contract.model_validate_json((folder / "contract.json").read_bytes())
+    issued = (folder / "issued.csv").read_bytes()
+    facts = folder / "source.csv"
+    revision = folder / "revision.json"
+    if not revision.exists():
+        return policy, issued, facts.read_bytes()
+    if facts.exists():
+        raise Hold("Conflicting report inputs")
+    w = Watch.model_validate_json((folder / "watch.json").read_bytes())
+    later = Revision.model_validate_json(revision.read_bytes())
+    cells = [c for c in policy.roster if c.rule is not None]
+    if later.policy != w.identity or len(cells) != 1:
+        raise Hold("Unbound watch or ambiguous projection")
+    cell = cells[0]
+    if cell.period != w.periods[-1] or cell.rule != Rule(
+        source=w.series, op="replace", rounding="exact"
+    ):
+        raise Hold("Expected an exact replacement at the watched date")
+    source = revision_source(
+        w,
+        watch_ledger(),
+        bytes.fromhex(os.environ["DATAFORGE_WATCH_KEY"]),
+        later.changes,
+        now=lambda: datetime.now(UTC),
     )
+    return policy, issued, source
 
 
 class Runner:
@@ -61,6 +90,10 @@ class Runner:
             raise Hold("Invalid runner storage")
         self.plan = reconcile(self.policy, self.issued, self.source)
         permit = self.binding.permit
+        if (self.folder / "revision.json").exists():
+            w = Watch.model_validate_json((self.folder / "watch.json").read_bytes())
+            if permit.expires > w.valid_until:
+                raise Hold("Grant exceeds the permitted observation lifetime")
         if (
             permit.policy != digest(self.policy.model_dump_json().encode())
             or permit.source != digest(self.source)
@@ -75,9 +108,25 @@ class Runner:
 
     def _identity(self) -> str:
         fields = [
-            (self.folder / p).read_bytes()
-            for p in ["binding.json", "issued.csv", "contract.json", "source.csv"]
+            (self.folder / p).read_bytes() for p in ["binding.json", "issued.csv", "contract.json"]
         ]
+        if (self.folder / "revision.json").exists():
+            if (self.folder / "source.csv").exists():
+                raise Hold("Conflicting sources")
+            watch = (self.folder / "watch.json").read_bytes()
+            w = Watch.model_validate_json(watch)
+            seal = watch_ledger() / (w.group + ".json")
+            fields.extend(
+                [
+                    watch,
+                    (self.folder / "revision.json").read_bytes(),
+                    seal.read_bytes() if seal.exists() else b"",
+                    os.environ["DATAFORGE_WATCH_KEY"].encode(),
+                    str(watch_ledger()).encode(),
+                ]
+            )
+        else:
+            fields.append((self.folder / "source.csv").read_bytes())
         fields.extend(
             os.environ[v].encode() for v in ["DATAFORGE_IMPORT_DSN", "DATAFORGE_READ_DSN"]
         )
@@ -141,7 +190,7 @@ class Runner:
             ).read_text() == self.identity == self._identity() and datetime.now(
                 UTC
             ) < self.binding.permit.expires
-        except (KeyError, OSError):
+        except (KeyError, OSError, ValueError):
             return False
 
     def enabled(self) -> bool:

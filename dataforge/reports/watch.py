@@ -60,6 +60,13 @@ class Seal(Record):
     tag: str
 
 
+class Revision(Record):
+    """Full authorized replacement set of adjustments relative to the original mean."""
+
+    policy: str = Field(pattern="^[a-f0-9]{64}$")
+    changes: tuple[Adjustment, ...] = Field(min_length=1, max_length=256)
+
+
 def preview(w: Watch) -> dict[str, object]:
     """No contact with private inputs. Reveal both partition sizes to the steward."""
     options = assess(w.window, w.changes, allow_question=True)
@@ -96,6 +103,7 @@ def decide(
     *,
     now: Callable[[], datetime],
     fetch: Callable[[], tuple[bytes, bytes]] | None = None,
+    revision: tuple[Adjustment, ...] | None = None,
 ) -> int:
     """Use a prior approved bit or obtain it once. Never cache a row, sum or row fingerprint."""
     from cryptography.exceptions import InvalidSignature
@@ -125,6 +133,19 @@ def decide(
             raise Hold("Observation expired")
         decision = preview(w)
         possibilities = assess(w.window, w.changes)
+        if revision is not None:
+            # A newly authorized adjustment can only depend on what we already
+            # know. Never query a second threshold, even when the source is live.
+            if fetch is not None:
+                raise Hold("Revisions cannot request additional disclosure")
+            prior = possibilities.threshold
+            constraint = (prior, saved.answer == "yes") if saved and prior is not None else None
+            if constraint is not None and decision["state"] != "permitted":
+                raise Hold("Observation no longer permitted")
+            revised = assess(w.window, revision, evidence=constraint)
+            if len(revised.values) != 1 or now() >= w.valid_until:
+                raise Hold("Surviving evidence cannot resolve this revision")
+            return revised.values[0]
         if decision["state"] == "already_decidable":
             return possibilities.values[0]
         threshold = possibilities.threshold
@@ -156,3 +177,16 @@ def decide(
         if now() >= w.valid_until:
             raise Hold("Observation expired")
         return possibilities.values[0 if saved.answer == "yes" else 1]
+
+
+def revision_source(
+    w: Watch,
+    ledger: Path,
+    key: bytes,
+    revision: tuple[Adjustment, ...],
+    *,
+    now: Callable[[], datetime],
+) -> bytes:
+    """A new, reviewable input to an exact replacement rule, with no raw observations."""
+    value = decide(w, ledger, key, revision=revision, now=now)
+    return f"series,period,value\n{w.series},{w.periods[-1].isoformat()},{value}\n".encode()

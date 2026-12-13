@@ -128,9 +128,7 @@ def investigate(
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
     client = httpx.Client(transport=transport, follow_redirects=False, trust_env=False, timeout=15)
     findings: list[str] = []
-    roles = (
-        ["investigator", "counterexample", "dependency"] if multi_review else ["investigator"]
-    )
+    roles = ["investigator", "counterexample", "dependency"] if multi_review else ["investigator"]
     status = "complete"
     calls = 0
     try:

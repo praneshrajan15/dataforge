@@ -87,6 +87,7 @@ def assess(
     *,
     withdraw: set[str] | None = None,
     allow_question: bool = False,
+    evidence: tuple[int, bool] | None = None,
 ) -> Outcomes:
     """Compute the exact display set, deduplicating corrections by intent."""
     terms: dict[str, int] = {}
@@ -101,6 +102,8 @@ def assess(
     center = window.mean * n
     possible = {}
     for total in range(max(0, center - n), center + n + 1):
+        if evidence is not None and (total <= evidence[0]) != evidence[1]:
+            continue
         if round(Fraction(total, n)) != window.mean:
             continue
         if total + delta < 0:
@@ -108,11 +111,15 @@ def assess(
         d = round(Fraction(total + delta, n))
         possible[total] = round(Fraction(d, window.divisor)) * window.unit
     answers = tuple(sorted(set(possible.values())))
+    if not answers:
+        raise Hold("Observation contradicts the released mean")
     z = _z3()
     solver = z.Solver()
     solver.set(timeout=1500)
     s = z.Int("original_sum")
     solver.add(s >= 0, _rounded(solver, z, s, n, "mean") == window.mean)
+    if evidence is not None:
+        solver.add(s <= evidence[0] if evidence[1] else s > evidence[0])
     updated = _rounded(solver, z, s + delta, n, "updated")
     shown = _rounded(solver, z, updated, window.divisor, "shown") * window.unit
     for answer in answers:
