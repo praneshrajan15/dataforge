@@ -1,0 +1,72 @@
+name: ClickPy merge regression
+on:
+  push:
+    branches: [codex/clickpy-merge]
+    paths:
+      - '.github/workflows/clickpy-merge.yml'
+      - 'scripts/ci/clickpy/**'
+permissions:
+  contents: read
+jobs:
+  query:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PROBE_IMAGE: clickhouse/clickhouse-server@sha256:bc33a0f45c561bb17041fe3c2ee7710ccf5c7f15a5dba377bbf0bc6857ec60d2
+      CLICKPY_COMMIT: 9476c90241dd089327b54c8f37315caf48b7d6df
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci/clickpy
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Stage pinned inputs without running upstream scripts
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/query"
+          mkdir -m 755 "$probe"
+          cp scripts/ci/clickpy/*.mjs "$probe"
+          cp "$(command -v node)" "$probe/node"
+          root="https://raw.githubusercontent.com/ClickHouse/clickpy/$CLICKPY_COMMIT"
+          curl --fail --silent --show-error --retry 2 "$root/scripts/create_tables.sh" -o "$probe/create_tables.sh"
+          curl --fail --silent --show-error --retry 2 "$root/src/utils/clickhouse.js" -o "$probe/clickhouse.js"
+          chmod 644 "$probe"/*.mjs "$probe/create_tables.sh" "$probe/clickhouse.js"
+          sha256sum "$probe"/*
+          docker pull "$PROBE_IMAGE"
+      - name: Observe real compaction and native controls on disposable tables
+        run: |
+          set -euo pipefail
+          docker run --detach --name isolated --network none --cpus=2 --memory=4g \
+            --ulimit nofile=262144:262144 \
+            --mount "type=bind,source=$RUNNER_TEMP/query,target=/probe,readonly" "$PROBE_IMAGE"
+          ready=false
+          for attempt in {1..45}; do
+            if docker exec isolated clickhouse-client --host=127.0.0.1 --query 'SELECT 1' 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            docker logs --tail 40 isolated
+            exit 1
+          fi
+          docker exec --user clickhouse --env CLICKPY_SANDBOX=1 --env PROBE_IMAGE \
+            isolated /probe/node --test /probe/merge.test.mjs
+      - name: Retrieve observation record and discard the isolated server
+        if: always()
+        run: |
+          set -euo pipefail
+          trap 'docker rm --force --volumes isolated' EXIT
+          docker cp isolated:/tmp/query-receipt.json query-receipt.json
+          sha256sum query-receipt.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: clickpy-query
+          path: query-receipt.json
+          if-no-files-found: warn
+          retention-days: 7
