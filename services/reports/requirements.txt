@@ -1,0 +1,5 @@
+fastapi>=0.136.1,<1
+uvicorn>=0.38,<1
+psycopg[binary]>=3.2,<4
+PyJWT[crypto]>=2.10.1,<3
+pydantic>=2.10,<3
