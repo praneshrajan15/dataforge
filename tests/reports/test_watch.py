@@ -3,7 +3,6 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from dataforge.reports.contract import Hold
 from dataforge.reports.evidence import Adjustment, RoundedWindow
@@ -12,7 +11,9 @@ from dataforge.reports.watch import Watch, decide, preview
 
 @pytest.fixture
 def example():
-    signer = Ed25519PrivateKey.generate()
+    signer = pytest.importorskip(
+        "cryptography.hazmat.primitives.asymmetric.ed25519"
+    ).Ed25519PrivateKey.generate()
     now = datetime(2026, 12, 1, tzinfo=UTC)
     w = Watch(
         group="audience",

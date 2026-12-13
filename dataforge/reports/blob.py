@@ -41,6 +41,7 @@ class AzureFeed:
         p = client.get_blob_properties()
         if (
             not p.version_id
+            or (version is not None and version != p.version_id)
             or p.blob_type != "BlockBlob"
             or p.size > 8388608
             or p.content_settings.content_encoding
@@ -49,6 +50,8 @@ class AzureFeed:
         body = client.download_blob(
             etag=p.etag, match_condition=MatchConditions.IfNotModified
         ).readall()
+        if len(body) != p.size:
+            raise Hold("Incomplete Azure download")
         return Edition(p.version_id, p.etag, (p.metadata or {}).get("df_operation"), body)
 
     def current(self) -> Edition:

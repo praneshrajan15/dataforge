@@ -90,8 +90,10 @@ jobs:
             -c 'CREATE ROLE report_import LOGIN; CREATE ROLE report_reader LOGIN; CREATE ROLE report_control LOGIN;' \
             -f dataforge/reports/receiver.sql -f services/reports/coordination.sql
       - name: Install package and reference adapter
-        run: python -m pip install '.[reports]' -r services/reports/requirements.txt pytest pytest-xdist ruff
+        run: python -m pip install '.[reports]' -r services/reports/requirements.txt pytest pytest-xdist ruff mypy
       - name: Exercise both subscriber workflows
         run: python -m pytest -q tests/reports tests/unit/test_verify_and_apply.py tests/unit/test_cli_verify_apply.py -rs
       - name: Check package formatting
         run: ruff check dataforge/reports tests/reports services/reports dataforge/cli/report.py
+      - name: Check report types
+        run: python -m mypy --follow-imports=silent dataforge/reports dataforge/cli/report.py

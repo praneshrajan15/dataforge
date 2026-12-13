@@ -5,20 +5,20 @@ import time
 from types import SimpleNamespace
 from uuid import uuid4
 
-import jwt
-import psycopg
 import pytest
-from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi.testclient import TestClient
-
-from services.reports.api import create
-from services.reports.auth import Identity
 
 
 @pytest.fixture
 def site(monkeypatch):
     if not os.getenv("REPORT_CONTROL_DSN"):
         pytest.skip("disposable PostgreSQL only")
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from fastapi.testclient import TestClient
+
+    from services.reports.api import create
+    from services.reports.auth import Identity
+
     identity = Identity(uuid4(), uuid4(), uuid4())
     signer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     monkeypatch.setattr(
@@ -100,6 +100,8 @@ def test_authorization(site):
 
 
 def test_fence(site):
+    import psycopg
+
     client, post, token, p = site
     post("pause", payload={"paused": False}).raise_for_status()
     request = {"action": "reconcile", "request": str(uuid4())}
