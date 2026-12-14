@@ -47,6 +47,7 @@ class Mandate(Record):
     max_delta: dict[Name, Quantity]
     allow_recovery: bool = False
     share_progress: bool = False
+    witness_checkpoints: bool = False
 
     @model_validator(mode="after")
     def limits(self) -> Mandate:

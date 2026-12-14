@@ -135,7 +135,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
             -c 'CREATE ROLE report_import LOGIN; CREATE ROLE report_reader LOGIN; CREATE ROLE report_control LOGIN;' \
-            -f dataforge/reports/receiver.sql -f services/reports/coordination.sql
+            -f dataforge/reports/receiver.sql -f dataforge/reports/checkpoint.sql -f services/reports/coordination.sql
       - name: Rehearse an existing installation upgrade and subscriber independence
         run: |
           psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \

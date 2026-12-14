@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from dataforge.transactions.files import atomic_write_bytes, source_path_lock
 from dataforge.transactions.log import snapshot_path_for
 
 from .blob import AzureFeed
+from .checkpoint import Checkpoints
 from .contract import Contract, Hold, Record
 from .publication import (
     Edition,
@@ -81,6 +83,11 @@ class Continuous:
         self.binding.check_template(self.policy)
         self.import_dsn = os.environ["DATAFORGE_IMPORT_DSN"]
         self.read_dsn = os.environ["DATAFORGE_READ_DSN"]
+        self.witness = (
+            Checkpoints(self.import_dsn, self.binding.stream)
+            if self.binding.witness_checkpoints
+            else None
+        )
         if (
             self.identity != self._identity()
             or self.state.is_symlink()
@@ -154,8 +161,8 @@ class Continuous:
         except (OSError, ValueError):
             return False
 
-    def _load(self) -> Ledger:
-        saved = Cursor.model_validate_json(self._file(".runner/series.json", 16 * 1024 * 1024))
+    def _cursor(self, name: str = "series.json") -> Cursor:
+        saved = Cursor.model_validate_json(self._file(f".runner/{name}", 16 * 1024 * 1024))
         data = saved.data
         if data.owner != self.identity or digest(data.model_dump_json().encode()) != saved.checksum:
             raise Hold("Damaged checkpoint or changed standing mandate")
@@ -171,11 +178,39 @@ class Continuous:
             ):
                 raise Hold("Invalid cumulative history")
             previous = h.number
-        return data
+        return saved
+
+    def _load(self) -> Ledger:
+        saved = self._cursor()
+        if self.witness and self.witness.latest() != saved.checksum:
+            raise Hold("Local and subscriber checkpoints disagree")
+        return saved.data
 
     def _save(self, data: Ledger) -> None:
         saved = Cursor(data=data, checksum=digest(data.model_dump_json().encode()))
-        atomic_write_bytes(self.path, saved.model_dump_json().encode())
+        payload = saved.model_dump_json().encode()
+        if len(payload) > 16 * 1024 * 1024:
+            raise Hold("Checkpoint exceeds the local size limit")
+        if self.witness:
+            previous = self._cursor().checksum if self.path.exists() else None
+            if previous != self.witness.latest():
+                raise Hold("Local and subscriber checkpoints disagree")
+            staged = self.state / "next.json"
+            if staged.is_symlink():
+                raise Hold("Invalid checkpoint staging path")
+            atomic_write_bytes(staged, payload)
+            self.witness.append(previous, saved.checksum)
+        atomic_write_bytes(self.path, payload)
+
+    def reconcile_checkpoint(self) -> None:
+        """Finish only a committed local checkpoint. No external write or activation."""
+        if not self.witness or not self._grant() or not self.state.is_dir():
+            raise Hold("Require an existing witnessed stream")
+        with source_path_lock(self.path), self.witness.exclusive():
+            staged = self._cursor("next.json")
+            if staged.checksum != self.witness.latest():
+                raise Hold("Missing the exact committed checkpoint")
+            atomic_write_bytes(self.path, staged.model_dump_json().encode())
 
     def _packet(self) -> tuple[ObservationPacket, str]:
         raw = self._file("latest.dfr")
@@ -289,6 +324,8 @@ class Continuous:
     def _initial_or_saved(self) -> Ledger:
         if self.path.exists():
             return self._load()
+        if self.witness and self.witness.latest() is not None:
+            raise Hold("This stream already has a subscriber checkpoint")
         if any(
             (self.state / name).exists()
             for name in ("active", "connected", "cycles", "reservations.json")
@@ -459,10 +496,11 @@ class Continuous:
         atomic_write_bytes(self.state / "active", confirm.encode())
 
     def inspect(self) -> dict[str, object]:
-        data = self._load()
+        data = self._cursor().data
         reserved = data.pending.edits if data.pending and not data.pending.restoring else 0
         return {
             "feed": self.policy.feed,
+            "checkpoint": "local_only_unchecked" if self.witness else "local_only",
             "mode": "active" if self.enabled() else "shadow",
             "sequence": data.last.number if data.last else 0,
             "superseded": (data.last.number if data.last else 0) - len(data.completed),
@@ -537,7 +575,10 @@ class Continuous:
         """The only write path. Resume the exact reserved intent before accepting another packet."""
         if not self.enabled() or (self.binding.coordinator and authorized is None):
             raise Hold("Activation and any required lease must be current")
-        with source_path_lock(self.path):
+        with (
+            source_path_lock(self.path),
+            self.witness.exclusive() if self.witness else nullcontext(),
+        ):
             data = self._load()
             p, packet = self._packet()
 

@@ -307,6 +307,13 @@ def recover(folder: Path, confirm: str = typer.Option(...)) -> None:
 
 
 @report_app.command()
+def reconcile_checkpoint(folder: Path) -> None:
+    """Install the local checkpoint already committed at the subscriber, without publishing."""
+    Continuous(folder).reconcile_checkpoint()
+    _emit({"state": "checkpoint_reconciled"})
+
+
+@report_app.command()
 def allow_reinstatement(folder: Path, confirm: str = typer.Option(...)) -> None:
     """Allow the previewed packet to reintroduce values withdrawn by a previous recovery."""
     Continuous(folder).allow_reinstatement(confirm)
