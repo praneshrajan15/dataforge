@@ -10,11 +10,12 @@ from pathlib import Path
 from pydantic import AwareDatetime, Field
 
 from dataforge.transactions.files import atomic_write_bytes, source_path_lock
+from dataforge.transactions.log import snapshot_path_for
 
 from .blob import AzureFeed
 from .contract import Contract, Hold, Record
 from .publication import Edition, Hash, VersionStore, confirm_committed, execute, inspect_history
-from .receiver import Reader, Receiver, parse
+from .receiver import Key, Reader, Receiver, parse
 from .series import (
     MAX_PACKET,
     Head,
@@ -25,7 +26,7 @@ from .series import (
     authenticate,
     compile_revision,
 )
-from .stage import digest
+from .stage import _audit, digest
 
 
 class Pending(Record):
@@ -278,6 +279,66 @@ class Continuous:
             raise Hold("Cannot initialize over existing state")
         return Ledger(owner=self.identity)
 
+    def _withdrawn(
+        self, storage: VersionStore, ledger: Ledger, plan: RevisionPlan, intent: Pending
+    ) -> list[Key]:
+        """A fresh observation cannot silently undo a local recovery, even in a later window."""
+        recovered = [h for h in ledger.completed if h.result == "recovered"]
+        if not recovered:
+            return []
+        targets = {k: new for k, (_, new) in plan.decision.edits.items()}
+        if intent.reader_version != intent.predecessor:
+            subscriber = storage.get(intent.reader_version)
+            if not ledger.last or digest(subscriber.body) != ledger.last.sha256:
+                raise Hold("Unverified subscriber predecessor")
+            prior = parse(subscriber.body)
+            targets.update({k: v for k, v in plan.decision.values.items() if prior.get(k) != v})
+        if not targets:
+            return []
+        conflicts = set()
+        for head in recovered:
+            history = inspect_history(self.state / "cycles" / head.packet)
+            delivered = next((row for row in history if row["state"] == "delivered"), None)
+            if (
+                not delivered
+                or history[-1]["state"] != "recovered"
+                or history[-1]["version"] != head.version
+                or history[0]["issued"] != head.sha256
+            ):
+                raise Hold("Missing verified recovery history")
+            # The existing local transaction already contains both images. Do not
+            # extend publisher retention or copy raw values into a second ledger.
+            first = history[0]
+            directory = self.state / "cycles" / head.packet / first["job"]
+            _audit(directory, first["txn"])
+            candidate = directory / "candidate.csv"
+            withdrawn = candidate.read_bytes()
+            restored = snapshot_path_for(candidate, first["txn"]).read_bytes()
+            if digest(withdrawn) != first["after"] or digest(restored) != head.sha256:
+                raise Hold("Cannot verify withdrawn values")
+            old, new = parse(withdrawn), parse(restored)
+            conflicts.update(k for k, v in targets.items() if old.get(k) == v and new.get(k) != v)
+        marker = f".runner/cycles/{intent.packet}/reinstate"
+        if conflicts and (self.folder / marker).exists():
+            if self._file(marker, 64) != self.identity.encode():
+                raise Hold("Invalid reinstatement approval")
+            return []
+        return sorted(conflicts)
+
+    def allow_reinstatement(self, confirm: str) -> None:
+        """Authorize only the locally previewed exception. Every other limit still applies."""
+        if not self.enabled():
+            raise Hold("Activate the standing mandate first")
+        with source_path_lock(self.path):
+            report = self.preview()
+            if not self.enabled() or not report["withdrawn"] or report["review"] != confirm:
+                raise Hold("Confirm the current packet containing withdrawn values")
+            work = self.state / "cycles" / confirm
+            work.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if work.is_symlink() or (work / "reinstate").is_symlink():
+                raise Hold("Invalid approval directory")
+            atomic_write_bytes(work / "reinstate", self.identity.encode())
+
     def preview(self) -> dict[str, object]:
         """Read the same inputs as execution, without connecting, reserving or claiming work."""
         if not self._grant():
@@ -299,12 +360,14 @@ class Continuous:
         last = data.last
         spent = last.spent if last else 0
         changes = []
+        withdrawn: list[Key] = []
         if last and last.packet == packet:
             if not self._confirmed(store, last):
                 raise Hold("Live report differs from verified head")
             action = "verified_again"
         else:
             plan, intent = self._plan(store, p, packet, data)
+            withdrawn = self._withdrawn(store, data, plan, intent)
             action = (
                 "publish_and_import"
                 if plan.edits
@@ -333,6 +396,8 @@ class Continuous:
             "period": p.period.isoformat(),
             "valid_until": until.isoformat(),
             "action": action,
+            "withdrawn": withdrawn,
+            "review": packet if withdrawn else None,
             "changes": changes,
             "remaining_edits_after": self.binding.total_edits - spent - len(changes),
         }
@@ -440,7 +505,9 @@ class Continuous:
             if datetime.now(UTC) >= p.observed + timedelta(seconds=self.binding.max_age_seconds):
                 return "held"
             return ledger.last.result
-        self._plan(storage, p, packet, ledger)
+        plan, intent = self._plan(storage, p, packet, ledger)
+        if self._withdrawn(storage, ledger, plan, intent):
+            return "held"
         return "unresolved" if self.enabled() else "shadow"
 
     def run(
@@ -530,6 +597,8 @@ class Continuous:
                 return last.result
             else:
                 plan, pending = self._plan(storage, p, packet, data)
+                if self._withdrawn(storage, data, plan, pending):
+                    raise Hold("Review withdrawn values with report simulate before reinstatement")
             work = self.state / "cycles" / packet
             if not data.pending:
                 if not active():

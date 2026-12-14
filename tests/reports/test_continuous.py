@@ -165,6 +165,30 @@ def move_week(body):
     return ("\n".join(out) + "\n").encode()
 
 
+def test_new_evidence_after_recovery_can_still_repair(stream, monkeypatch):
+    s = stream
+    runner = s.enroll()
+    runner.run()
+    second = s.send(2, s.first, facts=s.source.replace("2026-09-12,2000", "2026-09-12,3000"))
+    runner.run()
+    runner.run(recover=True, confirmation=second)
+    original_get = s.store.get
+
+    def after_expiry(version):
+        assert version != "v3", "Withdrawn publisher version has expired"
+        return original_get(version)
+
+    monkeypatch.setattr(s.store, "get", after_expiry)
+    third = s.send(3, second, facts=s.source.replace("2026-09-12,2000", "2026-09-12,2400"))
+    assert runner.run() == "delivered"
+    assert s.reader.read(s.feed).rows["mean4", "2026-09-12"] == 204100
+    # The guard must survive a legitimate intervening correction.
+    s.send(4, third, facts=s.source.replace("2026-09-12,2000", "2026-09-12,3000"))
+    with pytest.raises(Hold, match="withdrawn"):
+        s.runner().run()
+    assert len(s.store.versions) == 5
+
+
 @pytest.mark.parametrize("load", [True, False])
 def test_new_week_after_normal_refresh(stream, load):
     s = stream
@@ -184,6 +208,28 @@ def test_new_week_after_normal_refresh(stream, load):
     if not load:
         with pytest.raises(Hold):
             runner.run(recover=True, confirmation=digest(s.packet.read_bytes()))
+
+
+def test_catchup_cannot_resurrect_a_withdrawn_value_in_overlapping_week(stream):
+    s = stream
+    runner = s.enroll()
+    runner.run()
+    fresh = move_week(s.store.current().body).replace(b",207000\n", b",198000\n")
+    runner.run(recover=True, confirmation=s.first)
+    s.refresh(fresh, load=False)
+    facts = (
+        move_week(s.source.encode()).decode().replace(",1000\n", ",0\n").replace(",2000\n", ",0\n")
+    )
+    next_packet = s.send(2, s.first, period=date(2026, 9, 19), facts=facts)
+    assert runner.preview()["action"] == "import_only"
+    assert runner.preview()["withdrawn"] == [("sa", "2026-09-12")]
+    with pytest.raises(Hold, match="withdrawn"):
+        runner.run()
+    assert s.reader.read(s.feed).version == "v3"
+    runner.allow_reinstatement(next_packet)
+    assert runner.run() == "replayed"
+    assert s.reader.read(s.feed).matches("v4", parse(fresh))
+    assert len(s.store.versions) == 4
 
 
 def test_new_week_already_correct(stream):

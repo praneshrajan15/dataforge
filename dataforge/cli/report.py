@@ -307,6 +307,13 @@ def recover(folder: Path, confirm: str = typer.Option(...)) -> None:
 
 
 @report_app.command()
+def allow_reinstatement(folder: Path, confirm: str = typer.Option(...)) -> None:
+    """Allow the previewed packet to reintroduce values withdrawn by a previous recovery."""
+    Continuous(folder).allow_reinstatement(confirm)
+    _emit({"state": "reviewed"})
+
+
+@report_app.command()
 def disconnect(folder: Path) -> None:
     """Revoke future actions without discarding pending evidence."""
     state = folder.resolve(strict=True) / ".runner"

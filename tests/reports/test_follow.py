@@ -148,6 +148,24 @@ def test_installed_commands_follow(tmp_path, monkeypatch):
     assert cli.invoke(report_app, ["recover", str(tmp_path), "--confirm", s.first]).exit_code == 2
     assert len(s.store.versions) == 4 and invoke("inspect")["remaining_edits"] == 42
     assert invoke("verify")["state"] == "recovered"
+    # Fresh signatures must not turn an explicit reversal into a one-poll reprieve.
+    third = s.send(3, second, facts=s.source.replace("2026-09-12,2000", "2026-09-12,3000"))
+    review = invoke("simulate")
+    assert review["review"] == third
+    assert sorted(review["withdrawn"]) == [["mean4", "2026-09-12"], ["sa", "2026-09-12"]]
+    assert cli.invoke(report_app, ["follow", str(tmp_path), "--once"]).exit_code == 2
+    assert (
+        cli.invoke(
+            report_app, ["allow-reinstatement", str(tmp_path), "--confirm", second]
+        ).exit_code
+        == 2
+    )
+    assert len(s.store.versions) == 4 and invoke("inspect")["pending"] is None
+    assert invoke("allow-reinstatement", "--confirm", third)["state"] == "reviewed"
+    assert len(s.store.versions) == 4
+    assert invoke("follow", "--once")["state"] == "delivered"
+    assert invoke("inspect")["remaining_edits"] == 40 and len(s.store.versions) == 5
+    assert s.reader.read(s.feed).rows["mean4", "2026-09-12"] == 204250
     assert invoke("disconnect")["mode"] == "disconnected"
     assert cli.invoke(report_app, ["follow", str(tmp_path), "--once"]).exit_code == 2
 

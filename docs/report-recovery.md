@@ -2,6 +2,8 @@
 
 This development service works on an isolated, versioned CSV and a dedicated PostgreSQL subscriber. The two [sample histories](../tests/reports/cases/README.md) are constructed from published values. The publishers have no connection to this implementation. Keep customer data and production credentials out of the examples.
 
+Choose the authority you want to grant. A [single edition](#authorize-one-edition) pins one proposed change. A [recurring feed](#follow-recurring-releases) lets an approved publisher supply new facts under a fixed contract. Both start in shadow mode. They use separate runner folders.
+
 ## Inspect a proposed repair
 
 In an isolated development environment, install the project with its `reports` extra. Run the following from the repository root. None of these commands contacts a provider, writes a report or activates a grant.
@@ -43,7 +45,99 @@ Provision two distinct least-privilege logins named `report_import` and `report_
 
 Use a private, version-enabled, non-hierarchical Azure block blob with an unencoded CSV. Bind a **dedicated untagged** blob and restrict tag modification independently. [Azure tag changes do not advance the ETag](https://learn.microsoft.com/en-us/rest/api/storageservices/set-blob-tags). An ETag check alone cannot exclude a concurrent tag change. Preserve earlier versions under the owner's retention policy. Verify authorization for version reads, tag inspection and conditional publication on that exact object.
 
-Provide `DATAFORGE_IMPORT_DSN` and `DATAFORGE_READ_DSN` through local secret injection with TLS certificate and host verification. Keep the entire folder private to the runner. Use one durable location per feed and secure its backups. `binding.json` has this shape, with placeholders that must be replaced before connection.
+Provide `DATAFORGE_IMPORT_DSN` and `DATAFORGE_READ_DSN` through local secret injection with TLS certificate and host verification. Keep the entire folder private to the runner. Use one durable location per feed and secure its backups.
+
+## Follow recurring releases
+
+### Configure the publisher
+
+On each authorized upstream release, the publisher writes the period's original `issued.csv`, a **complete** snapshot of `source.csv`, then [release.json](../dataforge/reports/issuer.py). An adjustment is cumulative from the original edition. For example, replacing an adjustment of 2,000 with 3,000 adds another 1,000 to the last delivery. Never use the corrected CSV as that period's new baseline.
+
+```json
+{
+  "stream": "<fresh stream UUID>",
+  "issuer": "eta",
+  "feed": "weekly",
+  "basis": "sa-and-nsa",
+  "period": "2026-09-12",
+  "observed": "<actual observation timestamp with UTC offset>",
+  "base_version": "<immutable publisher Blob version ID>",
+  "base_sha256": "<lowercase SHA-256 of issued.csv bytes>",
+  "facts_sha256": "<lowercase SHA-256 of source.csv bytes>"
+}
+```
+
+Use a dedicated publisher job with no subscriber credentials. Inject an absolute `DATAFORGE_ISSUER_KEY_FILE` path to a protected 32-byte raw Ed25519 seed outside the input and exchange directories. Alternatively, integrate the Python `issue` function with a signing callback. Pin the corresponding public key independently on the runner.
+
+```sh
+dataforge report issue /publisher/snapshot --outbox /publisher/exchange
+```
+
+Run this hook from the existing release process. It checks both hashes and atomically updates a signed `latest.dfr` in the existing exchange directory. Repeating an identical snapshot returns its existing digest. Keep that file between runs for sequencing. Mount the **directory** read-only on the runner, with permissions to read the replacement file. Restrict writes to one issuer. The packet contains source facts in clear text. Protect it accordingly. The [signature](https://www.rfc-editor.org/rfc/rfc8032.html) authenticates the issuer's assertion. Verify the issuer's actual source coverage independently.
+
+### Configure the runner
+
+Put the reviewed [weekly template](../tests/reports/cases/weekly/contract.json) and a [recurring.json](../dataforge/reports/series.py) like the following in a fresh runner folder. Replace the placeholders and review the illustrative limits. Omit `binding.json`. The example assumes the first publisher version and seeded consumer match the template exactly.
+
+```json
+{
+  "version": 1,
+  "stream": "<same stream UUID>",
+  "public_key": "<32-byte Ed25519 public key in lowercase hex>",
+  "inbox": "/runner/exchange",
+  "account": "storageaccount",
+  "container": "releases",
+  "name": "latest.csv",
+  "client_id": "<storage managed identity client UUID>",
+  "first_version": "<first publisher Blob version ID>",
+  "first_period": "2026-09-12",
+  "interval": "days",
+  "stride": 7,
+  "rolling": ["sa", "mean4", "nsa"],
+  "expires": "<approved expiry timestamp with UTC offset>",
+  "max_age_seconds": 691200,
+  "max_releases": 52,
+  "max_superseded": 0,
+  "total_edits": 312,
+  "max_delta": {"sa": 4000, "mean4": 1500, "nsa": 3000},
+  "allow_recovery": false,
+  "share_progress": false
+}
+```
+
+The calendar advances only the listed series. Each new period needs its own publisher version and the next expected date. Revisions to one period reuse its original version. Every signed observation consumes a sequence number, including unchanged snapshots. A duplicated poll consumes nothing. The template limits edits per revision. The mandate also bounds total edited cells and each series' maximum change from **both** the original and the previous delivery.
+
+Default to consecutive sequence numbers. A positive `max_superseded` allows up to 32 omitted intermediate snapshots only within the same period, with an authenticated link to the processed packet and the same baseline. Skipped numbers still count toward the release limit. No gap can skip a reporting period or the first packet. When `inbox` is absent, use a customer-controlled atomic transfer to `latest.dfr` in the runner folder. Pick exactly one input location.
+
+### Preview and activate once
+
+```sh
+dataforge report simulate /runner/weekly
+dataforge report connect /runner/weekly
+dataforge report activate /runner/weekly --confirm "$REVIEWED_IDENTITY"
+dataforge report follow /runner/weekly --interval 30
+```
+
+Recurring simulation reads both destinations without creating runner state. Review the feed, window dependencies, exact edits and scope. Confirm the identity printed by `connect` only after verifying the issuer, rules, authorization and destinations. The identity binds both configuration files and connection settings. Changing these requires a new review. Keep the runner's `.runner` directory on a single trusted, durable volume. A copied or rolled-back ledger can defeat cumulative limits.
+
+Use `follow --once` with a scheduler or supervise the long-running process. Standalone operation checks the local grant on every cycle. With a coordinator, the runner polls for a lease and respects the service cadence. Inspect local results with `dataforge report inspect /runner/weekly` and reopen the publisher and consumer with `dataforge report verify /runner/weekly`.
+
+| Observation | What to expect |
+|---|---|
+| The new publisher version is correct and the subscriber still serves the prior verified report | Import that exact version and check the consumer. The CSV remains unchanged. |
+| The report needs correction | Stage and verify a minimal diff. Publish conditionally, import and check the complete consumer before advancing the checkpoint. |
+| An acknowledgement is lost | Reconcile durable evidence on retry. If a newer packet has arrived, a completed repair requires matching transaction records, version, bytes, committed import and reader result. An unexplained intermediate state holds. |
+| A source is stale, a key changes, a limit is exhausted or a competing version appears | Investigate. Preserve the original packets and runner history under the agreed retention policy. Never reset the ledger to clear a hold. |
+
+For a separately permitted recovery, use `dataforge report recover /runner/weekly --confirm <latest.packet>` with the full packet digest from `inspect`. This applies only to the latest uncontested repair when both destinations shared its predecessor. A repeat confirmation rechecks the restored head. Recovery consumes no additional edit allowance and never refunds changes. If recovering should halt later releases, stop the scheduler first and disconnect afterward. Use `dataforge report disconnect /runner/weekly` to disable further work locally. It preserves recovery evidence.
+
+A later observation may propose a value that recovery removed from a specific key. DataForge holds that change, even when it would arrive through a subscriber-only import in a later window. Inspect `withdrawn` in the local simulation and determine why the value has returned. If it is now correct, run `dataforge report allow-reinstatement /runner/weekly --confirm "$REVIEW_DIGEST"` using the simulation's `review` digest. This records an exception for that packet. The next poll still checks all other limits. Different values can proceed autonomously. Keep authorized local transaction snapshots for the duration of the grant.
+
+The [calendar replay](../tests/reports/test_year.py) uses synthetic weekly releases, independent SQL and full PostgreSQL readback. [Crash tests](../tests/reports/test_crash.py) interrupt real processes at transaction boundaries. Both use simulated object storage. The separate [issuer test](../tests/reports/test_issuer.py) exercises the signed handoff without a manual file copy.
+
+## Authorize one edition
+
+`binding.json` has this shape, with placeholders that must be replaced before connection.
 
 ```json
 {
@@ -88,7 +182,13 @@ Without both a local model profile and `DATAFORGE_REPORT_MODEL_KEY`, investigati
 
 The service uses its own database and login. A migration owner provisions `report_control` and applies [coordination.sql](../services/reports/coordination.sql). Only the service receives `REPORT_CONTROL_DSN`. Use `REPORT_TENANT`, `REPORT_BROWSER` and `REPORT_AUDIENCE` for tenant, SPA and API application IDs. Configure v2 tokens, the delegated `Reports.Access` scope and the SPA popup callback at `/auth.html`. Assign human application roles `Report.Admin`, `Report.Steward`, `Report.Editor` or `Report.Observer`. Use an app-only `Report.Runner` role with the `idtyp` claim. The API validates the tenant, subject, client, audience, issuer and roles using the [Entra claims model](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation).
 
-Add a local `coordinator` object with `scope` (fresh UUID), `origin` (HTTPS origin only), `audience` (API UUID) and `client` (runner identity client UUID). An administrator pairs that scope with the runner's object and client IDs and a non-sensitive alias. Start paused. Configure the customer scheduler to run `dataforge report poll FOLDER`. Each poll claims at most one job. Optional cadence creates only read checks when polled. A request to reconcile still needs local activation. Pausing cancels pending work and prevents lease renewal. A write already sent can finish. Inspect the actual destinations before resuming. A steward can revoke a binding. Stop the scheduler and disconnect locally during removal.
+For an existing deployment of the original reference schema, pause work and have the migration owner apply [upgrade-follow.sql](../services/reports/upgrade-follow.sql) once. Fresh installations use only the current coordination schema.
+
+Add a local `coordinator` object with `scope` (fresh UUID), `origin` (HTTPS origin only), `audience` (API UUID) and `client` (runner identity client UUID). An administrator pairs that scope with the runner's object and client IDs and a non-sensitive alias. Start paused. Configure the customer scheduler to run `dataforge report poll FOLDER` or supervise `follow` for recurring grants. Each poll claims at most one job.
+
+Scheduled jobs default to verification only. For a recurring grant, enable **Follow signed releases** during enrollment and select a cadence between 60 and 86,400 seconds. Each due poll can reconcile a release once the runner is locally active. The service cannot activate it. The cadence is a minimum delay between completion and the next automatic job. Pausing cancels pending work and prevents lease renewal. A write already sent can finish. Inspect the actual destinations before resuming. A steward can revoke a binding. Stop the scheduler and disconnect locally during removal.
+
+By default the runner returns the request identity, lease and a limited result code. Setting `share_progress` to true locally also shares the verified sequence, pending flag, remaining edits and releases, and evidence validity deadline. This enables the console to distinguish repeat checks of the same result and flag expiry. Leave it off when those facts could reveal sensitive business activity.
 
 Use the [Azure runbook](../playground/web/DEPLOY.md) for subscription selection, rollout and revision rollback. Keep the reporting deployment in a separate resource group. Explicit approval and a cost review are required before creating billable resources. Template compilation alone does not establish connectivity or service readiness.
 
