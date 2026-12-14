@@ -123,6 +123,8 @@ jobs:
       REPORT_TEST_DSN: postgresql://report_import@127.0.0.1/replay
       REPORT_READ_DSN: postgresql://report_reader@127.0.0.1/replay
       REPORT_CONTROL_DSN: postgresql://report_control@127.0.0.1/replay
+      NOTICE_TEST_DSN: postgresql://report_import@127.0.0.1
+      NOTICE_READ_DSN: postgresql://report_reader@127.0.0.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,6 +139,11 @@ jobs:
             -c 'CREATE ROLE report_import LOGIN; CREATE ROLE report_reader LOGIN; CREATE ROLE report_control LOGIN;' \
             -f dataforge/reports/receiver.sql -f dataforge/reports/checkpoint.sql -f services/reports/coordination.sql \
             -f tests/reports/cases/vintages/native.sql
+          for db in notice_cache notice_switch; do
+            createdb -h 127.0.0.1 -U postgres "$db"
+            psql -X -v ON_ERROR_STOP=1 "postgresql://postgres@127.0.0.1/$db" \
+              -f tests/reports/cases/vintages/native.sql -f tests/reports/cases/vintages/notice.sql
+          done
       - name: Rehearse an existing installation upgrade and subscriber independence
         run: |
           psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
@@ -153,6 +160,16 @@ jobs:
           import os, pathlib, xml.etree.ElementTree as ET
           cases = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "report.xml").findall(".//testcase")
           assert cases and not any(list(c.iter("skipped")) for c in cases), "Incomplete reference checks"
+          notices = [c for c in cases if c.get("name", "").startswith("test_notice_during_import[")]
+          assert {c.get("name") for c in notices} == {
+              f"test_notice_during_import[{mode}]" for mode in ("cache", "switch")
+          }
+          print("Notice reads: strategy, event, UTC time, login, state, visible rows, change, archive")
+          for case in notices:
+              reads = case.findall("./properties/property[@name='notice']")
+              assert reads, "Missing notice observations"
+              for read in reads:
+                  print(read.get("value"))
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
               print(f"## {len(cases)} passing checks\n", file=out)
               print("Disposable PostgreSQL, simulated Blob storage, credentials and providers. No live deployment.\n",file=out)
