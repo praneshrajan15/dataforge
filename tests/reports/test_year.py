@@ -104,6 +104,7 @@ def test_one_activation_for_52_weeks(tmp_path, monkeypatch):
         assert s.store.current() == delivery
         assert s.runner().inspect()["remaining_edits"] == 312 - changes
     assert s.runner().inspect()["remaining_releases"] == 0
+    assert changes == 303
     assert len(s.store.versions) == 104
     assert s.store.get("v1").body == first
     if summary := os.getenv("GITHUB_STEP_SUMMARY"):

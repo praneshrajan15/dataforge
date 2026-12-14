@@ -119,14 +119,75 @@ def test_installed_commands_follow(tmp_path, monkeypatch):
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
+    shadow = invoke("simulate")
+    assert not (tmp_path / ".runner").exists()
+    assert shadow["action"] == "publish_and_import"
+    assert shadow["scope"]["total_edits"] == 50
+    assert shadow["scope"]["max_edits"] == 6
+    assert shadow["scope"]["issuer"] == "eta"
+    average = next(e for e in shadow["changes"] if e["key"] == ["mean4", "2026-09-12"])
+    assert (average["before"], average["after"]) == (203250, 204000)
+    assert len(average["depends_on"]) == 4
+    assert ["sa", "2026-09-05"] in average["depends_on"]
     preview = invoke("connect")
+    assert preview["identity"] == shadow["identity"]
     assert invoke("follow", "--once")["state"] == "shadow"
     assert invoke("activate", "--confirm", preview["identity"])["mode"] == "active"
     assert invoke("follow", "--once")["state"] == "delivered"
+    assert invoke("simulate")["action"] == "verified_again"
     second = s.send(2, s.first, facts=s.source.replace("2026-09-12,2000", "2026-09-12,3000"))
+    preview = invoke("simulate")
+    assert len(preview["changes"]) == 2
+    assert {e["before"] for e in preview["changes"]} == {198000, 204000}
+    assert {e["after"] for e in preview["changes"]} == {199000, 204250}
+    assert invoke("inspect")["remaining_edits"] == 44
     assert invoke("follow", "--once")["state"] == "delivered"
     assert invoke("inspect")["latest"]["packet"] == second
     assert invoke("recover", "--confirm", second)["state"] == "recovered"
+    assert invoke("recover", "--confirm", second)["state"] == "recovered"
+    assert cli.invoke(report_app, ["recover", str(tmp_path), "--confirm", s.first]).exit_code == 2
+    assert len(s.store.versions) == 4 and invoke("inspect")["remaining_edits"] == 42
     assert invoke("verify")["state"] == "recovered"
     assert invoke("disconnect")["mode"] == "disconnected"
     assert cli.invoke(report_app, ["follow", str(tmp_path), "--once"]).exit_code == 2
+
+
+def test_daemon_survives_outages_and_ambiguous_write(tmp_path, monkeypatch):
+    if not os.getenv("REPORT_TEST_DSN"):
+        pytest.skip("disposable PostgreSQL only")
+    from azure.core.exceptions import ServiceRequestError
+    from psycopg import OperationalError
+
+    from dataforge.reports.continuous import Continuous
+
+    s = Publisher(tmp_path, monkeypatch)
+    s.enroll()
+    ticks = []
+    s.store.fail = True
+
+    def backend(_):
+        if not ticks:
+            raise ServiceRequestError("secret network details")
+        if len(ticks) == 1:
+            raise OperationalError("secret connection settings")
+        return s.store
+
+    def tick(seconds):
+        assert seconds == 11
+        ticks.append(len(s.store.versions))
+        if len(ticks) >= 4:
+            (tmp_path / ".runner" / "connected").unlink()
+
+    monkeypatch.setattr(Continuous, "_storage", backend)
+    monkeypatch.setattr("dataforge.cli.report.time.sleep", tick)
+    result = CliRunner().invoke(report_app, ["follow", str(tmp_path), "--interval", "11"])
+    assert result.exit_code == 0 and "secret" not in result.output
+    assert [json.loads(v)["state"] for v in result.output.splitlines()] == [
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "delivered",
+        "disconnected",
+    ]
+    assert ticks == [1, 1, 2, 2]
+    assert s.reader.read(s.feed).version == "v2" and s.runner().inspect()["remaining_edits"] == 44

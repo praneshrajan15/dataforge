@@ -256,22 +256,82 @@ class Continuous:
         self._save(settled)
         return settled
 
+    def _initial_or_saved(self) -> Ledger:
+        if self.path.exists():
+            return self._load()
+        if any(
+            (self.state / name).exists()
+            for name in ("active", "connected", "cycles", "reservations.json")
+        ):
+            raise Hold("Cannot initialize over existing state")
+        return Ledger(owner=self.identity)
+
+    def preview(self) -> dict[str, object]:
+        """Read the same inputs as execution, without connecting, reserving or claiming work."""
+        if not self._grant():
+            raise Hold("Invalid grant")
+        data = self._initial_or_saved()
+        if data.pending:
+            raise Hold("Inspect the in-flight operation before previewing a new revision")
+        p, packet = self._packet()
+        store = self._storage()
+        scope = self.binding.model_dump(
+            mode="json", exclude={"public_key", "client_id", "coordinator"}
+        )
+        scope.update(
+            issuer=p.issuer,
+            basis=p.basis,
+            max_edits=self.policy.max_edits,
+            coordinated=self.binding.coordinator is not None,
+        )
+        last = data.last
+        spent = last.spent if last else 0
+        changes = []
+        if last and last.packet == packet:
+            if not self._confirmed(store, last):
+                raise Hold("Live report differs from verified head")
+            action = "verified_again"
+        else:
+            plan, intent = self._plan(store, p, packet, data)
+            action = (
+                "publish_and_import"
+                if plan.edits
+                else ("import_only" if intent.reader_version != intent.predecessor else "unchanged")
+            )
+            changes = [
+                {"key": k, "before": old, "after": new, "depends_on": plan.decision.dependencies[k]}
+                for k, (old, new) in plan.decision.edits.items()
+            ]
+        until = min(
+            self.binding.expires, p.observed + timedelta(seconds=self.binding.max_age_seconds)
+        )
+        if (
+            not self._grant()
+            or not p.observed <= datetime.now(UTC) < until
+            or self._initial_or_saved() != data
+            or digest(self._file("latest.dfr")) != packet
+        ):
+            raise Hold("Expired or changed preview")
+        return {
+            "mode": "shadow",
+            "feed": p.feed,
+            "identity": self.identity,
+            "scope": scope,
+            "sequence": p.number,
+            "period": p.period.isoformat(),
+            "valid_until": until.isoformat(),
+            "action": action,
+            "changes": changes,
+            "remaining_edits_after": self.binding.total_edits - spent - len(changes),
+        }
+
     def connect(self) -> dict[str, object]:
         """Establish the shadow preview, including issuer and consumer coverage."""
         if not self._grant() or (self.state / "active").exists():
             raise Hold("Invalid grant or already active")
         self.state.mkdir(mode=0o700, exist_ok=True)
         with source_path_lock(self.path):
-            if self.path.exists():
-                ledger = self._load()
-            else:
-                if (
-                    (self.state / "connected").exists()
-                    or (self.state / "cycles").exists()
-                    or (self.state / "reservations.json").exists()
-                ):
-                    raise Hold("Cannot initialize over existing state")
-                ledger = Ledger(owner=self.identity)
+            ledger = self._initial_or_saved()
             p, packet = self._packet()
             if ledger.pending and ledger.pending.restoring:
                 if ledger.pending.packet != packet:
@@ -313,7 +373,7 @@ class Continuous:
             "sequence": data.last.number if data.last else 0,
             "superseded": (data.last.number if data.last else 0) - len(data.completed),
             "latest": data.last.model_dump(mode="json") if data.last else None,
-            "pending": data.pending.model_dump() if data.pending else None,
+            "pending": data.pending.model_dump(mode="json") if data.pending else None,
             "reserved_edits": reserved,
             "remaining_edits": self.binding.total_edits
             - (data.last.spent if data.last else 0)
@@ -385,21 +445,24 @@ class Continuous:
             data = self._load()
             p, packet = self._packet()
 
-            def active() -> bool:
+            def current() -> bool:
                 try:
-                    fresh = datetime.now(UTC) < p.observed + timedelta(
-                        seconds=self.binding.max_age_seconds
+                    fresh = (
+                        p.observed
+                        <= datetime.now(UTC)
+                        < p.observed + timedelta(seconds=self.binding.max_age_seconds)
                     )
                     return (
                         self.enabled()
                         and (recover or fresh)
                         and digest(self._file("latest.dfr")) == packet
-                        and (authorized is None or authorized())
-                        and self.enabled()
-                        and digest(self._file("latest.dfr")) == packet
                     )
                 except (OSError, ValueError):
                     return False
+
+            def active() -> bool:
+                # A lease round trip can outlast the observation, grant or source.
+                return current() and (authorized is None or authorized()) and current()
 
             if not active():
                 raise Hold("Expired evidence or revoked authority")
@@ -413,7 +476,7 @@ class Continuous:
                     or not last
                     or last.packet != packet
                     or confirmation != packet
-                    or last.result != "delivered"
+                    or last.result not in ("delivered", "recovered")
                     or not last.shared_predecessor
                     or data.pending
                     and not data.pending.restoring
@@ -421,6 +484,10 @@ class Continuous:
                     raise Hold(
                         "Recovery requires the latest delivered packet and a separate confirmation"
                     )
+                if last.result == "recovered":
+                    if data.pending or not self._confirmed(storage, last) or not active():
+                        raise Hold("Cannot confirm the previous recovery")
+                    return "recovered"
                 previous = Ledger(owner=self.identity, completed=data.completed[:-1])
                 base, before = self._before(storage, p, previous, last.index)
                 plan = compile_revision(
@@ -446,7 +513,7 @@ class Continuous:
                 if not data.pending and not self._confirmed(storage, last):
                     raise Hold("The delivered revision is no longer current")
             elif last and last.packet == packet and data.pending is None:
-                if not self._confirmed(storage, last):
+                if not self._confirmed(storage, last) or not active():
                     raise Hold("Live report differs from verified head")
                 return last.result
             else:

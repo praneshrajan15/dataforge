@@ -12,7 +12,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from .contract import Cell, Contract, Hold, Name, Quantity, Record, Rule, reconcile
+from .contract import Cell, Contract, Decision, Hold, Name, Quantity, Record, Rule, reconcile
 from .publication import Edition, Hash, Permits
 from .receiver import parse
 from .runner import Coordination
@@ -192,8 +192,12 @@ class RevisionPlan:
     contract: Contract
     source: bytes
     permit: Permits
-    edits: int
+    decision: Decision
     index: int
+
+    @property
+    def edits(self) -> int:
+        return len(self.decision.edits)
 
 
 def compile_revision(
@@ -234,7 +238,8 @@ def compile_revision(
         )
 
     anchored = contract(cells)
-    desired = reconcile(anchored, baseline.body, p.facts.encode()).values
+    calculation = reconcile(anchored, baseline.body, p.facts.encode())
+    desired = calculation.values
     effective = []
     buf = io.StringIO(newline="")
     writer = csv.writer(buf, lineterminator="\n")
@@ -266,4 +271,6 @@ def compile_revision(
         amend=True,
         recover=grant.allow_recovery,
     )
-    return RevisionPlan(policy, source, permit, len(check.edits), index)
+    # Explain the physical diff using the original source windows, even after rebasing.
+    decision = Decision(desired, check.edits, calculation.dependencies)
+    return RevisionPlan(policy, source, permit, decision, index)

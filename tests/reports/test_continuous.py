@@ -192,9 +192,32 @@ def test_new_week_already_correct(stream):
         move_week(s.source.encode()).decode().replace(",1000\n", ",0\n").replace(",2000\n", ",0\n")
     )
     s.send(2, s.first, period=date(2026, 9, 19), facts=facts)
+    assert runner.preview()["action"] == "import_only"
     assert runner.run() == "replayed"
     assert s.reader.read(s.feed).matches("v3", parse(fresh))
     assert len(s.store.versions) == 3
+
+
+def test_observation_expires_while_renewing_lease(stream, monkeypatch):
+    s = stream
+    runner = s.enroll()
+    clock = s.now + timedelta(seconds=2)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return clock
+
+    def renew():
+        nonlocal clock
+        clock = s.now + timedelta(seconds=3601)
+        return True
+
+    monkeypatch.setattr("dataforge.reports.continuous.datetime", Clock)
+    with pytest.raises(Hold, match="Expired evidence"):
+        runner.run(authorized=renew)
+    assert runner.inspect()["pending"] is None
+    assert len(s.store.versions) == 1
 
 
 def test_pending_and_revocation(stream):

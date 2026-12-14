@@ -129,6 +129,9 @@ def discover(folder: Path, history: bool = False) -> None:
 @report_app.command()
 def simulate(folder: Path) -> None:
     """Preview verified changes, local dependencies and protected keys."""
+    if (folder / "recurring.json").exists() or (folder / ".runner" / "series.json").exists():
+        _emit(Continuous(folder).preview())
+        return
     policy, original, source = read_inputs(folder)
     decision = reconcile(policy, original, source)
     facts = parse(source, signed=True)
@@ -233,11 +236,15 @@ def follow(
     folder: Path, interval: int = typer.Option(30, min=10, max=3600), once: bool = False
 ) -> None:
     """Monitor a standing mandate until disconnected. Use --once with a customer scheduler."""
+    from azure.core.exceptions import AzureError
+    from psycopg import OperationalError
+
     runner = Continuous(folder)
     if not runner.connected():
         raise Hold("Connect the standing mandate first")
     worker = Worker(runner) if runner.binding.coordinator else None
     while runner.connected():
+        details = {}
         try:
             if worker:
                 state = worker.once()
@@ -257,10 +264,11 @@ def follow(
                 raise
             state = "held"
             if isinstance(exc, Hold):
-                _emit({"state": state, "reason": str(exc)})
-        except (httpx.HTTPError, TimeoutError):
+                details["reason"] = str(exc)
+        except (AzureError, OperationalError, httpx.HTTPError, TimeoutError):
+            # Keep any pending operation intact. Reconcile on the next poll.
             state = "unavailable"
-        _emit({"state": state})
+        _emit({"state": state, **details})
         if once:
             if state in ("held", "unresolved", "drift", "paused_or_lease_changed", "unavailable"):
                 raise typer.Exit(2)
