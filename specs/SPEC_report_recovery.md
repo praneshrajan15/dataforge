@@ -43,6 +43,12 @@ an earlier import. Recovery requires explicit confirmation of the latest
 uncontested delivery with a shared predecessor. A retry verifies the restored
 head. A changed or unrecognized successor requires investigation.
 
+A later write or subscription catch-up that would reintroduce a previously
+withdrawn value for the same key requires a local exception tied to that exact
+signed observation. Detect this using the existing verified local snapshots
+even after the withdrawn publisher version expires. A different supported
+correction can proceed without that exception.
+
 Acceptance includes issuer isolation, an exact preview before activation,
 same-period revisions, a new reporting period with a delayed subscriber,
 repeat polls, expiration during renewal, revocation, process termination at

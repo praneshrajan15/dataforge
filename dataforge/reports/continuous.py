@@ -295,7 +295,7 @@ class Continuous:
             targets.update({k: v for k, v in plan.decision.values.items() if prior.get(k) != v})
         if not targets:
             return []
-        conflicts = set()
+        conflicts: set[Key] = set()
         for head in recovered:
             history = inspect_history(self.state / "cycles" / head.packet)
             delivered = next((row for row in history if row["state"] == "delivered"), None)
