@@ -21,3 +21,31 @@ a same-total wrong-key counterexample, conflicting corrections, protected values
 an incomplete input window, stale readers, idempotent retry, restoration, and an
 independently implemented SQL procedure under identical source and access limits.
 Public data and invented carrier formats are development material only.
+
+## Standing authority
+
+One activation may cover consecutive editions of one report. Bind the trusted
+source key and stream, calendar, initial roster and publisher version, business
+method, permitted series, write limits, lifetime, credentials and optional
+coordination scope locally. A signed observation supplies facts and identifies
+its original edition. It cannot change any of these permissions.
+
+Recalculate cumulative corrections from that period's original. Compare the
+answer with the last verified delivery. Check bounds against both. An unchanged
+result may still need a subscriber import. Charge physical changes once and
+retain the debit through recovery. New periods require the next calendar date
+and a separately issued baseline. Refuse missing or forked links except for an
+explicitly bounded replacement snapshot within the same period and baseline.
+
+Persist intent before effects. On retries require matching operation identity,
+immutable versions and a full recipient read. A later packet alone never proves
+an earlier import. Recovery requires explicit confirmation of the latest
+uncontested delivery with a shared predecessor. A retry verifies the restored
+head. A changed or unrecognized successor requires investigation.
+
+Acceptance includes issuer isolation, an exact preview before activation,
+same-period revisions, a new reporting period with a delayed subscriber,
+repeat polls, expiration during renewal, revocation, process termination at
+publication and recovery boundaries, and full consumer comparisons under a
+single activation. Record the workloads and storage substitutes separately
+from live deployment and customer evaluation.

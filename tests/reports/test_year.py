@@ -1,17 +1,18 @@
-"""A year of six-cell reports. Synthetic calendar replay, never a throughput benchmark."""
+"""Synthetic recurrence and size probes on the independent subscriber."""
 
 import csv
 import io
 import os
 from datetime import date, timedelta
 from pathlib import Path
+from time import monotonic
 
 import pytest
 
-from dataforge.reports.contract import Contract
+from dataforge.reports.contract import Cell, Contract
 from dataforge.reports.receiver import Release
 from dataforge.reports.stage import digest
-from tests.reports.reference import native
+from tests.reports.reference import expected, native
 from tests.reports.test_continuous import Publisher
 from tests.reports.test_publication import Bucket
 
@@ -114,3 +115,48 @@ def test_one_activation_for_52_weeks(tmp_path, monkeypatch):
                 f"1 activation · 52 editions · {changes} corrected cells · 52 duplicate checks · 52 complete subscriber matches to independent SQL.\n\n"
             )
             file.write(f"Archived first edition SHA-256 `{digest(first)}`\n\n")
+
+
+def test_sparse_repair_and_recovery_at_row_limit(tmp_path, monkeypatch, capsys):
+    """Exercise every key at the boundary. Six edits, not 10,000 editable cells."""
+    if not os.getenv("REPORT_TEST_DSN"):
+        pytest.skip("disposable PostgreSQL only")
+    s = Publisher(tmp_path, monkeypatch)
+    protected = {
+        ("control", (date(1990, 1, 1) + timedelta(days=i)).isoformat()): (i * 7919) % 65521
+        for i in range(9994)
+    }
+    before = {**expected(s.case, "issued"), **protected}
+    after = {**expected(s.case, "revised"), **protected}
+    assert len(before) == len(after) == 10000
+    s.feed = "sparse_" + s.feed
+    s.issued = _body([(*k, v) for k, v in before.items()])
+    s.store = Bucket(s.issued)
+    s.store.fail = False
+    s.original = s.store.current()
+    s.writer.promote(Release(s.feed, "v1", "seed", None, s.issued))
+    fixed = tuple(
+        Cell(series=k, period=date.fromisoformat(d), issued=v) for (k, d), v in protected.items()
+    )
+    s.contract = s.contract.model_copy(update={"feed": s.feed, "roster": s.contract.roster + fixed})
+    (s.root / "contract.json").write_text(s.contract.model_dump_json())
+    packet = s.send(1, None)
+    runner = s.enroll()
+    start = monotonic()
+    assert runner.run() == "delivered"
+    assert s.reader.read(s.feed).matches("v2", after)
+    delivered = monotonic()
+    assert runner.run(recover=True, confirmation=packet) == "recovered"
+    assert s.reader.read(s.feed).matches("v3", before)
+    assert s.store.current().body == s.issued
+    recovered = monotonic()
+    assert runner.inspect()["remaining_edits"] == 44
+    line = (
+        "10,000 rows, 6 edits, 9,994 protected. PostgreSQL and simulated storage. "
+        f"Delivery {delivered - start:.2f}s. Recovery {recovered - delivered:.2f}s."
+    )
+    if summary := os.getenv("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf8") as file:
+            file.write(f"## Sparse repair and full readback\n\n{line}\n\n")
+    with capsys.disabled():
+        print(line)
