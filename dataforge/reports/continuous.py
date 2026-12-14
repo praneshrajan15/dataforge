@@ -450,6 +450,11 @@ class Continuous:
             "period": p.period.isoformat(),
             "valid_until": until.isoformat(),
             "action": action,
+            "evidence": {
+                "issuer_signature": "verified",
+                "independent_source_completeness": "unverified",
+                "recipient": "report.current",
+            },
             "withdrawn": withdrawn,
             "review": packet if withdrawn else None,
             "changes": changes,

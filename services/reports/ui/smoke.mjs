@@ -21,6 +21,7 @@ try {
     await page.getByRole("heading",{name:"Check overdue"}).waitFor()
     await page.getByRole("button",{name:/weekly claims/i}).click()
     await page.getByRole("heading",{name:"Delivery verified"}).waitFor()
+    await page.getByText(/cannot detect a revision missing from the source/).waitFor()
     await page.getByRole("button",{name:/expired release/i}).click()
     await page.getByRole("heading",{name:"Evidence expired"}).waitFor()
     await page.getByText("9 cell edits · 0 releases").waitFor()

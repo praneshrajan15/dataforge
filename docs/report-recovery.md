@@ -19,7 +19,7 @@ dataforge report investigate tests/reports/cases/weekly
 
 The weekly simulation shows six edits. The input changes of 1,000 and 2,000 raise the September 12 four-week mean from 203,250 to 204,000. Using only the larger change would leave 250 uncorrected. The family simulation changes one cell and lists all protected keys. The forecast reads only the rounded observation and hypothetical corrections. It returns the range of adjustments preserving every compatible result, the unresolved scenarios and the partitions created by individual questions.
 
-The [hosted workflow](../.github/workflows/report-recovery.yml) exercises the installed runner, PostgreSQL, the native SQL alternative, the service, the console and both container builds. It uses an ephemeral database, simulated storage and token issuers, and mocked model responses. No Azure credentials are required. The package build also checks that the runner can simulate an amendment without a network or writable input mount.
+The [hosted workflow](../.github/workflows/report-recovery.yml) exercises the installed runner, PostgreSQL, the native SQL alternative, the service, the console and both container builds. Ordinary CI uses an ephemeral database, simulated storage and token issuers, and mocked model responses. It requires no Azure credentials. A separately enabled [live check](../tests/reports/live_blob.py) uses a temporary Azure identity for an isolated, versioned container and disposable PostgreSQL. The package build also checks that the runner can simulate an amendment without a network or writable input mount.
 
 ## Establish meaning and authority
 
@@ -135,6 +135,18 @@ A later observation may propose a value that recovery removed from a specific ke
 
 The [calendar replay](../tests/reports/test_year.py) uses synthetic weekly releases, independent SQL and full PostgreSQL readback. [Crash tests](../tests/reports/test_crash.py) interrupt real processes at transaction boundaries. Both use simulated object storage. The separate [issuer test](../tests/reports/test_issuer.py) exercises the signed handoff without a manual file copy.
 
+### Operate through interruptions
+
+**Check what the evidence covers.** Delivery verification compares the entire PostgreSQL view with the result calculated from the authorized facts. A valid signature and complete key set can still encode a missed revision as zero. Simulation distinguishes authentication from independent source completeness. If the latter is required, establish that control before allowing publication.
+
+**Rotate PostgreSQL passwords.** Before enrollment, configure each connection with a stable host, database, login, TLS settings and an explicit [passfile](https://www.postgresql.org/docs/16/libpq-pgpass.html) path. Use a separate private file for each role, mode 0600 on Linux. Keep passwords out of the DSNs. Protect the directory and atomically replace each file on rotation. Verify fresh logins and rejection of the old credentials. See the [SCRAM rehearsal](../tests/reports/rotate_credentials.py). Changing a connection string changes the identity of the grant.
+
+**Detect a stale runner.** For a fresh recurring enrollment, a database owner can install [checkpoint.sql](../dataforge/reports/checkpoint.sql) after the subscriber schema. Set `witness_checkpoints` to true in the mandate before connecting. This authorizes the subscriber to retain the stream ID, sequence of checkpoint digests and timestamps. It adds no report values to that log. Use a direct PostgreSQL connection with session-level advisory locks. Protect the subscriber independently of runner backups. A disconnected or inaccessible witness prevents advancement. Offline `inspect` only describes the local state.
+
+When enabled, the runner stages its next local checkpoint, appends its digest to PostgreSQL and installs the local copy. This also covers unchanged releases and recovery. If the database committed before the local installation, stop the scheduler and use `dataforge report reconcile-checkpoint FOLDER`. It can install only the staged checkpoint matching the latest subscriber digest. Verify both destinations before restarting. If the required local file is gone, recover the matching authorized backup and investigate. Never clear the database history or change stream identity to force progress. This check cannot recover a lost disk, prevent a privileged rewrite or detect a simultaneous rollback of both stores.
+
+**Understand the commit boundary.** The importer limits lock waits and rechecks the current Blob and authority after staging, just before database commit. A failed check rolls back the database transaction. A published Blob may still need reconciliation. Pausing cannot recall a commit already in flight. On an interrupted import followed by newer evidence, identical subscriber values alone do not identify which operation committed.
+
 ## Authorize one edition
 
 `binding.json` has this shape, with placeholders that must be replaced before connection.
@@ -198,4 +210,4 @@ Use the [Azure runbook](../playground/web/DEPLOY.md) for subscription selection,
 
 ## Qualification still required
 
-The development runs do not establish live cloud behavior, trusted image signing, unattended evidence cleanup, disaster recovery, performance at the row ceiling, customer usability or comparative advantage. Require independent review of every live grant, integration and incident procedure before invitation. A service rollback restores application code. A report recovery is a separate action with its own authority and readback.
+The [isolated Azure run](https://github.com/praneshrajan15/dataforge/actions/runs/49221291916) used federated CI authentication, real block blobs and a disposable PostgreSQL subscriber. It exercised both sample reports, byte restoration, version readback, a conditional write conflict and refusal of tagged blobs. It did not use a hosted production coordinator or a deployed runner's managed identity. Trusted image signing, unattended evidence cleanup, disaster recovery, end-to-end latency under realistic workloads, customer usability and comparative advantage remain open. Require independent review of every live grant, integration and incident procedure before invitation. A service rollback restores application code. A report recovery is a separate action with its own authority and readback.

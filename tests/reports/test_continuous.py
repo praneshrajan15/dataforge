@@ -156,6 +156,26 @@ def test_repeated_corrections_and_noop(stream):
     assert len(s.store.versions) == 6
 
 
+def test_signed_zero_cannot_establish_source_completeness(stream):
+    """A complete roster cannot distinguish an omitted change from an honest zero."""
+    s = stream
+    prior = s.send(1, None, facts=s.source.replace("2026-09-05,1000", "2026-09-05,0"))
+    preview = s.runner().preview()
+    key = ("mean4", "2026-09-12")
+    result = next(change for change in preview["changes"] if change["key"] == key)
+    assert result["after"] == 203750
+    assert preview["evidence"]["issuer_signature"] == "verified"
+    assert preview["evidence"]["independent_source_completeness"] == "unverified"
+    # The separately transcribed reference supplies a fact the packet omitted.
+    reference = expected(s.case, "revised")
+    assert reference[key] - result["after"] == 250
+    assert len(s.store.versions) == 1 and not (s.root / ".runner").exists()
+    # A fresh complete signature on a different first snapshot changes the conclusion.
+    assert s.send(1, None) != prior
+    assert s.enroll().run() == "delivered"
+    assert s.reader.read(s.feed).matches("v2", reference)
+
+
 def move_week(body):
     lines = body.decode().splitlines()
     out = [lines[0]]

@@ -15,10 +15,10 @@ export function Frame({children,logout}:{children:ReactNode,logout?:()=>void}){
 }
 const meanings: Record<string,[string,string]>={
   shadow:["Shadow mode","The runner inspected the proposed release. Review its mandate and proposed changes locally before activation."],
-  delivered:["Delivery verified","The runner observed the revised version and every expected value in the consumer view."],
+  delivered:["Delivery verified","The PostgreSQL view matched the approved version and every expected value. This check cannot detect a revision missing from the source."],
   recovered:["Recovery verified","The runner observed the restored edition in storage and at the reader."],
   replayed:["Import verified","The reader caught up to the authorized CSV. The stored file stayed unchanged."],
-  unchanged:["Already correct","The current consumer matches the approved result. No change was needed."],
+  unchanged:["Matches the approved result","The consumer matches the calculation from the supplied evidence. No change was needed."],
   drift:["Different result","Check the live CSV and the consumer version against the last local receipt before taking action."],
   held:["Review required","Inspect the local contract, authority and input coverage. Some steps may have committed."],
   unresolved:["Delivery pending","The runner has unfinished work. Check the local journal before resuming."],
