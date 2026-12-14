@@ -6,7 +6,8 @@ import csv
 import hashlib
 import io
 import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import date
 
 Key = tuple[str, str]
@@ -25,6 +26,7 @@ class Release:
     operation: str
     predecessor: str | None
     body: bytes
+    before_commit: Callable[[], None] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,9 @@ class Receiver:
             raise ConflictError("Missing or conflicting identity")
         digest = hashlib.sha256(item.body).hexdigest()
         with psycopg.connect(self._dsn) as conn, conn.cursor() as cur:
+            cur.execute("SET LOCAL lock_timeout='5s'")
+            cur.execute("SET LOCAL statement_timeout='30s'")
+            cur.execute("SET LOCAL idle_in_transaction_session_timeout='45s'")
             cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (item.feed,))
             cur.execute("SELECT edition FROM report.head WHERE feed=%s FOR UPDATE", (item.feed,))
             row = cur.fetchone()
@@ -136,6 +141,8 @@ class Receiver:
                 ON CONFLICT(feed) DO UPDATE SET edition=excluded.edition""",
                 (item.feed, item.version),
             )
+            if item.before_commit is not None:
+                item.before_commit()
         return True
 
 

@@ -104,6 +104,54 @@ def _record(path: Path, history: list[dict[str, str]], state: str, **data: str) 
     atomic_write_bytes(path, _encoded(history))
 
 
+def _catchup_operation(policy: str, source: str, parent: str, version: str) -> str:
+    return "catchup-" + digest(_encoded([policy, source, parent, version]))
+
+
+def confirm_catchup(
+    work: Path,
+    feed: str,
+    storage: VersionStore,
+    importer: Receiver,
+    reader: Reader,
+    *,
+    policy: str,
+    source: str,
+    base: str,
+    issued: str,
+    parent: str,
+    active: Callable[[], bool],
+) -> Edition:
+    """Confirm a prior subscriber-only commit without replaying its superseded input."""
+    path = work / "history.json"
+    operation = _catchup_operation(policy, source, parent, base)
+    with source_path_lock(path):
+        history = inspect_history(work)
+        if (
+            parent == base
+            or not history
+            or history[0]["state"] != "replaying"
+            or any(
+                row.get("operation") != operation or row.get("version") != base for row in history
+            )
+        ):
+            raise Hold("Missing or conflicting subscriber catch-up record")
+        live = storage.current()
+        if (
+            live.version != base
+            or digest(live.body) != issued
+            or storage.get(base) != live
+            or not importer.committed(Release(feed, base, operation, parent, live.body))
+            or not reader.read(feed).matches(base, parse(live.body))
+            or storage.current() != live
+            or not active()
+        ):
+            raise Hold("Unconfirmed interrupted subscriber catch-up")
+        if history[-1]["state"] == "replaying":
+            _record(path, history, "replayed", version=base, operation=operation)
+        return live
+
+
 def confirm_committed(
     work: Path,
     feed: str,
@@ -186,6 +234,24 @@ def execute(
         ):
             raise Hold("Publication authority unavailable")
 
+    def promote(edition: Edition, operation: str, predecessor: str) -> None:
+        def guard() -> None:
+            if storage.current() != edition:
+                raise Hold("Publisher changed while staging subscriber data")
+            check()
+
+        guard()
+        importer.promote(
+            Release(
+                policy.feed,
+                edition.version,
+                operation,
+                predecessor,
+                edition.body,
+                before_commit=guard,
+            )
+        )
+
     check()
     if permit.policy != digest(policy.model_dump_json().encode()) or permit.source != digest(
         source
@@ -218,8 +284,8 @@ def execute(
             if not plan.edits:
                 # The publisher has already supplied the complete right answer.
                 # Repair only the subscriber. Never rewrite the publisher's version.
-                operation = "catchup-" + digest(
-                    _encoded([permit.policy, permit.source, parent.version, before.version])
+                operation = _catchup_operation(
+                    permit.policy, permit.source, parent.version, before.version
                 )
                 if current != before:
                     raise Hold("Publisher advanced before subscriber catch-up")
@@ -234,14 +300,7 @@ def execute(
                 ):
                     raise Hold("Conflicting subscriber catch-up")
                 if history[-1]["state"] == "replaying":
-                    check()
-                    if storage.current() != current:
-                        raise Hold("Published edition changed")
-                    importer.promote(
-                        Release(
-                            policy.feed, current.version, operation, parent.version, current.body
-                        )
-                    )
+                    promote(current, operation, parent.version)
                 check()
                 if (
                     not reader.read(policy.feed).matches(current.version, plan.values)
@@ -282,12 +341,7 @@ def execute(
             ):
                 raise Hold("Grant or import changed")
             if last["state"] == "replaying":
-                check()
-                if storage.current() != current:
-                    raise Hold("Published feed moved")
-                importer.promote(
-                    Release(policy.feed, current.version, operation, before.version, current.body)
-                )
+                promote(current, operation, before.version)
             check()
             if (
                 not reader.read(policy.feed).matches(current.version, plan.values)
@@ -402,12 +456,7 @@ def execute(
         ):
             raise Hold("Newer edition or incompatible operation")
         if state == importing:
-            check()
-            if storage.current() != current:
-                raise Hold("Version changed before import")
-            importer.promote(
-                Release(policy.feed, current.version, operation, reader_before.version, payload)
-            )
+            promote(current, operation, reader_before.version)
         check()
         if (
             not reader.read(policy.feed).matches(current.version, parse(payload))

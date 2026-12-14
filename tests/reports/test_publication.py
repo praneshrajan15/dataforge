@@ -198,6 +198,52 @@ def test_revoke(prepared):
     assert len(prepared[3].versions) == 1
 
 
+@pytest.mark.parametrize("change", ["pause", "competing_version"])
+def test_authority_after_waiting_on_import_lock(prepared, change):
+    """Wait for a real lock conflict before changing the world outside the transaction."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    import psycopg
+
+    work, policy, _, bucket, _, reader, _ = prepared
+    bucket.fail = False
+    paused = Event()
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        with psycopg.connect(os.environ["REPORT_TEST_DSN"]) as blocker:
+            blocker.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (policy.feed,))
+            future = worker.submit(execute, *prepared, active=lambda: not paused.is_set())
+            end = time.monotonic() + 10
+            while not blocker.execute(
+                "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND locktype='advisory' AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))"
+            ).fetchone()[0]:
+                assert not future.done() and time.monotonic() < end
+                time.sleep(0.02)
+            assert bucket.current().version == "v2"
+            if change == "pause":
+                paused.set()
+            else:
+                bucket.replace(bucket.current(), "independent", bucket.current().body)
+        with pytest.raises(Hold):
+            future.result(timeout=10)
+    assert reader.read(policy.feed).matches("v1", expected(CASE, "issued"))
+    assert inspect_history(work)[-1]["state"] == "importing"
+    with psycopg.connect(os.environ["REPORT_TEST_DSN"]) as db:
+        assert (
+            db.execute(
+                "SELECT count(*) FROM report.imports WHERE feed=%s", (policy.feed,)
+            ).fetchone()[0]
+            == 1
+        )
+    if change == "pause":
+        assert execute(*prepared, active=lambda: True) == "delivered"
+        assert len(bucket.versions) == 2
+    else:
+        with pytest.raises(Hold):
+            execute(*prepared, active=lambda: True)
+
+
 def test_bad_chain(prepared):
     with pytest.raises(TimeoutError):
         execute(*prepared, active=lambda: True)

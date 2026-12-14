@@ -136,8 +136,11 @@ def create(identity: Identity, dsn: str) -> FastAPI:
         try:
             with psycopg.connect(dsn, connect_timeout=3) as db:
                 db.execute("SET LOCAL statement_timeout='2s'")
-                db.execute("SELECT tenant,scope,request FROM coordination.task LIMIT 0")
+                db.execute("SELECT tenant,scope,request,progress FROM coordination.task LIMIT 0")
+                db.execute("SELECT automatic,cadence FROM coordination.binding LIMIT 0")
                 if db.execute("""SELECT current_user='report_control' AND
+                    has_column_privilege('coordination.task','progress','UPDATE') AND
+                    NOT has_column_privilege('coordination.binding','automatic','UPDATE') AND
                     NOT has_table_privilege('coordination.event','UPDATE')""").fetchone() != (
                     True,
                 ):

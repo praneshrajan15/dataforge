@@ -90,6 +90,13 @@ jobs:
           psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
             -c 'CREATE ROLE report_import LOGIN; CREATE ROLE report_reader LOGIN; CREATE ROLE report_control LOGIN;' \
             -f dataforge/reports/receiver.sql -f services/reports/coordination.sql
+      - name: Rehearse an existing installation upgrade and subscriber independence
+        run: |
+          psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
+            -c 'CREATE DATABASE report_upgrade'
+          psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/report_upgrade \
+            -f dataforge/reports/receiver.sql -f tests/reports/rehearse-upgrade.sql
+          echo "PostgreSQL upgrade, preserved records, restricted grants and independent refresh passed." >> "$GITHUB_STEP_SUMMARY"
       - name: Install package and reference adapter
         run: python -m pip install '.[reports]' -r services/reports/requirements.txt pytest pytest-xdist 'ruff>=0.16.2,<0.17' 'mypy>=2.3,<3'
       - name: Exercise both subscriber workflows

@@ -14,7 +14,15 @@ from dataforge.transactions.log import snapshot_path_for
 
 from .blob import AzureFeed
 from .contract import Contract, Hold, Record
-from .publication import Edition, Hash, VersionStore, confirm_committed, execute, inspect_history
+from .publication import (
+    Edition,
+    Hash,
+    VersionStore,
+    confirm_catchup,
+    confirm_committed,
+    execute,
+    inspect_history,
+)
 from .receiver import Key, Reader, Receiver, parse
 from .series import (
     MAX_PACKET,
@@ -236,9 +244,18 @@ class Continuous:
     def _settle(self, data: Ledger, storage: VersionStore, active: Callable[[], bool]) -> Ledger:
         """A newer source cannot authorize replaying a superseded operation."""
         item = data.pending
-        if not item or item.restoring or not item.edits:
+        if not item or item.restoring:
             raise Hold("Finish the pending edition with its original packet")
-        live = confirm_committed(
+        if not item.edits and (
+            not data.last
+            or item.reader_version != data.last.version
+            or item.index != data.last.index + 1
+            or item.base_version != item.predecessor
+            or item.base_sha256 != item.predecessor_hash
+        ):
+            raise Hold("No subscriber catch-up to reconcile")
+        confirm = confirm_committed if item.edits else confirm_catchup
+        live = confirm(
             self.state / "cycles" / item.packet,
             self.policy.feed,
             storage,
@@ -260,7 +277,7 @@ class Continuous:
             base_sha256=item.base_sha256,
             version=live.version,
             sha256=digest(live.body),
-            result="delivered",
+            result="delivered" if item.edits else "replayed",
             edits=item.edits,
             spent=(data.last.spent if data.last else 0) + item.edits,
             shared_predecessor=item.reader_version == item.predecessor,
