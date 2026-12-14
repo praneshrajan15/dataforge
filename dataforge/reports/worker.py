@@ -8,6 +8,7 @@ import httpx
 
 from .continuous import Continuous
 from .contract import Hold, Record
+from .receiver import ConflictError
 from .runner import Runner
 
 
@@ -88,7 +89,7 @@ class Worker:
                 result = self.local.verify()
             else:
                 result = self.local.run(authorized=permitted)
-        except (ValueError, FileNotFoundError):
+        except (ValueError, FileNotFoundError, ConflictError):
             result = "held"
         receipt: dict[str, object] = {**context, "result": result}
         if isinstance(self.local, Continuous) and self.local.binding.share_progress:

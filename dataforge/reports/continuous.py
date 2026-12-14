@@ -83,6 +83,18 @@ class Continuous:
 
     def _file(self, name: str, limit: int = MAX_PACKET) -> bytes:
         path = self.folder / name
+        if name == "latest.dfr" and self.binding.inbox is not None:
+            inbox = Path(self.binding.inbox)
+            if (
+                not inbox.is_absolute()
+                or not inbox.is_dir()
+                or inbox.resolve() != inbox
+                or inbox == self.folder
+                or path.is_symlink()
+                or path.exists()
+            ):
+                raise Hold("Use only the approved observation directory")
+            path = inbox / name
         if path.is_symlink() or not path.is_file():
             raise Hold("Missing or redirected series input")
         with path.open("rb") as file:
@@ -276,7 +288,7 @@ class Continuous:
         p, packet = self._packet()
         store = self._storage()
         scope = self.binding.model_dump(
-            mode="json", exclude={"public_key", "client_id", "coordinator"}
+            mode="json", exclude={"public_key", "client_id", "coordinator", "inbox"}
         )
         scope.update(
             issuer=p.issuer,
@@ -477,7 +489,7 @@ class Continuous:
                     or last.packet != packet
                     or confirmation != packet
                     or last.result not in ("delivered", "recovered")
-                    or not last.shared_predecessor
+                    or (last.result == "delivered" and not last.shared_predecessor)
                     or data.pending
                     and not data.pending.restoring
                 ):

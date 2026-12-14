@@ -150,6 +150,10 @@ def test_repeated_corrections_and_noop(stream):
     assert s.reader.read(s.feed).matches("v5", wanted)
     assert runner.run() == "recovered" and len(s.store.versions) == 5
     assert runner.inspect()["remaining_edits"] == 40
+    s.store.replace(s.store.current(), "other", s.store.current().body)
+    with pytest.raises(Hold, match="confirm the previous recovery"):
+        runner.run(recover=True, confirmation=fourth)
+    assert len(s.store.versions) == 6
 
 
 def move_week(body):

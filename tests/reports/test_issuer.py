@@ -88,3 +88,59 @@ def test_follow_after_missed_revision(tmp_path, monkeypatch, tolerate):
     assert digest(latest.read_bytes()) == third
     with pytest.raises(Hold, match="separate"):
         issue(subscriber, s.grant.public_key, s.key.sign)
+
+
+def test_isolated_issuer_to_follower_without_manual_copy(tmp_path, monkeypatch):
+    if not os.getenv("REPORT_TEST_DSN"):
+        pytest.skip("disposable PostgreSQL only")
+    from typer.testing import CliRunner
+
+    from dataforge.cli.report import report_app
+
+    producer, exchange, customer = (tmp_path / name for name in ("source", "exchange", "runner"))
+    for directory in (producer, exchange, customer):
+        directory.mkdir()
+    s = Publisher(customer, monkeypatch)
+    s.packet.unlink()
+    grant = s.grant.model_copy(update={"inbox": str(exchange)})
+    (customer / "recurring.json").write_text(grant.model_dump_json())
+    key = tmp_path / "issuer.key"
+    key.write_bytes(s.key.private_bytes_raw())
+    (producer / "issued.csv").write_bytes(s.issued)
+    cli = CliRunner()
+    for number, adjustment in enumerate((2000, 3000), 1):
+        facts = s.source.replace("2026-09-12,2000", f"2026-09-12,{adjustment}").encode()
+        header = ReleaseMetadata(
+            stream=grant.stream,
+            issuer=s.contract.issuer,
+            basis=s.contract.basis,
+            feed=s.feed,
+            period=grant.first_period,
+            observed=s.now + timedelta(seconds=number),
+            base_version="v1",
+            base_sha256=digest(s.issued),
+            facts_sha256=digest(facts),
+        )
+        (producer / "source.csv").write_bytes(facts)
+        (producer / "release.json").write_text(header.model_dump_json())
+        with monkeypatch.context() as isolated:
+            isolated.delenv("DATAFORGE_READ_DSN")
+            isolated.delenv("DATAFORGE_IMPORT_DSN")
+            isolated.setenv("DATAFORGE_ISSUER_KEY_FILE", str(key))
+            issued = cli.invoke(report_app, ["issue", str(producer), "--outbox", str(exchange)])
+            assert issued.exit_code == 0, issued.output
+        assert not (producer / "latest.dfr").exists() and not s.packet.exists()
+        assert not (exchange / "source.csv").exists()
+        if number == 1:
+            s.enroll()
+        result = cli.invoke(report_app, ["follow", str(customer), "--once"])
+        assert result.exit_code == 0 and json.loads(result.output)["state"] == "delivered"
+        assert s.runner().inspect()["latest"]["packet"] == json.loads(issued.output)["packet"]
+        assert s.reader.read(s.feed).rows["mean4", "2026-09-12"] == 203500 + adjustment // 4
+    # A missing mount cannot silently switch the runner back to an older local file.
+    (exchange / "latest.dfr").rename(s.packet)
+    with pytest.raises(Hold):
+        s.runner().run()
+    with pytest.raises(Hold):
+        issue(producer, s.grant.public_key, s.key.sign, outbox=customer)
+    assert len(s.store.versions) == 3

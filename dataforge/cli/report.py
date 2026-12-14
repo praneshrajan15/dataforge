@@ -22,7 +22,7 @@ from dataforge.reports.investigate import Endpoint, summarize
 from dataforge.reports.investigate import investigate as consult
 from dataforge.reports.onboard import History, propose
 from dataforge.reports.publication import inspect_history
-from dataforge.reports.receiver import parse
+from dataforge.reports.receiver import ConflictError, parse
 from dataforge.reports.runner import Runner, read_inputs, watch_ledger
 from dataforge.reports.stage import digest
 from dataforge.reports.watch import Watch, decide, preview
@@ -71,11 +71,17 @@ def _runner(folder: Path) -> Runner | Continuous:
 
 
 @report_app.command()
-def issue(folder: Path) -> None:
+def issue(folder: Path, outbox: Path | None = None) -> None:
     """Publisher only. Sign an atomic source snapshot for the separate customer runner."""
     from dataforge.reports.issuer import issue_with_file
 
-    _emit({"packet": issue_with_file(folder, Path(os.environ["DATAFORGE_ISSUER_KEY_FILE"]))})
+    _emit(
+        {
+            "packet": issue_with_file(
+                folder, Path(os.environ["DATAFORGE_ISSUER_KEY_FILE"]), outbox=outbox
+            )
+        }
+    )
 
 
 @report_app.command()
@@ -259,7 +265,7 @@ def follow(
                 raise Hold("Workload access revoked or invalid") from None
             else:
                 state = "unavailable"
-        except (ValueError, FileNotFoundError) as exc:
+        except (ValueError, FileNotFoundError, ConflictError) as exc:
             if once:
                 raise
             state = "held"

@@ -42,11 +42,27 @@ def _read(path: Path, limit: int = MAX_PACKET) -> bytes:
     return body
 
 
-def issue(folder: Path, public_key: str, sign: Callable[[bytes], bytes]) -> str:
+def issue(
+    folder: Path, public_key: str, sign: Callable[[bytes], bytes], *, outbox: Path | None = None
+) -> str:
     """Idempotent publisher hook. A signer can be backed by a customer key service."""
-    if any((folder / name).exists() for name in (".runner", "binding.json", "recurring.json")):
+    destination = outbox or folder
+    if outbox is not None and (
+        not outbox.is_absolute()
+        or not outbox.is_dir()
+        or outbox.resolve() != outbox
+        or folder.resolve().is_relative_to(outbox)
+        or (folder / "latest.dfr").exists()
+        or any((outbox / name).exists() for name in ("source.csv", "release.json", "issued.csv"))
+    ):
+        raise Hold("Use a dedicated observation directory")
+    if any(
+        (root / name).exists()
+        for root in (folder, destination)
+        for name in (".runner", "binding.json", "recurring.json")
+    ):
         raise Hold("Run the observation hook in the separate publisher environment")
-    path = folder / "latest.dfr"
+    path = destination / "latest.dfr"
     if path.is_symlink():
         raise Hold("Invalid publisher outbox")
     with source_path_lock(path):
@@ -105,11 +121,13 @@ def issue(folder: Path, public_key: str, sign: Callable[[bytes], bytes]) -> str:
         return digest(envelope)
 
 
-def issue_with_file(folder: Path, key: Path) -> str:
+def issue_with_file(folder: Path, key: Path, *, outbox: Path | None = None) -> str:
     """Use a separately mounted 32-byte Ed25519 seed for an isolated reference issuer."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    if not key.is_absolute() or key.resolve().is_relative_to(folder.resolve()):
+    if not key.is_absolute() or any(
+        key.resolve().is_relative_to(root.resolve()) for root in (folder, outbox or folder)
+    ):
         raise Hold("Keep the signing key outside the publisher outbox")
     signing = Ed25519PrivateKey.from_private_bytes(_read(key, 32))
-    return issue(folder, signing.public_key().public_bytes_raw().hex(), signing.sign)
+    return issue(folder, signing.public_key().public_bytes_raw().hex(), signing.sign, outbox=outbox)

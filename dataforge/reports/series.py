@@ -33,6 +33,7 @@ class Mandate(Record):
     name: str
     client_id: UUID
     coordinator: Coordination | None = None
+    inbox: str | None = Field(default=None, min_length=1, max_length=4096)
     first_version: str = Field(min_length=1, max_length=256)
     first_period: date
     interval: Literal["days", "months"]
