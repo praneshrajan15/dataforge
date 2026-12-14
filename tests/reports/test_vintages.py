@@ -153,9 +153,15 @@ def test_notice_then_normal_import_rebuild_and_recovery(importer):
     assert not importer("ces", 7, recovered, policy=4)
     assert not importer("ces", 7, before, policy=5)
     assert not importer("ces", 7, after, policy=5)
-    assert importer("ces", 7, recovered, policy=5) == "direct"
-    assert read("ces") == recovered and read("ces", 6) == later
-    assert importer("ces", 8, recovered, policy=5) == "direct"
+    # Only the authorization changed. The producer still serves the April revision.
+    # The reference must fetch the original amount and preserve independent work.
+    assert importer("ces", 7, read("ces", 6), policy=5) == "restored"
+    assert read("ces") == recovered and read("ces", 7) == later
+    assert importer("ces", 8, later, policy=5) == "restored"
+    assert read("ces") == recovered and read("ces", 8) == later
+    assert importer("ces", 9, recovered, policy=5) == "retired"
+    assert not importer("ces", 10, later, policy=5)
+    assert importer("ces", 10, recovered, policy=5) == "direct"
     assert read("ces") == recovered and read("ces", 1) == before
 
 

@@ -15,8 +15,7 @@ CREATE TABLE vintage.head (
     feed text PRIMARY KEY,
     edition integer NOT NULL DEFAULT 0,
     policy integer NOT NULL DEFAULT 0,
-    bridge boolean NOT NULL DEFAULT false,
-    retired boolean NOT NULL DEFAULT false
+    mode text NOT NULL DEFAULT 'direct' CHECK (mode IN ('direct','masked','restored'))
 );
 INSERT INTO vintage.head(feed) VALUES ('ces'),('cpi');
 
@@ -33,8 +32,8 @@ INSERT INTO vintage.withdrawal VALUES
     ('ces','SMU53426609092161101','1990-01','1991-A'),
     ('cpi','CUURS35ESA0E','2026-08','2026-08');
 
--- Separately supplied ordinary approvals and the replacement release. The last
--- two decisions exercise a synthetic later change and a selective reversal.
+-- Separately supplied ordinary approvals, the replacement release and one
+-- synthetic later change to May employment.
 CREATE TABLE vintage.approved (
     feed text, policy integer, series text, period text, amount numeric NOT NULL,
     PRIMARY KEY(feed,policy,series,period)
@@ -49,14 +48,21 @@ INSERT INTO vintage.approved VALUES
     ('ces',3,'SMU53426609092161101','2026-05',49.6),
     ('cpi',3,'CUURS35ESA0E','2026-08',350.070),
     ('cpi',3,'CUURS35ESA0E','2026-10',351.046),
-    ('ces',4,'SMU53426609092161101','2026-05',49.7),
-    ('ces',5,'SMU53426609092161101','2026-04',48.1);
+    ('ces',4,'SMU53426609092161101','2026-05',49.7);
+
+-- The owner reinstates one business key from a named archive, without supplying
+-- a repaired input or authorizing a rollback of other keys in the same series.
+CREATE VIEW vintage.reinstated AS
+SELECT feed,5 AS policy,series,period,amount FROM vintage.input
+WHERE feed='ces' AND edition=1 AND series='SMU53426609092161101' AND period='2026-04';
 
 CREATE VIEW vintage.archive AS SELECT * FROM vintage.input;
 CREATE VIEW vintage.current AS
-SELECT i.feed,i.series,i.period,i.amount
+SELECT i.feed,i.series,i.period,coalesce(r.amount,i.amount) AS amount
 FROM vintage.head h JOIN vintage.input i USING (feed,edition)
-WHERE NOT h.bridge OR NOT EXISTS (
+LEFT JOIN vintage.reinstated r ON h.mode='restored' AND r.policy=h.policy
+    AND (r.feed,r.series,r.period)=(i.feed,i.series,i.period)
+WHERE h.mode<>'masked' OR NOT EXISTS (
     SELECT FROM vintage.withdrawal w
     WHERE w.feed=i.feed AND w.series=i.series
       AND i.period COLLATE "C" BETWEEN w.starts AND w.ends
@@ -74,18 +80,18 @@ RETURNS text LANGUAGE plpgsql AS $$
 DECLARE
     prior vintage.head%ROWTYPE;
     valid boolean;
-    unchanged boolean;
-    mask boolean;
-    retire boolean;
+    repeated boolean;
+    next_mode text := 'direct';
 BEGIN
     SELECT * INTO STRICT prior FROM vintage.head WHERE feed=f FOR UPDATE;
     IF e <> prior.edition+1 OR p < prior.policy OR p > prior.policy+1
         OR p < 1 OR p > (CASE WHEN f='ces' THEN 5 ELSE 3 END)
         OR NOT EXISTS (SELECT FROM vintage.input WHERE feed=f AND edition=e)
+        OR (p=5 AND NOT EXISTS (SELECT FROM vintage.reinstated WHERE feed=f AND policy=p))
     THEN RETURN NULL; END IF;
 
-    -- Match the full raw input with the baseline plus approved changes. During
-    -- the temporary bridge the supplier is still repeating that baseline.
+    -- Test the raw edition first. Only allow a temporary intervention on
+    -- an exact repeat of the last input, including all unaffected rows.
     WITH baseline AS (
         SELECT series,period,amount FROM vintage.input WHERE feed=f AND edition=1
     ), wanted AS (
@@ -99,23 +105,31 @@ BEGIN
             UNION ALL
             SELECT series,period,amount,policy FROM vintage.approved
             WHERE feed=f AND policy<=p
+            UNION ALL
+            SELECT series,period,amount,policy FROM vintage.reinstated
+            WHERE feed=f AND policy<=p
         ) versions ORDER BY series,period,revision DESC
     ), incoming AS (
         SELECT series,period,amount FROM vintage.input WHERE feed=f AND edition=e
+    ), previous_input AS (
+        SELECT series,period,amount FROM vintage.input WHERE feed=f AND edition=prior.edition
     )
     SELECT NOT EXISTS (
         (TABLE wanted EXCEPT TABLE incoming) UNION ALL (TABLE incoming EXCEPT TABLE wanted)
     ), NOT EXISTS (
-        (TABLE baseline EXCEPT TABLE incoming) UNION ALL (TABLE incoming EXCEPT TABLE baseline)
-    ) INTO valid, unchanged;
-    mask := p=2 AND unchanged AND NOT valid AND NOT prior.retired;
-    IF NOT valid AND NOT mask THEN RETURN NULL; END IF;
-    retire := prior.bridge AND valid;
-    UPDATE vintage.head SET edition=e,policy=p,bridge=mask,retired=retired OR retire
-    WHERE feed=f;
-    RETURN CASE WHEN mask THEN 'masked' WHEN retire THEN 'retired' ELSE 'direct' END;
+        (TABLE previous_input EXCEPT TABLE incoming) UNION ALL (TABLE incoming EXCEPT TABLE previous_input)
+    ) INTO valid, repeated;
+    IF NOT valid THEN
+        IF NOT repeated OR (prior.policy=p AND prior.mode='direct') THEN RETURN NULL; END IF;
+        IF p=2 THEN next_mode := 'masked';
+        ELSIF p=5 THEN next_mode := 'restored';
+        ELSE RETURN NULL;
+        END IF;
+    END IF;
+    UPDATE vintage.head SET edition=e,policy=p,mode=next_mode WHERE feed=f;
+    RETURN CASE WHEN valid AND prior.mode<>'direct' THEN 'retired' ELSE next_mode END;
 END $$;
 GRANT SELECT,INSERT ON vintage.input TO report_import;
 GRANT SELECT,UPDATE ON vintage.head TO report_import;
-GRANT SELECT ON vintage.approved,vintage.withdrawal TO report_import;
+GRANT SELECT ON vintage.approved,vintage.withdrawal,vintage.reinstated TO report_import;
 GRANT SELECT ON vintage.archive,vintage.current,vintage.energy_change TO report_reader;
