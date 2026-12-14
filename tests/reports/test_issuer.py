@@ -144,3 +144,89 @@ def test_isolated_issuer_to_follower_without_manual_copy(tmp_path, monkeypatch):
     with pytest.raises(Hold):
         issue(producer, s.grant.public_key, s.key.sign, outbox=customer)
     assert len(s.store.versions) == 3
+
+
+@pytest.mark.parametrize("preflight", [False, True])
+def test_rejected_first_issue_and_later_corrected_snapshot(tmp_path, monkeypatch, preflight):
+    """Coverage before signing prevents an otherwise stranded first enrollment."""
+    if not os.getenv("REPORT_TEST_DSN"):
+        pytest.skip("disposable PostgreSQL only")
+    import csv
+    import io
+
+    from tests.reports.reference import expected
+
+    subscriber = tmp_path / "consumer"
+    subscriber.mkdir()
+    s = Publisher(subscriber, monkeypatch)
+    s.packet.unlink()
+    (subscriber / "recurring.json").write_text(
+        s.grant.model_copy(update={"max_superseded": 1}).model_dump_json()
+    )
+    publisher = tmp_path / "publisher"
+    publisher.mkdir()
+    (publisher / "issued.csv").write_bytes(s.issued)
+    key = tmp_path / "isolated.key"
+    key.write_bytes(s.key.private_bytes_raw())
+
+    def publish(facts, second):
+        metadata = ReleaseMetadata(
+            stream=s.grant.stream,
+            issuer=s.contract.issuer,
+            feed=s.feed,
+            basis=s.contract.basis,
+            observed=s.now + timedelta(seconds=second),
+            period=s.grant.first_period,
+            base_version="v1",
+            base_sha256=digest(s.issued),
+            facts_sha256=digest(facts.encode()),
+        )
+        (publisher / "source.csv").write_text(facts, newline="")
+        (publisher / "release.json").write_text(metadata.model_dump_json())
+        with monkeypatch.context() as isolated:
+            isolated.delenv("DATAFORGE_READ_DSN")
+            isolated.delenv("DATAFORGE_IMPORT_DSN")
+            isolated.setenv("DATAFORGE_ISSUER_KEY_FILE", str(key))
+            packet = json.loads(run("issue", str(publisher)).stdout)["packet"]
+        s.packet.write_bytes((publisher / "latest.dfr").read_bytes())
+        return packet
+
+    bad = s.source.replace("2026-09-05,1000", "2026-09-05,0")
+    if preflight:
+        # Separate cut of the published net changes, before the signing transform.
+        # An ID count would accept both inputs. A shared extractor would defeat this check.
+        def matches_register(facts):
+            rows = [
+                (row["period"], int(row["value"]))
+                for row in csv.DictReader(io.StringIO(facts))
+                if row["series"] == "sa"
+            ]
+            return sorted(rows) == [
+                ("2026-08-15", 0),
+                ("2026-08-22", 0),
+                ("2026-08-29", 0),
+                ("2026-09-05", 1000),
+                ("2026-09-12", 2000),
+            ]
+
+        assert not matches_register(bad)
+        assert not (publisher / "latest.dfr").exists()
+        assert matches_register(s.source)
+        publish(s.source, 2)
+        assert decode_signed(s.packet.read_bytes(), s.grant.public_key).number == 1
+        assert s.enroll().run() == "delivered"
+        assert s.reader.read(s.feed).matches("v2", expected(s.case, "revised"))
+        return
+    first = publish(bad, 1)
+    preview = s.runner().preview()
+    assert (
+        next(c["after"] for c in preview["changes"] if c["key"] == ("mean4", "2026-09-12"))
+        == 203750
+    )
+    second = publish(s.source, 2)
+    packet = decode_signed(s.packet.read_bytes(), s.grant.public_key)
+    assert first != second and packet.previous == first and packet.number == 2
+    with pytest.raises(Hold, match="Missing, replayed or forked"):
+        s.runner().connect()
+    assert len(s.store.versions) == 1
+    assert s.reader.read(s.feed).matches("v1", expected(s.case, "issued"))
