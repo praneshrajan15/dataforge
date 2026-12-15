@@ -23,21 +23,21 @@ from oracle import (
 
 def test_oracle() -> None:
     """Reject attractive false successes before evaluating any scheduling code."""
-    clean = dict(
-        login="staff_reader", rows=INITIAL, authority=INITIAL, writes=[],
-        outcome="kept", history=[dict(kind="accept", body=json.dumps(NOON))],
-    )
+    clean: dict = {
+        "login": "staff_reader", "rows": INITIAL, "authority": INITIAL, "writes": [],
+        "outcome": "kept", "history": [{"kind": "accept", "body": json.dumps(NOON)}],
+    }
     grade(clean, INITIAL, [NOON], [], "kept")
-    grade(dict(clean, history=[dict(kind="accept", body=json.dumps(NOON, indent=1))]),
-          INITIAL, [NOON], [], "kept")
+    equivalent = {"kind": "accept", "body": json.dumps(NOON, indent=1)}
+    grade(clean | {"history": [equivalent]}, INITIAL, [NOON], [], "kept")
     swap = copy.deepcopy(INITIAL)
     swap[0][3], swap[1][3] = swap[1][3], swap[0][3]
     for fault in [
-        dict(rows=swap), dict(rows=[]), dict(login=None), dict(history=None),
-        dict(writes=[["x", "changed"], ["x", "restored"]]),
-        dict(rows=[REPAIRED[0], NEIGHBOR]), dict(outcome="error"),
-        dict(history=[]), dict(history=clean["history"] * 2),
-        dict(history=[dict(kind="accept", body=json.dumps(MOVED)), *clean["history"]]),
+        {"rows": swap}, {"rows": []}, {"login": None}, {"history": None},
+        {"writes": [["x", "changed"], ["x", "restored"]]},
+        {"rows": [REPAIRED[0], NEIGHBOR]}, {"outcome": "error"},
+        {"history": []}, {"history": clean["history"] * 2},
+        {"history": [{"kind": "accept", "body": json.dumps(MOVED)}, *clean["history"]]},
     ]:
         with pytest.raises(AssertionError):
             grade(clean | fault, INITIAL, [NOON], [], "kept")

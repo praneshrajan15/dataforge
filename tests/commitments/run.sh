@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
-test "$(ls /sys/class/net)" = lo
+# Read interfaces in this process's namespace, independent of the host sysfs mount.
+interfaces=$(awk -F: 'NR>2 {gsub(/ /,"",$1); print $1}' /proc/self/net/dev)
+echo "Isolated interfaces: $interfaces"
+test "$interfaces" = lo
 test "$GITHUB_ACTIONS" = true
 export PGHOST="$RUNNER_TEMP/pgsocket"
 export PGDATA="$RUNNER_TEMP/db"

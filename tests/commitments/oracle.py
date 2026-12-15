@@ -81,5 +81,7 @@ def inspect_state(connect: Any, db: Any, label: str) -> dict:
         sealed.row_factory = sqlite3.Row
         history = [dict(r) for r in sealed.execute("SELECT rowid,* FROM log ORDER BY rowid")]
         assert sealed.execute("SELECT count(*) FROM transit").fetchone()[0] == 0
-    return dict(login=login, rows=rows, authority=source, writes=writes,
-                history=history, jobs=queue, attempts=calls, slots=slots, outcome=label)
+    return {
+        "login": login, "rows": rows, "authority": source, "writes": writes,
+        "history": history, "jobs": queue, "attempts": calls, "slots": slots, "outcome": label,
+    }
