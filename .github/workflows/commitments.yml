@@ -1,0 +1,38 @@
+name: Isolated appointment replay
+on:
+  push:
+    branches: [codex/commitment-replay]
+    paths:
+      - tests/commitments/**
+      - .github/workflows/commitments.yml
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: tests/commitments
+      - name: Prepare tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install --disable-pip-version-check \
+            'psycopg[binary]>=3.2,<4' 'pytest>=8,<10' 'ruff>=0.16.2,<0.17' 'mypy>=1.18,<3'
+          test -x /usr/lib/postgresql/16/bin/initdb
+      - name: Replay without network or inherited credentials
+        working-directory: tests/commitments
+        run: |
+          echo "$GITHUB_SHA"
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" \
+            --clear-groups --no-new-privs env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" \
+            GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+            PATH="$RUNNER_TEMP/env/bin:/usr/lib/postgresql/16/bin:/usr/bin:/bin" bash run.sh
+      - name: Check isolated sources
+        if: always()
+        run: |
+          "$RUNNER_TEMP/env/bin/ruff" check tests/commitments
+          "$RUNNER_TEMP/env/bin/mypy" --config-file=/dev/null --check-untyped-defs tests/commitments
