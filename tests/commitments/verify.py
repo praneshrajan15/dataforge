@@ -32,7 +32,7 @@ def test_oracle() -> None:
     grade(clean | {"history": [equivalent]}, INITIAL, [NOON], [])
     swap = copy.deepcopy(INITIAL)
     swap[0][3], swap[1][3] = swap[1][3], swap[0][3]
-    for fault in [
+    faults: list[dict] = [
         {"rows": swap}, {"rows": []}, {"login": None}, {"history": None},
         {"writes": [["x", "changed"], ["x", "restored"]]},
         {"rows": [REPAIRED[0], NEIGHBOR]}, {"alignment": "error"},
@@ -41,7 +41,8 @@ def test_oracle() -> None:
         {"rows": [["x", 7, True, 840, "s1"], NEIGHBOR]},
         {"history": []}, {"history": clean["history"] * 2},
         {"history": [{"kind": "accept", "body": json.dumps(MOVED)}, *clean["history"]]},
-    ]:
+    ]
+    for fault in faults:
         with pytest.raises(AssertionError):
             grade(clean | fault, INITIAL, [NOON], [])
     with pytest.raises(AssertionError, match="staff"):
@@ -105,7 +106,8 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
         if case == "return":
             lab.change(9, True, 720)
             writes.append(BACK[0])
-        for event in ["new", "old", "new"]:
+        latest_rev = 9 if case == "return" else 8
+        for event in [("x", latest_rev), ("x", 7), ("x", latest_rev)]:
             assert not lab.rebuild(event)
         valid = lab.render()
         assert lab.release(valid)
@@ -232,6 +234,7 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
     elif case == "deadline":
         lab.tick(61)
         assert not lab.release(old)
+        assert lab.rebuild()
         lab.finish(case, INITIAL, [], [], "missed reminder")
     else:
         pytest.fail(case)

@@ -14,6 +14,7 @@ class Lab(Platform):
 
         observed = inspect_state(self.connect, self.db, phase)
         observed["alignment"] = self.alignment()
+        observed["review"] = self.review()
         self.event("staff_reader", phase, observed)
         return observed
 

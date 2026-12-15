@@ -5,6 +5,7 @@ CREATE TABLE revisions (
 );
 CREATE TABLE assignment (id text PRIMARY KEY, person text NOT NULL);
 CREATE TABLE head (id text PRIMARY KEY, rev integer, ticket integer NOT NULL DEFAULT 0,
+    delay integer NOT NULL DEFAULT 0,
     FOREIGN KEY(id,rev) REFERENCES revisions);
 CREATE TABLE booking_slot (
     id text PRIMARY KEY, span int4range NOT NULL,

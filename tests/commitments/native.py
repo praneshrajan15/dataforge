@@ -87,7 +87,8 @@ class Platform:
                 c.execute("INSERT INTO revisions VALUES('x',%s,%s,%s)", (rev, active, minute))
                 # A unique ticket is never reused across rollback in this cluster.
                 ticket = c.execute("SELECT nextval('public.ticket')").fetchone()[0]
-                c.execute("UPDATE head SET rev=%s,ticket=%s WHERE id='x'", (rev, ticket))
+                c.execute("UPDATE head SET rev=%s,ticket=%s,delay=%s WHERE id='x'",
+                          (rev, ticket, self.time - start))
                 if project:
                     self.refresh(c)
                 if self.mode == "guarded":
@@ -154,24 +155,29 @@ class Platform:
         retired = c.execute(
             """UPDATE jobs j SET eligible=false FROM source_schedule v
             WHERE j.id=v.id AND j.id='x' AND j.eligible AND (
-                j.rev<>v.rev OR NOT v.active OR EXISTS (
-                    SELECT 1 FROM attempts a WHERE a.id=j.id AND a.rev=j.rev AND state='confirmed'
+                %s OR j.rev<>v.rev OR NOT v.active OR EXISTS (
+                    SELECT 1 FROM attempts a WHERE a.id=j.id AND a.rev=j.rev
                 )
-            )"""
+            )""", (self.time > 60,)
         ).rowcount
         created = c.execute(
             """INSERT INTO jobs SELECT id,rev,true FROM source_schedule s
-               WHERE id='x' AND active AND NOT EXISTS (
-                   SELECT 1 FROM attempts a WHERE a.id=s.id AND a.rev=s.rev AND state='confirmed'
-               ) ON CONFLICT DO NOTHING"""
+               WHERE id='x' AND active AND %s AND NOT EXISTS (
+                   SELECT 1 FROM attempts a WHERE a.id=s.id AND a.rev=s.rev
+               ) ON CONFLICT DO NOTHING""", (self.time <= 60,)
         ).rowcount
         return bool(updated + retired + created)
 
-    def rebuild(self, event: str = "refresh") -> bool:
+    def rebuild(self, event: tuple[str, int] | None = None) -> bool:
+        if event is not None:
+            # Incoming revision numbers are hints. Always re-read the accepted head.
+            if event[0] != "x":
+                raise ValueError("Unowned occurrence")
+            self.event("inbox", "change", event)
         with self.connect() as c:
             c.execute("SELECT rev FROM head WHERE id='x' FOR UPDATE")
             changed = self.refresh(c)
-        self.event("projector", event, changed)
+        self.event("projector", "refresh", changed)
         return changed
 
     def render(self, purpose: str = "remind", c: Any = None) -> str:
@@ -188,7 +194,7 @@ class Platform:
         fields = json.loads(body)
         with self.connect() as c:
             c.execute("SELECT rev FROM head WHERE id='x' FOR UPDATE")
-            if not unsafe and not self.eligible(c, body):
+            if not unsafe and not self.eligible(c, body, claimed=retry):
                 self.event("worker", "ineligible", fields)
                 return False
             if not retry:
@@ -199,49 +205,85 @@ class Platform:
                 if not inserted:
                     self.event("worker", "already attempted", fields)
                     return False
+                c.execute("UPDATE jobs SET eligible=false WHERE id='x' AND rev=%s", (fields[1],))
         with self.connect() as c:
             c.execute("SELECT rev FROM head WHERE id='x' FOR UPDATE")
-            if not unsafe and not self.eligible(c, body):
+            if not unsafe and not self.eligible(c, body, claimed=True):
                 self.event("worker", "revoked", fields)
                 return False
             return self.receiver("release", body) == "queued"
 
-    def eligible(self, c: Any, body: str) -> bool:
-        return bool(self.time <= 60 and body == self.render(c=c) and c.execute(
+    def eligible(self, c: Any, body: str, *, claimed: bool) -> bool:
+        if self.time > 60 or body != self.render(c=c):
+            return False
+        return bool(c.execute(
             """SELECT 1 FROM source_schedule JOIN jobs USING(id,rev)
-               WHERE id='x' AND active AND eligible"""
+               LEFT JOIN attempts USING(id,rev)
+               WHERE id='x' AND active AND CASE WHEN %s THEN
+                   state='unknown' AND body=%s ELSE eligible AND state IS NULL END""",
+            (claimed, body),
         ).fetchone())
 
     def arrive(self, body: str, fault: str = "accept") -> str:
         """Admission is independent of release, including on lost acknowledgment."""
         result = self.receiver(fault, body)
         if result == "accepted":
-            self.confirm(body)
+            self.settle(body, "confirmed" if self.time <= 60 else "late-receipt")
+        elif result == "expired":
+            self.settle(body, "expired")
+        elif result == "refused" and self.render() != body:
+            self.settle(body, "retired")
         return result
 
-    def confirm(self, body: str) -> None:
+    def settle(self, body: str, state: str) -> None:
         with self.connect() as c:
-            c.execute("UPDATE attempts SET state='confirmed' WHERE body=%s", (body,))
+            c.execute("UPDATE attempts SET state=%s WHERE body=%s AND state='unknown'", (state, body))
             c.execute("UPDATE jobs SET eligible=false WHERE id='x' AND rev=%s",
                       (json.loads(body)[1],))
 
     def reconcile(self, body: str) -> str:
         with self.connect() as c:
             attempt = c.execute("SELECT state FROM attempts WHERE body=%s", (body,)).fetchone()
-            current = self.eligible(c, body)
+            current = self.eligible(c, body, claimed=True)
         if attempt != ("unknown",) or self.mode == "plain":
             return "unknown"
         status = self.receiver("lookup", body)
         if status == "found":
-            self.confirm(body)
+            self.settle(body, "confirmed")
             return "confirmed" if current else "earlier"
         if status != "absent":
             return "unknown"
         if not current:
+            self.settle(body, "expired" if self.time > 60 else "retired")
             return "retired"
         if self.release(body, retry=True) and self.arrive(body) == "accepted":
             return "restored"
         return "unknown"
+
+    def review(self) -> list[str]:
+        """Return only concerns supported by local records. No access to capture history."""
+        with self.connect() as c:
+            rows = c.execute(
+                """SELECT h.rev,h.delay,r.active,a.rev,a.state
+                   FROM head h JOIN revisions r USING(id,rev)
+                   LEFT JOIN attempts a ON h.id=a.id
+                   WHERE h.id='x' ORDER BY a.rev"""
+            ).fetchall()
+        current, delay, active = rows[0][:3]
+        flags = ["late amendment"] if delay > 30 else []
+        for _, _, _, rev, state in rows:
+            if state == "unknown":
+                flags.append("unknown attempt")
+            if state == "confirmed" and rev != current:
+                flags.append("prior admission")
+            if state == "late-receipt":
+                flags.append("late receipt")
+        if active and self.time > 60 and not any(
+            r == current and s in {"confirmed", "unknown", "late-receipt"}
+            for _, _, _, r, s in rows
+        ):
+            flags.append("missed reminder")
+        return flags
 
     def visible(self) -> list:
         with self.connect() as c:

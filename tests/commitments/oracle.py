@@ -148,6 +148,25 @@ def audit_effects(trace: list, case: str, mode: str) -> dict:
     ))
     same(len(arrivals), attempts, "unresolved transfer")
     same(len(releases) + 2 * int(guarded and case == "replay"), attempts, "transfer count")
+    final = trace[-1][4]
+    flags = []
+    if case == "late":
+        flags.append("late amendment")
+    if case.startswith("unknown") and not guarded:
+        flags.append("unknown attempt")
+    if case in {"late", "early-check"} or (
+        guarded and case == "unknown-cancel-after"
+    ) or (not guarded and case in {"flight", "fence"}):
+        flags.append("prior admission")
+    if case == "deadline" or (case == "late-arrival" and guarded):
+        flags.append("missed reminder")
+    if case == "late-arrival" and not guarded:
+        flags.append("late receipt")
+    same(final["review"], flags, "operator attention")
+    same([j for j in final["jobs"] if j[0] == "x" and j[-1]],
+         [["x", 7, True]] if case == "intent" else [], "ready work")
+    same([a[1] for a in final["attempts"] if a[-1] == "unknown"],
+         [7] if "unknown attempt" in flags else [], "unresolved attempts")
     return {
         "handoffs": len(releases), "attempts": attempts, "admissions": len(admissions),
         "unauthorized_handoffs": unauthorized, "obsolete_admissions": stale,
