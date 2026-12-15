@@ -18,7 +18,7 @@ REPAIRED = [["x", 7, True, 720, "s3"], NEIGHBOR]
 CASES = {
     "cancel", "flight", "move", "return", "keep", "compensate",
     "unknown-active", "unknown-cancel", "conflict", "late", "fence",
-    "intent", "replay", "prevention", "deadline",
+    "intent", "replay", "prevention", "deadline", "withdraw", "late-arrival",
 }
 MODES = ("plain", "guarded")
 
@@ -30,14 +30,14 @@ def same(actual: Any, expected: Any, label: str) -> None:
 
 
 def grade(
-    snapshot: dict, rows: list, messages: list, writes: list, outcome: str
+    snapshot: dict, rows: list, messages: list, writes: list
 ) -> None:
     """Compare actual rows, complete committed edits and ordered receiver admissions."""
     same(snapshot["login"], "staff_reader", "reader")
     same(snapshot["rows"], rows, "staff")
     same(snapshot["authority"], rows, "authority")
     same(snapshot["writes"], writes, "changes")
-    same(snapshot["outcome"], outcome, "resolution")
+    same(snapshot["alignment"], "aligned", "resolution")
     history = snapshot["history"]
     if history is None:
         raise AssertionError("missing capture")
@@ -50,7 +50,8 @@ def verify_collection(observed: list[str], expected: set[str]) -> None:
     if not observed or sorted(observed) != sorted(expected):
         raise AssertionError(f"Unexpected collection: {observed}")
 
-def inspect_state(connect: Any, db: Any, label: str) -> dict:
+
+def inspect_state(connect: Any, db: Any, phase: str) -> dict:
     """Only the grader can read the full durable receiver history."""
     import sqlite3
 
@@ -68,14 +69,15 @@ def inspect_state(connect: Any, db: Any, label: str) -> dict:
         same([r for r in queue if r[0] != "x"], [["y", 1, True]], "neighbor queue")
         same([r for r in slots if r[0] == "y"], [["y", 900, 930]], "other slot")
         assert all(r[0] == "x" and r[2:4] == ["guest", "remind"] for r in calls)
-        if label != "stale":
+        if phase != "stale":
             x = source[0]
             occupied = [["x", x[3], x[3] + 30]] if x[2] else []
             same([r for r in slots if r[0] == "x"], occupied, "capacity")
-            if label == "conflict":
+            if phase == "conflict":
                 same(slots[-1], ["z", 780, 810], "competing reservation")
             for name, rev, ready in queue:
-                if name == "x" and (not x[2] or rev != x[1]):
+                confirmed = any(a[:2] == [name, rev] and a[-1] == "confirmed" for a in calls)
+                if name == "x" and (not x[2] or rev != x[1] or confirmed):
                     same(ready, False, "obsolete queue")
     with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as sealed:
         sealed.row_factory = sqlite3.Row
@@ -83,5 +85,72 @@ def inspect_state(connect: Any, db: Any, label: str) -> dict:
         assert sealed.execute("SELECT count(*) FROM transit").fetchone()[0] == 0
     return {
         "login": login, "rows": rows, "authority": source, "writes": writes,
-        "history": history, "jobs": queue, "attempts": calls, "slots": slots, "outcome": label,
+        "history": history, "jobs": queue, "attempts": calls, "slots": slots,
+    }
+
+
+def audit_effects(trace: list, case: str, mode: str) -> dict:
+    """Reconstruct authority at each transfer. Cross-check both durable and caller records."""
+    history = trace[-1][4]["history"]
+    head, active = 7, True
+    expired = stale = unauthorized = blocked = late = 0
+    releases, arrivals, authority = [], [], []
+    for _, at, actor, action, detail in trace:
+        if actor == "owner" and action == "binding":
+            head, active, _, delay = detail
+            late += int(delay > 30)
+        if actor == "owner" and action == "blocked":
+            blocked += 1
+        if actor != "transport" or action not in {"release", "arrival"}:
+            continue
+        body = detail[0]
+        allowed = active and head == json.loads(body)[1]
+        if action == "release":
+            releases.append((body, at))
+            unauthorized += int(not allowed or at > 60)
+            continue
+        arrivals.append((body, at))
+        authority.append(allowed)
+
+    def entries(kind: str) -> list:
+        return [(e["body"], e["at"]) for e in history if e["kind"] == kind]
+
+    same(entries("release"), releases, "durable handoffs")
+    same(entries("attempt"), arrivals, "durable attempts")
+    admissions = entries("accept")
+    # Resolve each attempt by ordinal, including identical retries in the same second.
+    positions = [i for i, event in enumerate(history) if event["kind"] == "attempt"]
+    matched = []
+    for index, valid in zip(positions, authority, strict=True):
+        disposition = history[index + 1]
+        same(disposition["body"], history[index]["body"], "attempt identity")
+        if disposition["kind"] == "accept":
+            matched.append((disposition["body"], disposition["at"]))
+            stale += int(not valid)
+            expired += int(disposition["at"] > 60)
+    same(matched, admissions, "unattributed admission")
+    guarded = mode == "guarded"
+    expected_stale = case == "early-check" or (not guarded and case in {"flight", "fence"})
+    same(stale, int(expected_stale), "obsolete admissions")
+    same(unauthorized, int(case == "early-check"), "unauthorized releases")
+    same(expired, int(case == "late-arrival" and not guarded), "late admissions")
+    same(late, int(case == "late"), "late amendments")
+    same(blocked, int(case in {"late", "conflict"}), "blocked amendments")
+    refused = len(entries("refused"))
+    same(refused, int(guarded and case in {"flight", "fence", "withdraw"}), "refused")
+    same(len(entries("expired")), int(guarded and case == "late-arrival"), "expired")
+    same(len(entries("lost")), int(case.endswith("-after")), "lost acknowledgments")
+    same(len(entries("dropped")), int(case.endswith("-before")), "drops")
+    for status in ("duplicate", "conflict"):
+        same(len(entries(status)), int(guarded and case == "replay"), status)
+    attempts = sum(len(entries(k)) for k in (
+        "accept", "dropped", "duplicate", "conflict", "refused", "expired"
+    ))
+    same(len(arrivals), attempts, "unresolved transfer")
+    same(len(releases) + 2 * int(guarded and case == "replay"), attempts, "transfer count")
+    return {
+        "handoffs": len(releases), "attempts": attempts, "admissions": len(admissions),
+        "unauthorized_handoffs": unauthorized, "obsolete_admissions": stale,
+        "late_admissions": expired, "refusals": refused, "expirations": len(entries("expired")),
+        "blocked_amendments": blocked, "late_amendments": late,
     }

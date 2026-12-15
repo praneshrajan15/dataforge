@@ -20,11 +20,15 @@ def exchange(db: sqlite3.Connection, mode: str, cmd: str, body: str, at: int) ->
     def note(kind: str) -> None:
         db.execute("INSERT INTO log VALUES(?,?,?,?)", (kind, body, at, key))
 
-    if cmd in {"fence", "activate"}:
+    if cmd in {"fence", "activate", "restore"}:
         if mode != "guarded":
             raise ValueError("No gate")
         target, ticket, live = json.loads(body)
-        if cmd == "fence":
+        if cmd == "restore":
+            if target != rev or ticket <= token:
+                return "stale"
+            db.execute("UPDATE gate SET token=?,active=?", (ticket, live))
+        elif cmd == "fence":
             if target != rev + 1 or ticket <= token:
                 return "stale"
             db.execute("UPDATE gate SET token=?,active=0", (ticket,))
@@ -69,6 +73,9 @@ def exchange(db: sqlite3.Connection, mode: str, cmd: str, body: str, at: int) ->
             code = "duplicate" if previous[0] == body else "conflict"
             note(code)
             return code
+        if at > 60:
+            note("expired")
+            return "expired"
         if fields[1] != rev or not active:
             note("refused")
             return "refused"

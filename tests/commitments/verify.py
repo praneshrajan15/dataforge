@@ -25,22 +25,27 @@ def test_oracle() -> None:
     """Reject attractive false successes before evaluating any scheduling code."""
     clean: dict = {
         "login": "staff_reader", "rows": INITIAL, "authority": INITIAL, "writes": [],
-        "outcome": "kept", "history": [{"kind": "accept", "body": json.dumps(NOON)}],
+        "alignment": "aligned", "history": [{"kind": "accept", "body": json.dumps(NOON)}],
     }
-    grade(clean, INITIAL, [NOON], [], "kept")
+    grade(clean, INITIAL, [NOON], [])
     equivalent = {"kind": "accept", "body": json.dumps(NOON, indent=1)}
-    grade(clean | {"history": [equivalent]}, INITIAL, [NOON], [], "kept")
+    grade(clean | {"history": [equivalent]}, INITIAL, [NOON], [])
     swap = copy.deepcopy(INITIAL)
     swap[0][3], swap[1][3] = swap[1][3], swap[0][3]
     for fault in [
         {"rows": swap}, {"rows": []}, {"login": None}, {"history": None},
         {"writes": [["x", "changed"], ["x", "restored"]]},
-        {"rows": [REPAIRED[0], NEIGHBOR]}, {"outcome": "error"},
+        {"rows": [REPAIRED[0], NEIGHBOR]}, {"alignment": "error"},
+        {"history": [{"kind": "accept", "body": json.dumps(NOON[:-1])}]},
+        {"history": [{"kind": "accept", "body": json.dumps(MOVED)}]},
+        {"rows": [["x", 7, True, 840, "s1"], NEIGHBOR]},
         {"history": []}, {"history": clean["history"] * 2},
         {"history": [{"kind": "accept", "body": json.dumps(MOVED)}, *clean["history"]]},
     ]:
         with pytest.raises(AssertionError):
-            grade(clean | fault, INITIAL, [NOON], [], "kept")
+            grade(clean | fault, INITIAL, [NOON], [])
+    with pytest.raises(AssertionError, match="staff"):
+        grade(clean | {"authority": REPAIRED}, REPAIRED, [NOON], [])
     for selected in ([], ["a", "a"], ["b"]):
         with pytest.raises(AssertionError):
             verify_collection(selected, {"a"})
@@ -52,22 +57,22 @@ def test_early_check(tmp_path: Path) -> None:
 
     lab = Lab(tmp_path, "plain")
     before = lab.observe("initial")
-    grade(before, INITIAL, [], [], "initial")
+    grade(before, INITIAL, [], [])
     stale = lab.render()
     lab.change(8, False, 720)
     lab.release(stale, unsafe=True)
     lab.arrive(stale)
     result = lab.observe("cancelled")
     with pytest.raises(AssertionError, match="admissions"):
-        grade(result, CANCEL, [], [CANCEL[0]], "cancelled")
-    grade(result, CANCEL, [NOON], [CANCEL[0]], "cancelled")
+        grade(result, CANCEL, [], [CANCEL[0]])
+    grade(result, CANCEL, [NOON], [CANCEL[0]])
     lab.save("early-check", "stale admission caught")
 
 
 SCENARIOS = [
     "cancel", "flight", "move", "return", "keep", "compensate",
     "unknown-active", "unknown-cancel", "conflict", "late", "fence",
-    "intent", "replay", "prevention", "deadline",
+    "intent", "replay", "prevention", "deadline", "withdraw", "late-arrival",
 ]
 
 
@@ -79,7 +84,7 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
 
     lab = Lab(tmp_path, mode)
     guarded = mode == "guarded"
-    grade(lab.observe("initial"), INITIAL, [], [], "initial")
+    grade(lab.observe("initial"), INITIAL, [], [])
     old = lab.render()
     if case == "cancel":
         lab.change(8, False, 720, project=False)
@@ -89,6 +94,7 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
         lab.finish(case, CANCEL, [], [CANCEL[0]], "repaired")
     elif case == "flight":
         assert lab.release(old)
+        assert lab.reconcile(old) == "unknown"
         lab.change(8, False, 720)
         assert lab.arrive(old) == ("refused" if guarded else "accepted")
         lab.finish(case, CANCEL, [] if guarded else [NOON], [CANCEL[0]],
@@ -127,14 +133,19 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
     elif case.startswith("unknown"):
         cancel = case == "unknown-cancel"
         views = []
+        trial_root = tmp_path / "trial"
         for accepted in [True, False]:
-            trial = Lab(tmp_path / str(int(accepted)), mode)
+            trial = Lab(trial_root, mode)
+            grade(trial.observe("initial"), INITIAL, [], [])
             assert trial.release(old)
             trial.arrive(old, fault="lost" if accepted else "crash")
-            trial.restart()
-            views.append(trial.visible())
+            trial = trial.restart()
+            views.append((trial.visible(), copy.deepcopy(trial.trace)))
             if cancel:
                 trial.change(8, False, 720, project=False)
+                stale = trial.observe("stale")
+                same(stale["rows"], INITIAL, "wrong staff view")
+                same(stale["alignment"], "stale", "local mismatch")
                 assert trial.rebuild()
             result = trial.reconcile(old)
             if not guarded:
@@ -147,6 +158,8 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
             trial.finish(case + ("-after" if accepted else "-before"),
                          CANCEL if cancel else INITIAL, expected,
                          [CANCEL[0]] if cancel else [], result)
+            if accepted:
+                trial.db.rename(tmp_path / "previous.sqlite")
         same(views[0], views[1], "indistinguishable restart")
     elif case == "conflict":
         lab.occupy()
@@ -166,7 +179,7 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
     elif case == "fence":
         assert lab.release(old)
         lab.change(8, True, 780, pause=True)
-        lab.restart()
+        lab = lab.restart()
         assert lab.arrive(old) == ("refused" if guarded else "accepted")
         lab.recover_gate()
         lab.change(9, True, 720)
@@ -177,6 +190,23 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
         assert lab.arrive(latest) == "accepted"
         lab.finish(case, BACK, [RETURN] if guarded else [NOON, RETURN],
                    [LATER[0], BACK[0]], "reactivated" if guarded else "escaped")
+    elif case == "withdraw":
+        assert lab.release(old)
+        assert not lab.change(8, False, 720, interrupt=True)
+        aborted = lab.trace[-1][4]
+        lab = lab.restart()
+        assert lab.arrive(old) == ("refused" if guarded else "accepted")
+        lab.withdraw()
+        if guarded:
+            assert lab.receiver("activate", json.dumps(aborted)) == "stale"
+            assert lab.reconcile(old) == "restored"
+        lab.finish(case, INITIAL, [NOON], [], "withdrawn")
+    elif case == "late-arrival":
+        assert lab.release(old)
+        lab.tick(61)
+        assert lab.arrive(old) == ("expired" if guarded else "accepted")
+        lab.finish(case, INITIAL, [] if guarded else [NOON], [],
+                   "missed reminder" if guarded else "late admission")
     elif case == "intent":
         lab.intent_pair()
         lab.finish(case, INITIAL, [], [], "independent evidence")
@@ -185,9 +215,10 @@ def test_schedule(tmp_path: Path, mode: str, case: str) -> None:
         assert lab.arrive(old) == "accepted"
         lab.rewind_pending()
         assert not lab.release(old)
+        assert lab.rebuild()
         if guarded:
-            assert lab.arrive(old) == "duplicate"
-            assert lab.arrive(old.replace("12:00", "12:30")) == "conflict"
+            assert lab.arrive(old, "replay") == "duplicate"
+            assert lab.arrive(old.replace("12:00", "12:30"), "replay") == "conflict"
         lab.finish(case, INITIAL, [NOON], [], "protected")
     elif case == "prevention":
         lab.change(8, True, 780, project=False)

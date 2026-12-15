@@ -38,4 +38,5 @@ jobs:
       - name: Type check
         if: always()
         run: |
-          "$RUNNER_TEMP/env/bin/mypy" --config-file=/dev/null --check-untyped-defs tests/commitments
+          cd tests/commitments
+          "$RUNNER_TEMP/env/bin/mypy" --config-file=/dev/null --explicit-package-bases --check-untyped-defs .

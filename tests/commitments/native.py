@@ -7,7 +7,7 @@ import sys
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -34,7 +34,6 @@ class Platform:
         self.time = 0
         self.delay = 0
         self.trace: list = []
-        self.replayed = False
         with self.connect("fixture") as c:
             c.execute(f"CREATE SCHEMA {self.schema}")
             c.execute(f"GRANT USAGE ON SCHEMA {self.schema} TO staff_reader,scheduler")
@@ -56,7 +55,8 @@ class Platform:
             input=data, text=True, capture_output=True, check=True, timeout=8,
             env={"LANG": "C.UTF-8"},
         )
-        self.event("transport", cmd, [data, result.stdout])
+        action = "arrival" if cmd in {"lost", "crash", "accept", "replay"} else cmd
+        self.event("transport", action, [data, result.stdout])
         return result.stdout
 
     def tick(self, seconds: int) -> None:
@@ -70,7 +70,7 @@ class Platform:
             yield
 
     def change(self, rev: int, active: bool, minute: int, *, project: bool = True,
-               pause: bool = False, requested: int | None = None) -> bool:
+               pause: bool = False, interrupt: bool = False, requested: int | None = None) -> bool:
         """The owner commits an amendment. A request alone confers no authority."""
         start = self.time if requested is None else requested
         self.event("owner", "request", [rev, active, minute, start])
@@ -94,6 +94,10 @@ class Platform:
                     reply = self.receiver("fence", json.dumps([rev, ticket, active]))
                     if reply != "ok":
                         raise ValueError(reply)
+                if interrupt:
+                    c.rollback()
+                    self.event("owner", "aborted", [rev, ticket, active])
+                    return False
         except (psycopg.errors.LockNotAvailable, psycopg.errors.ExclusionViolation) as e:
             self.event("owner", "blocked", type(e).__name__)
             return False
@@ -120,6 +124,25 @@ class Platform:
             if not self.activate(current):
                 raise AssertionError("No confirmed recovery")
 
+    def withdraw(self) -> None:
+        """The owner withdraws a failed change. Serialize with all amendment writers."""
+        self.event("owner", "withdraw", None)
+        if self.mode == "guarded":
+            with self.connect() as c:
+                row = c.execute(
+                    """SELECT rev,nextval('public.ticket'),active
+                       FROM head JOIN revisions USING(id,rev) WHERE id='x' FOR UPDATE OF head"""
+                ).fetchone()
+                if self.receiver("restore", json.dumps(row)) != "ok":
+                    raise RuntimeError("Unresolved fence")
+                c.execute("UPDATE head SET ticket=%s WHERE id='x'", (row[1],))
+
+    def alignment(self) -> str:
+        """Report the actual state of the local staff projection."""
+        with self.connect() as c:
+            stale = c.execute("SELECT * FROM source_schedule EXCEPT SELECT * FROM staff").fetchone()
+        return "stale" if stale else "aligned"
+
     def refresh(self, c: Any) -> bool:
         """Recompute affected fields from the head and independently owned assignment."""
         updated = c.execute(
@@ -130,11 +153,17 @@ class Platform:
         ).rowcount
         retired = c.execute(
             """UPDATE jobs j SET eligible=false FROM source_schedule v
-            WHERE j.id=v.id AND j.id='x' AND j.eligible AND (j.rev<>v.rev OR NOT v.active)"""
+            WHERE j.id=v.id AND j.id='x' AND j.eligible AND (
+                j.rev<>v.rev OR NOT v.active OR EXISTS (
+                    SELECT 1 FROM attempts a WHERE a.id=j.id AND a.rev=j.rev AND state='confirmed'
+                )
+            )"""
         ).rowcount
         created = c.execute(
-            """INSERT INTO jobs SELECT id,rev,true FROM source_schedule
-               WHERE id='x' AND active ON CONFLICT DO NOTHING"""
+            """INSERT INTO jobs SELECT id,rev,true FROM source_schedule s
+               WHERE id='x' AND active AND NOT EXISTS (
+                   SELECT 1 FROM attempts a WHERE a.id=s.id AND a.rev=s.rev AND state='confirmed'
+               ) ON CONFLICT DO NOTHING"""
         ).rowcount
         return bool(updated + retired + created)
 
@@ -185,7 +214,7 @@ class Platform:
 
     def arrive(self, body: str, fault: str = "accept") -> str:
         """Admission is independent of release, including on lost acknowledgment."""
-        result = self.receiver("replay" if self.replayed else fault, body)
+        result = self.receiver(fault, body)
         if result == "accepted":
             self.confirm(body)
         return result
@@ -244,47 +273,43 @@ class Platform:
         """A restored queue has no authority to rewind the operation ledger."""
         with self.connect("fixture") as c:
             c.execute("UPDATE jobs SET eligible=true WHERE id='x'")
-        self.replayed = True
 
-    def restart(self) -> None:
-        """Discard transient state. All worker connections and capture processes have exited."""
-        # Trace belongs to the observer and is never consulted on recovery.
-        self.replayed = False
-        self.event("worker", "restart", self.visible())
-
-    def intent_pair(self) -> None:
-        """Distinguish venue wall time from a fixed instant before changing a projection."""
-        start = datetime(2026, 11, 25, 20, tzinfo=UTC)
-        zone = ZoneInfo("America/Vancouver")
-        with self.connect("fixture") as c:
-            c.execute("CREATE TABLE civil(instant timestamptz)")
-            c.execute("GRANT SELECT ON civil TO staff_reader")
-            c.execute("GRANT SELECT,UPDATE ON civil TO scheduler")
-            c.execute("INSERT INTO civil VALUES(%s)", (start,))
-        hidden = []
-        for anchor, hour, expected in [("venue", 12, 19), ("utc", 20, 20), ("venue", 13, 20)]:
-            with self.connect("fixture") as c:
-                c.execute("UPDATE civil SET instant=%s", (start,))
-            with self.connect() as c:
-                seen = c.execute("SELECT instant FROM civil").fetchone()[0]
-                hidden.append([seen.isoformat(), self.project(seen, None)])
-                target = self.project(seen, (anchor, hour))
-                edits = c.execute("UPDATE civil SET instant=%s WHERE instant<>%s",
-                                  (target, target)).rowcount
-            with self.connect("staff_reader") as reader:
-                actual = reader.execute("SELECT instant FROM civil").fetchone()[0]
-                assert actual == start.replace(hour=expected)
-                assert actual.astimezone(zone).hour == expected - 7
-                assert edits == int(expected != 20)
-                self.event("staff_reader", "revealed", [anchor, hour, actual.isoformat(), edits])
-        assert hidden[0] == hidden[1] == hidden[2] and hidden[0][1] is None
-        self.event("projector", "hidden", hidden)
+    def restart(self) -> Self:
+        """Reopen only durable stores. The observer retains a transcript across workers."""
+        fresh = type(self).__new__(type(self))
+        fresh.db, fresh.mode, fresh.schema = self.db, self.mode, self.schema
+        fresh.time, fresh.delay, fresh.trace = self.time, 0, self.trace
+        fresh.event("worker", "restart", fresh.visible())
+        return fresh
 
     @staticmethod
-    def project(stored: datetime, choice: tuple[str, int] | None) -> datetime | None:
-        """Only these unambiguous dates and two explicit anchor types are in scope."""
+    def instants(wall: datetime, region: str) -> list[datetime]:
+        """Return the distinct instants which round trip to this local clock reading."""
+        zone = ZoneInfo(region)
+        candidates = {wall.replace(tzinfo=zone, fold=f).astimezone(UTC) for f in (0, 1)}
+        return sorted(t for t in candidates if t.astimezone(zone).replace(tzinfo=None) == wall)
+
+    @classmethod
+    def project(cls, stored: datetime, choice: tuple[str, int] | None) -> datetime | None:
+        """Here the accepted date is fixed, only the hour and its anchor vary."""
         if not choice:
             return None
         anchor, hour = choice
-        zone = UTC if anchor == "utc" else ZoneInfo("America/Vancouver")
-        return stored.replace(hour=hour, tzinfo=zone).astimezone(UTC)
+        region = {"venue": "America/Vancouver", "utc": "UTC"}[anchor]
+        values = cls.instants(stored.replace(hour=hour, tzinfo=None), region)
+        return values[0] if len(values) == 1 else None
+
+    def civil_cycle(self, choice: tuple[str, int] | None) -> None:
+        with self.connect() as c:
+            seen = c.execute("SELECT instant FROM civil FOR UPDATE").fetchone()[0]
+            target = self.project(seen, choice)
+            edits = 0
+            if target is not None:
+                edits = c.execute("UPDATE civil SET instant=%s WHERE instant<>%s",
+                                  (target, target)).rowcount
+        with self.connect("staff_reader") as reader:
+            actual = reader.execute("SELECT instant FROM civil").fetchone()[0]
+            label = actual.astimezone(ZoneInfo("America/Vancouver")).strftime("%H:%M")
+            self.event("staff_reader", "civil", [
+                choice, seen.isoformat(), target is None, actual.isoformat(), label, edits,
+            ])
