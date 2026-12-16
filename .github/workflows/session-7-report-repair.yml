@@ -1,0 +1,41 @@
+name: Synthetic report revisions
+on:
+  push:
+    branches: [codex/session-7-report-repair]
+    paths:
+      - experiments/report_repair/**
+      - .github/workflows/session-7-report-repair.yml
+permissions:
+  contents: read
+jobs:
+  experiment:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dataforge/
+            /pyproject.toml
+            /README.md
+            /LICENSE
+            /tests/reports/cases/weekly/history.json
+            /experiments/report_repair/
+      - name: Prepare Python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install --no-cache-dir --disable-pip-version-check . 'ruff>=0.16.2,<0.17'
+      - name: Exercise without remote access
+        run: |
+          echo "$GITHUB_SHA $ImageVersion"
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" \
+            --clear-groups --no-new-privs env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" \
+            RUNNER_TEMP="$RUNNER_TEMP" GITHUB_ACTIONS=true \
+            PATH="$RUNNER_TEMP/env/bin:/usr/lib/postgresql/16/bin:/usr/bin:/bin" \
+            bash experiments/report_repair/run.sh
+      - name: Inspect experiment sources
+        if: always()
+        run: "$RUNNER_TEMP/env/bin/ruff check --isolated experiments/report_repair"
