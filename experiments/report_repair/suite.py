@@ -7,6 +7,7 @@ from pathlib import Path
 EXPECTED = {
     "test_rules.Rules": "disagreement full_domain authority",
     "test_proof.Proof": "search premises weak_examples",
+    "test_surfaces.Formats": "persisted guards",
 }
 
 

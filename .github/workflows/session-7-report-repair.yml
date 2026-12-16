@@ -27,7 +27,10 @@ jobs:
       - name: Prepare Python
         run: |
           python3 -m venv "$RUNNER_TEMP/env"
-          "$RUNNER_TEMP/env/bin/pip" install --no-cache-dir --disable-pip-version-check . 'ruff>=0.16.2,<0.17'
+          "$RUNNER_TEMP/env/bin/pip" install --no-cache-dir --disable-pip-version-check . 'ruff>=0.16.2,<0.17' 'psycopg[binary]>=3.2,<4' 'openpyxl==3.1.5'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-calc python3-uno
+          test -x /usr/lib/postgresql/16/bin/initdb
       - name: Exercise without remote access
         run: |
           echo "$GITHUB_SHA $ImageVersion"
