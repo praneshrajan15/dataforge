@@ -7,8 +7,9 @@ from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
-from dataforge.reports.onboard import History, Shape, propose
 from rules import Approval, Block, Window, calculate, check, review, weekly
+
+from dataforge.reports.onboard import History, Shape, propose
 
 DAY = date(2026, 7, 24)
 WEEKS = tuple(DAY - timedelta(weeks=n) for n in reversed(range(4)))
