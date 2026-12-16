@@ -18,6 +18,7 @@ class Mapping:
     field: str
     event: str
     version: str
+    offset: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,8 @@ def search(old: Expr, binding: Mapping, probes: list[tuple[Point, int]],
         raise Block("missing binding")
     deadline = monotonic() + seconds
     choices = ("a", "b", "open", "covered", "-a", "-b", "-open", "-covered")
+    if binding.offset:
+        choices += ("-" + binding.offset,)
     attempts = 0
     # Keep a working expression if it satisfies every independent probe.
     for size in range(4):
@@ -88,5 +91,6 @@ def native(binding: Mapping) -> Expr:
     if binding.field == "p":
         return ("p", "b", "open")
     if binding.field == "q":
-        return ("q", "b", "-covered")
+        projection = ("q", "b", "-covered")
+        return (*projection, "-" + binding.offset) if binding.offset else projection
     raise Block("unknown feed")

@@ -139,10 +139,61 @@ def investigate(reports: dict[str, Read], grant: Grant, feed: Feed, method: str)
                 desired, proofs, attempts)
 
 
+def independent_preflight(plan: Plan) -> None:
+    """Derive authorized values from the grant again before crossing a write boundary."""
+    from proof import oracle
+
+    bindings = {b.key: b for b in plan.grant.links}
+    if (set(plan.proofs) != set(bindings) or tuple(plan.amounts) != plan.grant.roster
+            or set(plan.before) != set(plan.outputs)):
+        raise Block("proof population")
+    for name, prior in plan.before.items():
+        edits = 0
+        rows = plan.outputs[name]
+        if len(rows) != len(prior.rows):
+            raise Block("unexpected row")
+        for i, key in enumerate(plan.grant.roster):
+            old = prior.rows[i] if prior.rows else None
+            updated = rows[i] if rows else None
+            if key[0] not in plan.grant.measures:
+                if updated != old or plan.amounts[key] != prior.values[key]:
+                    raise Block("protected content")
+                continue
+            if key in bindings:
+                binding = bindings[key]
+                point = plan.feed.inputs[key]
+                decision = plan.proofs[key]
+                checked = prove(binding, plan.feed.versions, point, next(iter(plan.before.values())).version,
+                                decision.expression)
+                if checked != decision:
+                    raise Block("binding")
+                raw = point.p if binding.field == "p" else point.q - 5
+                if binding.offset:
+                    raw -= point.p
+                expected = oracle(binding, raw, point.b, bool(point.included))[1]
+                if old:
+                    if (old.point.b != point.b or old.point.a != point.a or
+                            updated != replace(old, point=point, expr=updated.expr)):
+                        raise Block("independent edit")
+                    prove(binding, plan.feed.versions, point, prior.version, updated.expr)
+            else:
+                base, terms = plan.feed.windows[key]
+                order = "total" if key[1] >= "2026-07-01" else "adjust"
+                expected = weekly(base, terms, order)
+                if old and updated != replace(old, issued=base, weeks=terms, expr=(order,)):
+                    raise Block("weekly dependencies")
+            if expected != plan.amounts[key]:
+                raise Block("amount lacks support")
+            edits += int(expected != prior.values[key] or updated != old)
+        if edits > plan.grant.max_edits:
+            raise Block("edit budget")
+
+
 def stage_all(directory: Path, plan: Plan, locations: dict, now: int) -> dict:
     """Stage only on disposable copies. Hold publication until all proofs are rebound."""
     if read(locations, plan.grant, now) != plan.before:
         raise Block("stale before staging")
+    independent_preflight(plan)
     tentative = dict(locations)
     for name, before in plan.before.items():
         rows = plan.outputs[name]
@@ -180,6 +231,7 @@ def publish(plan: Plan, live: dict, replacement: dict, grant: Grant, feed: Feed,
     """Single-process edition switch. A scheduler with unpinned readers needs a fence."""
     if grant != plan.grant or feed != plan.feed or read(live, grant, now) != plan.before:
         raise Block("stale plan")
+    independent_preflight(plan)
     for name, pointer in replacement.items():
         if pointer != live[name]:
             grant.require(name, now, "edit")

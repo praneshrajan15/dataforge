@@ -137,6 +137,8 @@ class Delivery(unittest.TestCase):
         old = replace(self.facts, inputs={self.key: replace(self.pt, b=0)})
         before = read(loc, grant, 0)
         plan = investigate(before, grant, old, "search")
+        with self.assertRaisesRegex(Block, "amount lacks support"):
+            stage_all(folder, replace(plan, amounts={self.key: 999}), loc, 1)
         stale = stage_all(folder, plan, loc, 1)
         other = {"sheet": folder / "analyst.xlsx"}
         book_save(other["sheet"], (self.original,))

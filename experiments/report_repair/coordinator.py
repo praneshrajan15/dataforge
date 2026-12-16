@@ -102,8 +102,8 @@ def finish(path: Path, right: Rights, now: int, verify) -> str:
     with locked(path) as db:
         if db.execute("SELECT 1 FROM log WHERE kind='release' AND ref='op'").fetchone():
             return "already released"
-        job, until, oldsql, oldfile, sql, export = db.execute(
-            "SELECT job,until,oldsql,oldfile,newsql,newfile FROM intents WHERE op='op'").fetchone()
+        job, until, oldfile, sql, export = db.execute(
+            "SELECT job,until,oldfile,newsql,newfile FROM intents WHERE op='op'").fetchone()
         if right.job != job or not right.release or now >= min(right.until, until):
             raise Block("expired recovery")
         if not db.execute("SELECT 1 FROM holds WHERE job=? AND actor='op'", (job,)).fetchone():
@@ -139,9 +139,9 @@ def recover(path: Path, slot: int, revision: int, now: int, rights: Rights, work
                           "ORDER BY revision DESC LIMIT 1", (slot,)).fetchone()
         if not line or line[0] != revision or line[1] != "required":
             return "outside release"
-        if db.execute("SELECT 1 FROM unknown WHERE slot=? AND revision=?", key).fetchone():
-            if not rights.lookup:
-                return "receipt required"
+        if not rights.lookup and db.execute(
+                "SELECT 1 FROM unknown WHERE slot=? AND revision=?", key).fetchone():
+            return "receipt required"
         if not rights.lookup:
             return "lookup forbidden"
         observed = db.execute("SELECT payload,accepted_at FROM accepted WHERE slot=? AND revision=?",
@@ -169,6 +169,14 @@ def recover(path: Path, slot: int, revision: int, now: int, rights: Rights, work
         db.execute("DELETE FROM running WHERE slot=? AND revision=?", key)
         db.execute("DELETE FROM unknown WHERE slot=? AND revision=?", key)
         return "recovered late" if now > slot + 5 else "recovered"
+
+
+def sweep(path: Path, now: int, rights: Rights, worker: str) -> dict:
+    """Derive all due intervals from the owner's calendar, including unstarted ones."""
+    with locked(path) as db:
+        due = db.execute("SELECT slot,max(revision) FROM obligations WHERE slot<=? "
+                         "GROUP BY slot ORDER BY slot", (now,)).fetchall()
+    return {k: recover(path, *k, now, rights, worker) for k in due}
 
 
 if __name__ == "__main__":

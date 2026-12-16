@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Barrier
 
@@ -24,6 +24,7 @@ from coordinator import (
     recover,
     setup,
     start,
+    sweep,
 )
 from discovery import Point
 from judge import Fault, consume
@@ -75,7 +76,7 @@ class Recovery(unittest.TestCase):
     def crash(self):
         start(self.path, RIGHT, self.new, -1)
         worker = subprocess.run([sys.executable, str(Path(__file__).with_name("coordinator.py")),
-                                 str(self.path)], timeout=10)
+                                 str(self.path)], timeout=10, check=False)
         self.assertEqual(worker.returncode, 73)
         with locked(self.path) as db:
             current = heads(db)
@@ -147,7 +148,11 @@ class Recovery(unittest.TestCase):
         barrier = Barrier(2)
         def race(worker):
             barrier.wait(timeout=10)
-            return recover(self.path, 0, 1, 6, RIGHT, worker)
+            if worker == "ordinary":
+                return recover(self.path, 0, 1, 6, RIGHT, worker)
+            discovered = sweep(self.path, 6, RIGHT, worker)
+            self.assertEqual(discovered[(5, 1)], "verified")
+            return discovered[(0, 1)]
         with ThreadPoolExecutor(2) as pool:
             results = list(pool.map(race, ["ordinary", "repair"]))
         self.assertCountEqual(results, ["recovered late", "verified late"])
@@ -198,8 +203,10 @@ class Recovery(unittest.TestCase):
         self.assertEqual(recover(self.path, 0, 2, 7, RIGHT, "new"), "recovered late")
         self.assertFalse(archive(self.path, 0, 1))
         self.assertEqual(archive(self.path, 0, 2), (((*KEY, 1020),), 7))
-        self.assertEqual(len(instants(datetime(2026, 11, 1, 1, 30), "America/New_York")), 2)
-        self.assertEqual(len(instants(datetime(2026, 3, 8, 2, 30), "America/New_York")), 0)
+        repeated = datetime(2026, 11, 1, 1, 30, tzinfo=UTC).replace(tzinfo=None)
+        absent = datetime(2026, 3, 8, 2, 30, tzinfo=UTC).replace(tzinfo=None)
+        self.assertEqual(len(instants(repeated, "America/New_York")), 2)
+        self.assertEqual(len(instants(absent, "America/New_York")), 0)
 
     def test_historical(self):
         writer, reader = Receiver("user=report_import"), Reader("user=report_reader")
