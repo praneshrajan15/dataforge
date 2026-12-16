@@ -43,8 +43,17 @@ def test_stdio_server_lists_and_calls_profile_tool(tmp_path: Path) -> None:
         ):
             await session.initialize()
             tools = await session.list_tools()
-            names = {tool.name for tool in tools.tools}
-            assert "dataforge_profile" in names
+            advertised = {tool.name: tool for tool in tools.tools}
+            profile = advertised["dataforge_profile"]
+            assert profile.annotations is not None
+            assert profile.annotations.readOnlyHint is False
+            agent = advertised["dataforge_agent_repair"]
+            assert agent.inputSchema["properties"]["policy"]["default"] == "hosted"
+            assert agent.annotations is not None
+            assert agent.annotations.openWorldHint is True
+            revert = advertised["dataforge_revert"]
+            assert revert.annotations is not None
+            assert revert.annotations.destructiveHint is True
 
             result = await session.call_tool(
                 "dataforge_profile",
@@ -58,5 +67,16 @@ def test_stdio_server_lists_and_calls_profile_tool(tmp_path: Path) -> None:
             assert json.dumps(payload)
             assert payload["rows"] == 5
             assert payload["total_issues"] >= 1
+            staging = tmp_path / ".dataforge" / "staging"
+            assert not staging.exists()
+            before = csv_path.read_bytes()
+            staged = await session.call_tool(
+                "dataforge_profile",
+                {"path": str(csv_path), "summary_only": True, "stage_to_disk": True},
+            )
+            assert staged.isError is False
+            (saved,) = staging.glob("*.json")
+            assert json.loads(saved.read_text(encoding="utf-8"))["issues"]
+            assert csv_path.read_bytes() == before
 
     asyncio.run(run_client())

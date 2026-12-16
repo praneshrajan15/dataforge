@@ -196,8 +196,8 @@ def verify_apply(
         bool,
         typer.Option(
             "--confirm-escalations",
-            help="Confirm the unconfirmed-write escalation that every external write raises. "
-            "Required for any external fix to apply.",
+            help="Acknowledge applicable safety escalations only with operator authority. "
+            "Omitting this flag does not guarantee a preview. Use --dry-run for that.",
         ),
     ] = False,
     allow_unproven: Annotated[
@@ -241,7 +241,7 @@ def verify_apply(
         ),
     ] = None,
 ) -> None:
-    """Verify externally-proposed fixes through the shared gate and apply the proven ones."""
+    """Evaluate independent proposals. Apply can write a subset. Use --dry-run to preview."""
     if dry_run == apply:
         _print_error(
             "Choose exactly one of --dry-run or --apply.",
@@ -312,7 +312,9 @@ def verify_apply(
     except Exception as exc:
         _print_error(
             f"Failed to apply external fixes: {exc}" if apply else f"Failed to verify: {exc}",
-            hint="The source file was restored to its pre-apply bytes." if apply else None,
+            hint="Outcome unconfirmed. Check the target and journal before retry or undo."
+            if apply
+            else None,
         )
         raise typer.Exit(code=1 if apply else 2) from exc
 

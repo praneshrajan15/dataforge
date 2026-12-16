@@ -1,9 +1,9 @@
 ---
-description: Apply the DataForge product constitution to product decisions.
+description: Route DataForge work to the shared project rules.
 alwaysApply: true
 ---
 
-When choosing a market, feature, integration, write policy or product claim,
-apply the [product decision standard](../../PRODUCT.md#product-decisions).
-For example, check a proposed repair in the downstream report that uses the
-affected record. A successful tool call alone cannot establish that outcome.
+Apply [project instructions](../../AGENTS.md), including the local instructions
+on the owner's laptop. Use the [product decision standard](../../PRODUCT.md#product-decisions)
+when changing scope, authority or claims. Check a repair where the consumer
+actually reads the result.

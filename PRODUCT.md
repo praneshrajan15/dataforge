@@ -67,6 +67,12 @@ across the project, including roadmap proposals, specs, RFCs and documentation.
 
 ### 1.1 History of the verification-first thesis (2026-08-13)
 
+The dated investigations through the end of section 1 explain earlier
+trade-offs. For current decisions use [the decision standard](#product-decisions),
+[principles](#4-first-principles) and [write safety](#8-the-safety-invariant-must-hold-on-every-surface).
+A historical milestone, benchmark or stopped experiment carries no standing
+authority to expand scope.
+
 The thesis recorded at the time was that DataForge would serve as the reference
 implementation of a verifiable data-mutation protocol. The history below
 documents the evidence behind that choice.
@@ -574,14 +580,21 @@ operator the unresolved question and the evidence needed to decide.
 
 ## 4. First principles
 
-1. A repair you cannot reverse is not a repair; it is a risk.
-2. A confidence you cannot certify distribution-free is marketing, not evidence.
-3. A benchmark you cannot reproduce byte-for-byte is an anecdote, not a result.
-4. The correct value is often not inferable in-table; when it is not, abstention
-   is the correct output and must be reported honestly.
-5. A bug in a verifier must only ever *withhold* a fix, never wave a corrupting
-   one through. Verification therefore fails closed and is cross-checked by an
-   independently-written implementation.
+1. Identify the intended record, edition, unit and source of truth. A value
+   can satisfy every declared rule and still be wrong for that record.
+2. Distinguish the right to inspect, propose, change, publish and recover.
+   A convincing explanation, a model score or a tool flag grants none of them.
+3. Before acting, establish the recovery procedure and what would make it
+   unsafe. Preserve later independent changes and earlier published editions.
+4. When several answers fit the same observations, seek evidence that
+   distinguishes them. Hold affected outcomes while reasoning about which
+   authorized work is independent. Explain the smallest unresolved decision.
+5. Fail closed on missing proof or disagreement. Challenge the proposed
+   repair with an independent implementation or reader and a plausible wrong
+   answer. Test recovery through the same downstream workflow.
+6. Keep benchmarks reproducible. Retain exact inputs, versions, scoring and
+   outputs. State assumptions and uncertainty for statistical claims. Reserve
+   distribution-free guarantees for methods that establish them.
 
 ---
 
@@ -635,63 +648,49 @@ governs features, integrations and increases in write authority.
 
 ## 8. The safety invariant (must hold on every surface)
 
-Every applied repair, regardless of which surface requested it, must pass this
-order before touching disk:
+Each writer must bind the permitted target, proposed change, current state,
+decision authority and recovery method. Before extending a writer, trace the
+actual entry point to its mutation and back to the intended reader. A client
+must never silently substitute a different path to get a write through.
 
-```
-detect -> propose -> SafetyFilter (constitution)
-       -> verify (fail-closed; see below for which verifier runs)
-       -> auto-apply gate (provable-only; conformal + drift for LLM values)
-       -> hash-chained journal + immutable source snapshot
-       -> atomic apply -> byte-for-byte reversible
-```
+### Engine proposals
 
-**Which verifier runs is conditional, and this line previously claimed otherwise.**
-Until 2026-09-01 the step above read "differential verify (SMT + Direct, fail-closed)"
-without qualification, which described only one of the two live paths:
+Keep the safety filter, applicable verification, eligibility check and
+journaled application in the shared engine. Confirming an escalation does
+not make a proposal correct. Keep the default hold for unproven agent values.
+Describe any explicit override and its limits in the result.
 
-- **Schema present** (and `require_independent_agreement`, the default): `SMTVerifier`
-  and `DirectVerifier` both run and are combined fail-closed, so only a fix both accept
-  passes. This is the path the sentence described.
-- **Schema absent**: `DirectVerifier` is never consulted, and for a `deterministic` fix
-  the advisory inferred guard is deliberately not engaged either
-  (`dataforge/engine/repair.py:704-714`), so `SMTVerifier.verify` reaches a
-  structural-only ACCEPT that checks the row is in bounds and the column exists and
-  **examines no value** (`dataforge/verifier/smt.py:670-687`).
+- With a declared schema and independent agreement enabled, the SMT and
+  Direct verifiers must agree on applicable constraints. Check coverage of
+  the target column and evidence for the value separately. A mined pattern
+  can inform review without authorizing a write.
+- Without a schema a deterministic proposal can receive only a structural
+  check. Detector eligibility limits that path. Inferred guards on untrusted
+  proposals are advisory. Neither is a guarantee of value accuracy.
+- Independent proposals can yield a subset. Reconcile that subset with
+  the actual writes, protected records and withheld changes. Never imply
+  an entire batch succeeded just because a transaction was committed.
 
-The second path is defensible -- a deterministic fix is correct by construction, and
-what actually stands behind it is `enforce_constraint_checkable_only`'s detector
-allowlist, not value verification -- but it is a *different* guarantee, and the diagram
-asserted the stronger one for both. `docs/trust/write-surface-uniformity.md` describes
-this same structural-only ACCEPT as a past defect on the agent surface; here it is
-reached by design, which is precisely why it has to be stated rather than drawn over.
+### Exact approvals and recovery
 
-- **Provable-only auto-apply.** A fix auto-applies only if it is `proven`
-  (deterministic, or verified against an authoritative schema). A
-  `plausibility_only` fix (an LLM value with no authoritative schema) is held for
-  review unless an explicit opt-in is set, and even then is recorded truthfully as
-  plausibility-only. This is enforced *inside* the mutation primitives, not at each
-  calling surface, so a surface cannot opt out of it by forgetting to ask.
-- **One write path.** The CLI, MCP server, verified agent, playground, and OpenEnv
-  environment must route writes through the single core engine. No surface may
-  create parallel write semantics.
+The [approved batch commands](README.md#approve-an-exact-batch-in-011)
+use a distinct operator decision and recovery record. They require the
+selected edits together. An approved replacement conveys what the operator
+selected. Its business correctness still depends on independent evidence.
+Keep the approval state private. Treat unresolved writes as uncertain until
+reconciled. Changes to the rules themselves need their own authority.
 
-  Stated exactly, because an earlier version of this bullet claimed "there are two
-  mutation primitives, not one" and that was **false**. There are four leaf write
-  primitives. Two are gated by the provable-only invariant
-  (`engine.repair.apply_transaction` for files; `DuckDBStore.apply_patch_plan` for
-  warehouse SQL). Two are not, for stated reasons: `revert_transaction` restores bytes
-  the tool itself recorded, so there is no new value to prove; and
-  `write_constraint_review_artifact_atomic` rewrites the user's *constraints* artifact,
-  which changes the premise of provenness rather than a value
-  (`docs/trust/authority-is-mutable.md`). A static scan for callers of one primitive
-  cannot see the others, which is why the registry is keyed by **primitive** and the
-  runtime invariant is parametrized over **surfaces** —
-  `docs/trust/write-surface-uniformity.md`.
-- **The certificate travels.** The receipt is self-contained (source/post hashes,
-  applied fixes with verification strength, proof obligations, revert command) and
-  can be independently re-verified and reversed away from the machine that
-  produced it.
+A journaled CSV restore needs the journal, original snapshot and matching
+current post-state. A DuckDB restore concerns the relation. Exact approvals
+use their own undo path. Recovery of a source alone cannot establish the
+state of a published copy or a dependent job.
+
+An [attestation](specs/SPEC_repair_attestation.md) can travel independently
+of the journal. Check what was actually issued, which digest was compared,
+whether a signature was verified and which checks were skipped. Verification
+does not reproduce a solver run, determine business truth or supply recovery
+bytes. See [writer coverage](docs/trust/write-surface-uniformity.md) and
+[rule changes](docs/trust/authority-is-mutable.md) for prior investigations.
 
 ---
 
@@ -808,11 +807,11 @@ removing them would have destroyed product coverage under cover of a cleanup.
 - Decision history and rationale: [DECISIONS.md](DECISIONS.md).
 - Current direction and decision requirements: [Product decisions](#product-decisions).
   Earlier verification-first positioning: [docs/STRATEGY.md](docs/STRATEGY.md).
-- Agent-session gotchas and conventions: [CLAUDE.md](CLAUDE.md).
+- Engineering conventions and evidence boundaries: [CLAUDE.md](CLAUDE.md).
 - Hosting policy and recovery in the existing Azure subscription:
   [Azure deployment runbook](playground/web/DEPLOY.md).
-- The external "full original vision" gate: `dataforge release full-vision`
-  and [docs/docs/full-vision.md](docs/docs/full-vision.md); the honest,
-  dependency-ordered plan to reach it is [docs/ROADMAP_FULL_VISION.md](docs/ROADMAP_FULL_VISION.md).
+- Historical release criteria remain available in `dataforge release full-vision`,
+  [the gate description](docs/docs/full-vision.md) and the [earlier roadmap](docs/ROADMAP_FULL_VISION.md).
+  Check current product decisions before treating any item as planned work.
 
 License: Apache-2.0.

@@ -44,14 +44,36 @@ For local Streamable HTTP experiments:
 dataforge-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000
 ```
 
-`dry_run` is the safe default. To allow file mutation through MCP, start the
-server with an explicit allowed root and `--enable-apply`:
+In the general server, select `dry_run` explicitly for previews. To allow
+their apply mode, configure an explicit allowed root and enable apply.
+Review every client's tool permissions first. Even with apply disabled,
+profiling can stage files, revert can restore data and both ranking and
+agent repair can contact a model provider.
 
 ```bash
 dataforge-mcp serve --allowed-root /path/to/csv/workspace --enable-apply
 ```
 
 ## Tools
+
+### General server in this checkout
+
+Inspect the live tool list and arguments before use. The optional approval
+server below replaces this list.
+
+- `dataforge_profile` can persist the entire issue payload when `stage_to_disk`
+  is enabled. Summary mode and pagination limit the response size only.
+  `dataforge_detect_errors` inspects without writing.
+- `dataforge_review_rank` can send the full row to a model provider to
+  score a flagged cell. Read-only access does not imply offline processing.
+- `dataforge_verify_fix` checks one candidate. `dataforge_apply_repairs`
+  redetects its own candidates. Neither carries a checked edit into the other.
+- `dataforge_verify_and_apply` evaluates supplied edits. Use `expected_old_value`
+  and recheck record identity. An eligible subset can be written.
+- `dataforge_agent_repair` generates proposals. The default policy is
+  `hosted` and can transmit data during a preview. Avoid this tool for
+  an offline review of supplied edits.
+- `dataforge_revert` performs a separate journal recovery. Preserve later changes.
 
 ### Reconcile one authorized invoice export
 
@@ -145,15 +167,17 @@ npx @modelcontextprotocol/inspector dataforge-mcp serve --allowed-root /path/to/
 
 ## Safety Model
 
-`apply` mode uses DataForge's detector -> repairer -> SafetyFilter ->
-SMTVerifier -> transaction-log path. The tool writes the transaction journal and
-source snapshot before mutating the CSV, and `dataforge_revert` restores the
-snapshot only when the current file still matches the recorded post-state hash.
+For general repairs, `--enable-apply` or `DATAFORGE_MCP_ENABLE_APPLY=1`
+enables apply mode. Operator authorization is a separate requirement.
+Never treat this switch or a tool annotation as an access control for all
+effects. Limit client access to the required tools and workspace.
+The approval server enforces a different contract and can execute previously
+approved batches without the general apply switch.
 
-The MCP server does not enable live LLM repair fallback by default. It does not
-send CSV contents to any external model provider. It also rejects CSV and schema
-paths outside the configured allowed roots, and `apply` mode is disabled unless
-the server is started with `--enable-apply` or `DATAFORGE_MCP_ENABLE_APPLY=1`.
+Check the receipt, held edits and the saved result. For a journaled CSV
+restore, keep the journal and snapshot. The current file must still match
+the recorded post-state. Use the operator's batch undo path for exact
+approvals. Hold retries and undo if a previous outcome is unresolved.
 
 ## Release
 

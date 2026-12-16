@@ -132,13 +132,12 @@ destination path to the server. The local CLI still previews the plan and
 requires the operator's approval. The file's digest must match the bytes the
 playground checked.
 
-The attestation is the part worth reading first. `dataforge attest verify` checks a
-change against the constraints it was proven under, using nothing but the attestation
-and the data -- no solver, no schema passed on the side, and no need to trust the tool
-that produced it. The format is specified in
-[specs/SPEC_repair_attestation.md](specs/SPEC_repair_attestation.md) and has two
-independent implementations (Python and TypeScript) that agree on a committed suite of
-conformance vectors, including every rejection case.
+For a journaled repair that issued an attestation, use
+`dataforge attest verify attestation.json --data data.csv` with the exact result.
+Inspect skipped checks. A signature requires a trusted public key to verify.
+The [attestation checks](specs/SPEC_repair_attestation.md) cover structure,
+digests and recorded verification strength. They do not rerun the solver,
+establish the intended value or furnish the original bytes for undo.
 
 The final public product name is DataForge. The PyPI/TestPyPI distribution
 family is `dataforge_07*` because the unqualified `dataforge` project name is
@@ -146,10 +145,10 @@ occupied by unrelated packages. Installing `dataforge_07` still provides the
 `dataforge` import namespace and `dataforge` CLI. `dataforge15` is only a
 temporary staging alias retained for local compatibility.
 
-The current repository is an alpha implementation. It also contains the
-OpenEnv-compatible training environment, the SFT warmup workflow, a local MCP
-server package, and playground/demo sources. Warehouse integrations and
-production model-quality claims remain future work.
+This alpha repository includes the OpenEnv-compatible environment,
+an MCP server package and playground sources. The earlier training subsystem
+is [archived](archive/README.md). Check the specific edition and surface
+before relying on an integration or model claim.
 
 For release work, review `THREAT_MODEL.md` and `docs/docs/release.md`. They
 define the security, supply-chain, and evidence gates that separate the current
@@ -158,33 +157,28 @@ vision.
 
 ## Verification layer: gate any fix source
 
-DataForge's guarantee is not tied to its own detectors. `verify_and_apply` lets
-**any** external actor — an autonomous agent, another tool, or a human — propose
-cell fixes and have DataForge prove-or-hold each one through the *same* gate an
-internal repair runs: the safety constitution, the differential SMT verifier, a
-reversible hash-chained transaction, and a self-verifying `repair_receipt_v1`
-certificate. External values are treated as **untrusted**: a fix is auto-applied
-only when it (a) clears the unconfirmed-write confirmation and (b) is *proven* —
-verified against a schema that actually **constrains the column being written**.
-Declaring a column `str` is not a constraint: every CSV cell is already a string, so
-such a column confers no authority and its fixes are held. Without a discriminating
-premise nothing is applied at all; nothing untrusted is ever silently written, and
-every applied change reverts byte-for-byte.
+Use `verify-apply` for independent proposals. It can apply a subset. For
+changes that must land together use [exact approval](#approve-an-exact-batch-in-011).
 
-An optional `expected_old_value` per fix is a compare-and-set precondition that
-rejects stale writes (lost-update protection). Held and rejected proposals come
-back with honest, specific reasons (`verifier_rejected`, `stale_precondition`,
-`invalid_target`, `safety_escalation`, `floor_cannot_verify`).
+A declared schema can constrain a column without establishing the right
+value. A numeric type admits many possible scores. An unconstrained string
+provides no discriminating check. Preserve the authority, source identity
+and evidence for the replacement separately.
 
-Three surfaces, one write path, one certificate:
+Preview a reviewed CSV. Each `expected_old_value` protects against a stale
+cell value. Recheck row identity and the source edition as well.
 
 ```bash
-# CLI — an agent writes its proposals to fixes.json
-dataforge verify-apply data.csv --fixes fixes.json --schema schema.json \
-  --apply --confirm-escalations --proposer my-agent
-# fixes.json: [{"row": 0, "column": "score", "new_value": "15",
-#               "expected_old_value": "10"}]
+# fixes.json contains [{"row":0,"column":"score","expected_old_value":"10","new_value":"15"}]
+dataforge verify-apply data.csv --fixes fixes.json --schema schema.json --dry-run --json
 ```
+
+For this command, exit 1 with a valid dry-run receipt indicates no application.
+Read the reasons, including any safety escalation, before proceeding. To execute
+authorized independent edits, replace `--dry-run` with `--apply`. Use
+`--confirm-escalations` only for escalations covered by that authority.
+Omitting confirmation alone cannot enforce a preview. A matching governed
+reference can classify a proposal as deterministic. Keep unproven writes off.
 
 The `dataforge.verify_and_apply` Python API takes a `VerifyAndApplyRequest`
 (`verify_and_apply`, `VerifyAndApplyRequest`, and `ExternalFix` are exported from
@@ -195,24 +189,23 @@ the top-level package):
 result = verify_and_apply(
     VerifyAndApplyRequest(
         source_path="data.csv",
-        fixes=[ExternalFix(row=0, column="score", new_value="15")],
-        mode="apply",
-        schema=my_schema,            # proven only where the schema constrains the column
-        confirm_escalations=True,
+        fixes=[ExternalFix(row=0, column="score", expected_old_value="10", new_value="15")],
+        mode="dry_run",
+        schema=my_schema,
         proposer="my-agent",
     )
 )
-result.receipt.applied_fixes   # proven and applied
-result.receipt.suggested_fixes # held/rejected, each with a review reason
+result.receipt.applied        # False for this preview
+result.receipt.suggested_fixes # held or rejected proposals with reasons
 ```
 
-The MCP `dataforge_verify_and_apply` tool exposes the same entry to agent
-frameworks (apply gated by `--enable-apply` / `DATAFORGE_MCP_ENABLE_APPLY` and the
-allowed-root sandbox). The guardrail value is proven end-to-end in
-`tests/integration/test_external_agent_guardrail.py`: an untrusted agent's mixed
-batch of correct, corrupting, stale, and invalid proposals yields **zero
-corruptions** — only the schema-proven fixes apply, the rest are held, and the
-applied set re-verifies and reverts.
+Where available, [MCP](dataforge-mcp/README.md) exposes
+`dataforge_verify_and_apply` for caller-supplied fixes. A one-off
+`dataforge_verify_fix` check queues nothing. Inspect actual applied and held
+edits and read the result independently. A journaled CSV revert requires
+a matching post-state, journal and original snapshot. See the
+[synthetic mixed-proposal test](tests/integration/test_external_agent_guardrail.py)
+for the bounds of that evidence.
 
 ## From zero writes to proven writes
 
@@ -1024,11 +1017,11 @@ the engine can make on the measured datasets.
 ## Repository Docs
 
 - [Product decisions](PRODUCT.md#product-decisions) guide work toward autonomous tabular data repair.
-- [.cursor/rules/dataforge.md](.cursor/rules/dataforge.md) - always-applied contribution rules
+- [Project instructions](AGENTS.md) and [agent verification skill](.agents/skills/dataforge-verify/SKILL.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md) - current system architecture and dependencies
 - [DECISIONS.md](DECISIONS.md) - technical decision log
 - [CONTRIBUTING.md](CONTRIBUTING.md) - workflow and code standards
-- [CLAUDE.md](CLAUDE.md) - living gotcha log for agent sessions
+- [CLAUDE.md](CLAUDE.md) - engineering conventions and evidence boundaries
 - [SECURITY.md](SECURITY.md) - vulnerability reporting policy
 - [specs/SPEC_TEMPLATE.md](specs/SPEC_TEMPLATE.md) - template for new module specs
 

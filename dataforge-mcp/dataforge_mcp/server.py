@@ -34,9 +34,11 @@ _READ_ANNOTATIONS = ToolAnnotations(
     idempotentHint=True,
     openWorldHint=False,
 )
-_REVERSIBLE_WRITE_ANNOTATIONS = ToolAnnotations(
+# Describe the most capable invocation, even for tools that default to a preview.
+# An undo path does not make an overwrite additive.
+_WRITE_ANNOTATIONS = ToolAnnotations(
     readOnlyHint=False,
-    destructiveHint=False,
+    destructiveHint=True,
     idempotentHint=False,
     openWorldHint=False,
 )
@@ -58,13 +60,13 @@ def create_server(
     mcp = FastMCP(
         "DataForge",
         instructions=(
-            "Execute exact CSV batches already approved by the local operator."
+            "Use only the configured CSV approvals and operator contracts. "
+            "Reconcile unresolved outcomes before further action."
             if approval_root is not None
-            else "DataForge is a neuro-symbolic tabular verification and repair guardrail. "
-            "Use read-only tools (profile, detect_errors, review_rank, verify_fix) to inspect "
-            "and dry-check candidate edits, and reversible transaction tools "
-            "(verify_and_apply, apply_repairs, agent_repair, revert) to commit proven repairs "
-            "with offline-verifiable in-toto/DSSE attestations."
+            else "Check the source, intended value and operator authority separately. "
+            "A single-cell check queues no change. Caller proposals may apply in part. "
+            "Use a dedicated approval server for exact CSV batches. "
+            "Ranking and hosted agent repair can send data externally even without writing."
         ),
         host=host,
         port=port,
@@ -82,12 +84,7 @@ def create_server(
         @mcp.tool(
             name="dataforge_apply_approved_batch",
             description="Apply one locally approved CSV batch by digest without detecting new edits.",
-            annotations=ToolAnnotations(
-                readOnlyHint=False,
-                destructiveHint=False,
-                idempotentHint=True,
-                openWorldHint=False,
-            ),
+            annotations=_WRITE_ANNOTATIONS.model_copy(update={"idempotentHint": True}),
         )
         def apply_approved_batch(path: str, digest: str) -> dict[str, str]:
             from dataforge.approved_batch import BatchOutcomeUnknownError, execute_approved_batch
@@ -120,7 +117,7 @@ def create_server(
             @mcp.tool(
                 name="dataforge_reconcile_csv",
                 description="Reconcile the single CSV configured by the local operator.",
-                annotations=_REVERSIBLE_WRITE_ANNOTATIONS,
+                annotations=_WRITE_ANNOTATIONS,
             )
             def reconcile_csv(
                 mode: Literal["preview", "apply"] = "preview",
@@ -183,10 +180,10 @@ def create_server(
     mcp.tool(
         name="dataforge_profile",
         description=(
-            "Read-only table overview: row/column shape, issue counts by type, and optional "
-            "paged or disk-staged (.dataforge/staging/) issue lists."
+            "Profile a CSV and page issues. Setting stage_to_disk writes the full issue "
+            "payload beside the CSV even with summary_only enabled."
         ),
-        annotations=_READ_ANNOTATIONS,
+        annotations=_WRITE_ANNOTATIONS,
     )(dataforge_profile)
     mcp.tool(
         name="dataforge_detect_errors",
@@ -199,50 +196,50 @@ def create_server(
     mcp.tool(
         name="dataforge_verify_fix",
         description=(
-            "Read-only single-cell dry check: run SafetyFilter and N-version (Z3 + Direct) "
-            "verification on one proposed fix without mutating disk."
+            "Check one CSV proposal against the current value and applicable rules. "
+            "Without a schema the inferred guard is advisory. No edit is queued."
         ),
         annotations=_READ_ANNOTATIONS,
     )(dataforge_verify_fix)
     mcp.tool(
         name="dataforge_review_rank",
         description=(
-            "Read-only triage queue ordering: rank detected cells highest-error-likelihood "
-            "first without proposing or writing repair values."
+            "Rank flagged cells without changing the CSV. Ranking can send entire rows "
+            "to a model provider. Use only with permission for external processing."
         ),
-        annotations=_READ_ANNOTATIONS,
+        annotations=_READ_ANNOTATIONS.model_copy(update={"openWorldHint": True}),
     )(dataforge_review_rank)
     mcp.tool(
         name="dataforge_apply_repairs",
         description=(
-            "Run DataForge's deterministic repair pipeline (dry_run or reversible journaled "
-            "apply) under an optional authoritative schema, emitting an in-toto attestation."
+            "Detect and propose new deterministic repairs. Apply mode can change the CSV. "
+            "This does not execute a previously checked proposal."
         ),
-        annotations=_REVERSIBLE_WRITE_ANNOTATIONS,
+        annotations=_WRITE_ANNOTATIONS,
     )(dataforge_apply_repairs)
     mcp.tool(
         name="dataforge_verify_and_apply",
         description=(
-            "External agent guardrail: verify caller-supplied cell edits and journal-commit "
-            "only schema-proven fixes with an offline-verifiable DSSE attestation."
+            "Preview caller proposals or apply eligible edits. Partial writes are possible. "
+            "Use expected_old_value and inspect applied, held edits and attestation status."
         ),
-        annotations=_REVERSIBLE_WRITE_ANNOTATIONS,
+        annotations=_WRITE_ANNOTATIONS,
     )(dataforge_verify_and_apply)
     mcp.tool(
         name="dataforge_agent_repair",
         description=(
-            "Autonomous multi-step repair: apply the deterministic floor then run a bounded "
-            "residual agent policy under verified reversible transactions and attestation."
+            "Generate repairs and optionally write them. The default hosted policy can send "
+            "data to a model provider even in dry_run. Set policy to deterministic to avoid it."
         ),
-        annotations=_REVERSIBLE_WRITE_ANNOTATIONS,
+        annotations=_WRITE_ANNOTATIONS.model_copy(update={"openWorldHint": True}),
     )(dataforge_agent_repair)
     mcp.tool(
         name="dataforge_revert",
         description=(
-            "Byte-identical rollback: verify the append-only hash-chain journal and restore "
-            "a CSV to its exact pre-transaction bytes by txn_id."
+            "Restore a journaled transaction by txn_id. This writes data independently of "
+            "the apply switch. CSV recovery requires the snapshot and matching post-state."
         ),
-        annotations=_REVERSIBLE_WRITE_ANNOTATIONS,
+        annotations=_WRITE_ANNOTATIONS,
     )(dataforge_revert)
     return mcp
 

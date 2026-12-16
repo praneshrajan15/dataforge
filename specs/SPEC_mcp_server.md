@@ -2,7 +2,7 @@
 
 > Status: Reviewed
 > Owner: Praneshrajan15
-> Last updated: 2026-06-01
+> Guidance and capability metadata reviewed 16 December 2026
 
 ## 1. Purpose
 
@@ -11,42 +11,51 @@ revert behavior through a local Model Context Protocol server. The server is a
 standalone package so Claude Desktop, Cursor, Windsurf, and other MCP clients
 can call DataForge without parsing terminal UI.
 
-## 2. Outcomes
+## 2. Server contracts
 
-- [x] `pip install dataforge_07_mcp` installs a `dataforge-mcp` console command.
-- [x] `dataforge-mcp serve` starts a stdio MCP server with five DataForge tools.
-- [x] MCP tool calls return structured JSON-compatible results backed by the
-      real detector, safety, verifier, and transaction paths.
-- [x] Dry-run is the default safe mode; apply mode requires explicit
-      `--enable-apply` or `DATAFORGE_MCP_ENABLE_APPLY=1`.
-- [x] File paths are accepted only under configured allowed roots.
-- [x] A trusted-publishing GitHub Actions workflow can publish the package to
-      PyPI from `dataforge-mcp-v*` tags.
+Discover tools and parameters from the running edition. The original five-tool
+distribution differs from the [checkout](../dataforge-mcp/README.md#tools).
+The general server exposes the capabilities below. Describe the most
+consequential permitted call, including optional arguments.
 
-## 3. Scope
+| Tool | Observable effect |
+| --- | --- |
+| `dataforge_profile` | Reads CSV. With staging it writes the full issue payload even for a summary. |
+| `dataforge_detect_errors` | Inspect detected issues. |
+| `dataforge_review_rank` | Rank cells without changing the CSV. Can send entire rows to a model provider. |
+| `dataforge_verify_fix` | Checks a proposed cell without scheduling a write. |
+| `dataforge_apply_repairs` | Detects its own changes and can commit them. |
+| `dataforge_verify_and_apply` | Evaluates supplied proposals and can commit a subset. |
+| `dataforge_agent_repair` | Generates proposals and can write. Hosted policy is the default and may send data during dry runs. |
+| `dataforge_revert` | Recovers a journaled transaction separately from apply mode. |
 
-**IN**:
-- Local stdio MCP server using the official Python `mcp` SDK.
-- Optional Streamable HTTP transport for local development.
-- Tools: profile, detect errors, verify one fix, apply repairs, revert.
-- README snippets for Claude Desktop, Cursor, and Windsurf.
+The approval server replaces the general tools with
+`dataforge_apply_approved_batch` for the operator's CSV digest and path.
+Optional contracts enable [invoice reconciliation](SPEC_invoice_reconciliation.md)
+or [report readback](SPEC_invoice_report.md). One tool's approval grants
+no authority to use a different path.
 
-**OUT**:
-- Remote hosted MCP service.
-- Authentication, multi-user state, browser-based MCP clients, or cloud storage.
-- LLM-backed repairs unless DataForge explicitly enables them in a later spec.
+## 3. Client-visible effects
+
+Follow the [MCP annotation meanings](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations).
+Mark tools that can replace data or a staged file as writable and potentially
+destructive. An available undo operation does not make an overwrite additive.
+Agent repair and ranking can interact with an external provider. Repeating a completed
+approved batch with the same digest cannot reapply it. An unresolved state
+must be reconciled before retry or undo. Annotations are hints. Enforce actual
+permissions independently.
 
 ## 4. Constraints
 
-- Compatibility: Python `>=3.11,<3.13`.
-- Safety: apply mode must keep DataForge's SafetyFilter -> SMTVerifier ->
-  transaction-log invariant.
-- Path sandbox: every CSV and optional schema path must resolve under
-  `--allowed-root` / `DATAFORGE_MCP_ALLOWED_ROOTS`; default root is the server
-  working directory.
-- Mutation safety: MCP apply mode is disabled until explicitly enabled.
-- Transport default: stdio.
-- Documentation must not claim unsupported MCP client configuration features.
+- Keep stdio as the default. Restrict invoice tools to local stdio with
+  explicit allowed roots and a separate operator-controlled approval directory.
+- Select dry run explicitly for previews. General apply requires
+  `--enable-apply` or `DATAFORGE_MCP_ENABLE_APPLY=1`. This governs neither
+  provider access nor staging, journal recovery or exact approvals.
+- Keep schema and CSV paths under configured allowed roots. Use the shared
+  safety and verification path for repair proposals. Preserve the distinct
+  operator contract for exact batches. Confirm results through readback.
+- Preserve compatibility with the dependencies in the [package metadata](../dataforge-mcp/pyproject.toml).
 
 ## 5. Prior decisions
 
@@ -56,68 +65,35 @@ can call DataForge without parsing terminal UI.
   DataForge.
 - Tool outputs are typed Pydantic models rather than Rich CLI text.
 
-## 6. Task breakdown
+## 6. Integration
 
-### 6.1 Package scaffold
-- Acceptance: package metadata, console script, README, and importable module exist.
-- Depends on: none.
-- Estimated complexity: S.
-
-### 6.2 Tool implementation
-- Acceptance: each requested tool calls DataForge internals and returns stable
-  structured output.
-- Depends on: 6.1.
-- Estimated complexity: M.
-
-### 6.3 Server registration
-- Acceptance: `create_server()` registers all five tools and `main()` serves
-  stdio by default.
-- Depends on: 6.2.
-- Estimated complexity: S.
-
-### 6.3.1 MCP safety configuration
-- Acceptance: `dataforge-mcp serve --allowed-root <path> --enable-apply`
-  configures path sandboxing and mutation capability; direct tool functions
-  expose the same settings for tests and embedded hosts.
-- Depends on: 6.2.
-- Estimated complexity: S.
-
-### 6.4 Release workflow
-- Acceptance: GitHub Actions workflow builds from `dataforge-mcp/` and uses
-  PyPI trusted publisher permissions.
-- Depends on: 6.1.
-- Estimated complexity: S.
+Exercise the server through stdio. Check advertised tool names, parameters
+and annotations against observed effects in disposable fixtures. Keep core
+and MCP candidate packages from the same revision.
 
 ## 7. Verification
 
-- Unit tests: `dataforge-mcp/tests/test_tools.py`.
-- Integration tests: `dataforge-mcp/tests/test_server_integration.py`.
-- Root regression: existing `make lint && make type && make test`.
-- Package gate: `python -m pytest dataforge-mcp/tests -v`.
+- [Tool tests](../dataforge-mcp/tests/test_tools.py) cover eligibility,
+  refusal, application, receipt verification and recovery.
+- [Capability tests](../dataforge-mcp/tests/test_mcp_tools_mece.py) cover
+  tool sets, side effects and the separation of server modes.
+- [Stdio integration](../dataforge-mcp/tests/test_server_integration.py)
+  checks the client-visible tool list and observes staged output.
+- [Agent examples](../tests/unit/test_agent_geo_surface.py) exercise the
+  documented proposal and preview with current and stale values.
 
-## 8. Acceptance gate
+## 8. Acceptance cases
 
-- [x] Section 2 outcomes are met.
-- [x] No existing regression test fails.
-- [x] Dry-run MCP repair does not mutate source bytes.
-- [x] Apply followed by revert restores source bytes.
-- [x] README snippets use `dataforge-mcp serve`.
-- [x] Apply without explicit enablement is rejected.
-- [x] Stdio integration tests configure an allowed root before reading files.
+### Case A.1. A detected decimal shift
 
-## Appendix A - Toy cases
+The fixture can expose an outlier while the writer withholds the proposed
+change. Preserve the source during preview and check the actual disposition.
 
-### Case A.1: Decimal-shift dry run
-Input: `id,amount` CSV with one `1020` outlier among `100..105`.
-Expected output: dry-run receipt with one accepted decimal-shift fix and no file
-mutation.
-Reasoning: proves MCP wraps the real detector and repair path.
+### Case A.2. Apply and revert
 
-### Case A.2: Apply and revert
-Input: same CSV, called with mode `apply`, then `dataforge_revert(txn_id)`.
-Expected output: transaction id is returned and source bytes match the original
-after revert.
-Reasoning: protects the transaction safety invariant.
+Use a fixture with an eligible edit under a declared dependency. Verify
+the observed write, keep the transaction and compare restored bytes. Hold
+recovery if an intervening edit changed the post-state.
 
 ### Case A.3: Apply disabled by default
 Input: `dataforge_apply_repairs(path, "apply")` without apply enablement.

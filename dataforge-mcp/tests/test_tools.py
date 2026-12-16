@@ -135,6 +135,26 @@ class TestDataForgeMcpTools:
         assert ranked == []
         assert csv_path.read_bytes() == before
 
+    def test_review_rank_can_send_row_context_without_writing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from dataforge.agent import providers
+
+        prompts: list[str] = []
+
+        async def capture(messages: list[dict[str, str]], **kwargs: object) -> str:
+            prompts.append(messages[-1]["content"])
+            return "1"
+
+        monkeypatch.setattr(providers, "complete", capture)
+        csv_path = tmp_path / "amounts.csv"
+        _write_repairable_csv(csv_path)
+        before = csv_path.read_bytes()
+        dataforge_review_rank(str(csv_path), max_cells=1)
+        assert prompts
+        assert set(json.loads(prompts[0])["row"]) == {"id", "amount"}
+        assert csv_path.read_bytes() == before
+
     def test_review_rank_result_carries_no_applicable_value(self) -> None:
         # A RankedCellResult deliberately has no `new_value`: nothing about a
         # triage score should be mistakable for something applicable.
