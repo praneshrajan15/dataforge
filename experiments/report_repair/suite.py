@@ -9,6 +9,7 @@ EXPECTED = {
     "test_proof.Proof": "search premises weak_examples",
     "test_surfaces.Formats": "persisted guards",
     "test_repair.Delivery": "entry_points kept_and_unknown intervening_edit judge",
+    "test_limits.Limits": "partial replacement",
 }
 
 

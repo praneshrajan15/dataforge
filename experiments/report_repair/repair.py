@@ -180,8 +180,8 @@ def publish(plan: Plan, live: dict, replacement: dict, grant: Grant, feed: Feed,
     """Single-process edition switch. A scheduler with unpinned readers needs a fence."""
     if grant != plan.grant or feed != plan.feed or read(live, grant, now) != plan.before:
         raise Block("stale plan")
-    for name in replacement:
-        if replacement[name] != live[name]:
+    for name, pointer in replacement.items():
+        if pointer != live[name]:
             grant.require(name, now, "edit")
             grant.require(name, now, "publish")
     verify_saved(plan, read(replacement, grant, now))

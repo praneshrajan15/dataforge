@@ -4,6 +4,7 @@ import csv
 import json
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 import openpyxl
@@ -45,6 +46,10 @@ def consume(name: str, location: str | Path, clock: int) -> Observation:
         book.close()
     else:
         raise Fault("reader")
+    if name == "query":
+        # PostgreSQL numeric ROUND returns Decimal. Refuse fractional or nonfinite results.
+        rows = tuple((s, day, int(v) if isinstance(v, Decimal) and v.is_finite()
+                      and v == v.to_integral_value() else v) for s, day, v in rows)
     if not rows or any(type(r[2]) is not int for r in rows):
         raise Fault("missing calculation")
     return Observation(name, Path(location).name, rows, clock)
