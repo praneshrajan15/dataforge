@@ -12,3 +12,4 @@ psql -X -v ON_ERROR_STOP=1 -c 'select version(); create role observer login; cre
 psql -X -v ON_ERROR_STOP=1 -f dataforge/reports/receiver.sql
 soffice --version
 python -u experiments/report_repair/suite.py
+python -u experiments/report_repair/trial.py
