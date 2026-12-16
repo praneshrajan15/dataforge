@@ -10,6 +10,7 @@ EXPECTED = {
     "test_surfaces.Formats": "persisted guards",
     "test_repair.Delivery": "entry_points kept_and_unknown intervening_edit judge",
     "test_limits.Limits": "partial replacement",
+    "test_recovery.Recovery": "interrupted maintenance expiry archive receipt exclusions historical",
 }
 
 
