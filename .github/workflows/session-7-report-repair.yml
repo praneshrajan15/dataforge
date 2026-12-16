@@ -18,6 +18,7 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.github/workflows/session-7-report-repair.yml
             /dataforge/
             /pyproject.toml
             /README.md
