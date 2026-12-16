@@ -32,9 +32,7 @@ def test_numeric_rule_cannot_choose_between_two_valid_scores(tmp_path: Path) -> 
             VerifyAndApplyRequest(
                 source_path=source,
                 fixes=[
-                    ExternalFix(
-                        row=0, column="score", expected_old_value="10", new_value=value
-                    )
+                    ExternalFix(row=0, column="score", expected_old_value="10", new_value=value)
                 ],
                 mode="dry_run",
                 schema=_SCHEMA,

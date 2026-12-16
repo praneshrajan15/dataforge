@@ -65,7 +65,8 @@ server below replaces this list.
   is enabled. Summary mode and pagination limit the response size only.
   `dataforge_detect_errors` inspects without writing.
 - `dataforge_review_rank` can send the full row to a model provider to
-  score a flagged cell. Read-only access does not imply offline processing.
+  score a flagged cell. The provider client uses the core `providers` extra.
+  Read-only access does not imply offline processing.
 - `dataforge_verify_fix` checks one candidate. `dataforge_apply_repairs`
   redetects its own candidates. Neither carries a checked edit into the other.
 - `dataforge_verify_and_apply` evaluates supplied edits. Use `expected_old_value`

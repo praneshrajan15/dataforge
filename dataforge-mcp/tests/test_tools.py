@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -138,15 +139,19 @@ class TestDataForgeMcpTools:
     def test_review_rank_can_send_row_context_without_writing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from dataforge.agent import providers
+        from dataforge import ReviewRanker
+        from dataforge.agent.messages import Message
 
         prompts: list[str] = []
 
-        async def capture(messages: list[dict[str, str]], **kwargs: object) -> str:
+        def capture(messages: list[Message]) -> str:
             prompts.append(messages[-1]["content"])
-            return "1"
+            return "yes"
 
-        monkeypatch.setattr(providers, "complete", capture)
+        monkeypatch.setattr(
+            "dataforge_mcp.tools.ReviewRanker",
+            partial(ReviewRanker, model="synthetic", completion_fn=capture),
+        )
         csv_path = tmp_path / "amounts.csv"
         _write_repairable_csv(csv_path)
         before = csv_path.read_bytes()

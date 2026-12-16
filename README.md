@@ -241,6 +241,11 @@ Shipped in the current worktree:
 - `dataforge profile`, `dataforge repair`, `dataforge schema init`,
   `dataforge verify-apply`, `dataforge revert`, `dataforge watch`, `dataforge audit`,
   `dataforge bench`, and `dataforge quickstart`
+- This checkout also registers `dataforge report` for versioned report revisions.
+  Inspect `dataforge report --help` for the available subcommands. Some operations
+  use configured sources or destinations. Check the edition and authorization
+  before operating a report folder. Registration alone says nothing about an
+  installed release or the accuracy of a correction.
 - Twelve issue families across an additive ensemble — eleven from the default detectors, plus
   `semantic_domain_violation`, which is opt-in because it needs a fetched, hash-verified
   constraint artifact. **Two may auto-apply**:
@@ -686,7 +691,9 @@ not contain event hashes.
 
 ## Week 9 SFT Warmup
 
-The current SFT workflow builds split-safe `expert_v1` trajectory records from
+This historical experiment is retained for reproducibility. Its commands are
+outside ordinary development and require separate authorization for publication.
+The SFT workflow built split-safe `expert_v1` trajectory records from
 dirty/clean CSV diffs. Exact repairs in the primary dataset are labeled
 `oracle_from_clean_diff`, not inferred from Groq, Cerebras, or Gemini teacher
 guesses. Clean train chunks are retained as `finish` examples so the model
@@ -699,8 +706,8 @@ $env:HF_TOKEN="..."
 ```
 
 This writes local ignored JSONL at `data/sft_traj/expert_v1.jsonl` and an
-auditable row split at `data/sft_traj/split_manifest.json`. Push the dataset
-bundle only after the readiness gate passes:
+auditable row split at `data/sft_traj/split_manifest.json`. The original
+publication step followed the readiness gate.
 
 ```powershell
 $env:HF_TOKEN="..."
@@ -863,26 +870,19 @@ python -m pip install -e ".[dev]"
 dataforge-mcp serve
 ```
 
-The checkout registers eight tools. The released 0.1.0 server has a
-[different tool list](dataforge-mcp/README.md#tools). Read-only: `dataforge_profile`,
-`dataforge_detect_errors`, `dataforge_verify_fix`, `dataforge_review_rank`.
-Write-capable: `dataforge_apply_repairs`, `dataforge_verify_and_apply` (the
-guardrail entry an external proposer calls), `dataforge_agent_repair`, and
-`dataforge_revert`.
+Check the running server's [tools and arguments](dataforge-mcp/README.md#tools).
+The checkout's general server, operator approval mode and older distributions
+offer different operations. Use explicit dry runs for proposal review. General
+apply mode requires an enabled server. That switch does not disable staging,
+journal recovery, model calls or previously authorized batch execution.
 
-The write tools accept an optional `schema_path`, which supplies the declared
-premise. Without one, a fix is held for review rather than written — the product
-makes no unsupervised write without a premise.
+A profile can write issue details to disk. Ranking can transmit row context,
+and the agent repair policy defaults to a hosted provider even during preview.
+Use the [agent guide](.agents/skills/dataforge-verify/SKILL.md) to choose between
+independent proposals and exact approvals. Check for an actual attestation or
+an explanation of its absence and inspect the resulting data independently.
 
-Every applied repair returns a portable in-toto/DSSE `attestation` alongside its
-`repair_receipt_v1`. A third party verifies it offline with no network, no
-solver and no schema. When one cannot be built the response carries
-`attestation_unavailable` and the reason, so a caller can tell "not attestable"
-from "not implemented".
-
-The default transport is stdio. MCP reads and writes are sandboxed to configured
-allowed roots; dry-run works by default, while apply requires `--enable-apply`.
-Streamable HTTP is available for local experiments.
+The default transport is stdio. Streamable HTTP is available for local experiments.
 
 The monorepo `packages/` directory contains the side-package release sources
 for `dataforge_07_evals`, `dataforge_07_dbt`, and
