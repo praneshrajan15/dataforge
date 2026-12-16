@@ -317,6 +317,7 @@ class TestDataForgeMcpTools:
         assert receipt.txn_id is not None
         assert receipt.reversible is True
         assert receipt.proposer == "agent-x"
+        assert not receipt.preview_fixes
         assert [(f.row, f.column, f.new_value) for f in receipt.applied_fixes] == [
             (3, "amount", "102")
         ]
@@ -334,6 +335,7 @@ class TestDataForgeMcpTools:
         )
         assert receipt.applied is False
         assert csv_path.read_bytes() == original
+        assert not receipt.applied_fixes and not receipt.preview_fixes
         assert "floor_cannot_verify" in {s.review_reason for s in receipt.suggested_fixes}
 
     def test_verify_and_apply_compare_and_set_rejects_stale(self, tmp_path: Path) -> None:

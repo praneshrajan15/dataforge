@@ -80,3 +80,49 @@ def test_stdio_server_lists_and_calls_profile_tool(tmp_path: Path) -> None:
             assert csv_path.read_bytes() == before
 
     asyncio.run(run_client())
+
+
+def test_stdio_preview_cannot_claim_a_write(tmp_path: Path) -> None:
+    """A receiver must be able to distinguish candidates from committed edits."""
+    source = tmp_path / "scores.csv"
+    before = b"id,score\n1,10\n2,20\n3,30\n"
+    source.write_bytes(before)
+    schema = tmp_path / "schema.json"
+    schema.write_text('{"columns":{"id":"str","score":"float"}}', encoding="utf-8")
+
+    async def run_client() -> None:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "dataforge_mcp.server", "serve", "--allowed-root", str(tmp_path)],
+            env={"DATAFORGE_MCP_ALLOWED_ROOTS": str(tmp_path)},
+        )
+        async with (
+            stdio_client(params) as (reader, writer),
+            ClientSession(reader, writer) as session,
+        ):
+            await session.initialize()
+            result = await session.call_tool(
+                "dataforge_verify_and_apply",
+                {
+                    "path": str(source),
+                    "schema_path": str(schema),
+                    "mode": "dry_run",
+                    "confirm": True,
+                    "fixes": [
+                        {"row": 0, "column": "score", "new_value": "15", "expected_old_value": "10"},
+                        {"row": 1, "column": "score", "new_value": "25", "expected_old_value": "0"},
+                    ],
+                },
+            )
+            assert result.isError is False
+            assert result.structuredContent is not None
+            receipt = result.structuredContent.get("result", result.structuredContent)
+            assert source.read_bytes() == before
+            assert receipt["applied"] is False
+            assert receipt["txn_id"] is None and receipt["attestation"] is None
+            assert receipt["fixes_count"] == 1
+            assert receipt["suggested_fixes"][0]["review_reason"] == "stale_precondition"
+            assert receipt["applied_fixes"] == []
+            assert [(f["row"], f["new_value"]) for f in receipt["preview_fixes"]] == [(0, "15")]
+
+    asyncio.run(run_client())

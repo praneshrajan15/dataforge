@@ -483,6 +483,19 @@ class TestStage4KeyAddressedWhereAndWarehouseVerifyApply:
             encoding="utf-8",
         )
         wh_uri = f"warehouse://duckdb/{db_path.as_posix()}?table=items&key=sku"
+        preview = tool_verify_and_apply(
+            path=wh_uri,
+            fixes=[{"where": {"sku": "S2"}, "column": "region", "new_value": "US-WEST"}],
+            mode="dry_run",
+            schema_path=str(schema_json),
+            confirm=True,
+        )
+        with duckdb.connect(str(db_path), read_only=True) as conn:
+            assert conn.execute("SELECT region FROM items WHERE sku = 'S2'").fetchone() == (
+                "INVALID",
+            )
+        assert not preview.applied and not preview.applied_fixes
+        assert [fix.new_value for fix in preview.preview_fixes] == ["US-WEST"]
         wh_mcp = tool_verify_and_apply(
             path=wh_uri,
             fixes=[{"where": {"sku": "S2"}, "column": "region", "new_value": "US-WEST"}],
@@ -491,6 +504,13 @@ class TestStage4KeyAddressedWhereAndWarehouseVerifyApply:
             confirm=True,
         )
         assert wh_mcp.applied is True
+        assert not wh_mcp.preview_fixes
+        assert [fix.new_value for fix in wh_mcp.applied_fixes] == ["US-WEST"]
+        with duckdb.connect(str(db_path), read_only=True) as conn:
+            assert conn.execute("SELECT * FROM items ORDER BY sku").fetchall() == [
+                ("S1", "US-EAST"),
+                ("S2", "US-WEST"),
+            ]
         assert wh_mcp.fixes_count == 1
         assert wh_mcp.attestation is not None
         assert verify_attestation(wh_mcp.attestation).ok
