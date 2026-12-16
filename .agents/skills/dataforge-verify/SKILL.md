@@ -45,7 +45,8 @@ For MCP use `dataforge_verify_and_apply(path, fixes, mode="dry_run", schema_path
 Recheck row identity and edition. An old-value match can select the wrong record.
 Verify the rule constrains the target column. Keep the old-value check.
 
-Read the receipt even on exit 1. This CLI preview reports no application.
+Read the receipt even on exit 1. A dry run writes no edits. Older MCP servers can
+mislabel preview candidates as `applied_fixes`. Check mode and `applied` first.
 Inspect held proposals, reasons and any `unsat_core`. An escalation may precede
 verification. A rejection cannot supply the right replacement.
 
@@ -70,7 +71,7 @@ uses `dataforge undo-batch` with the same digest and state directory.
 
 Reconcile requested edits with the receipt and independent readback by key.
 Check protected values and downstream results. Report holds and missing evidence.
-For journaled writes, check `applied`, transaction ID, hashes and actual changes.
+For journaled writes, check the transaction ID, hashes and actual changes.
 If issued, use `dataforge attest verify attestation.json --data data.csv`. Report
 skipped checks. Signer verification requires a trusted key. This does not rerun the solver.
 Authorized journal recovery uses `dataforge revert TXN_ID` or `dataforge_revert(txn_id)`.

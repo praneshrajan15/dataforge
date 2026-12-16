@@ -70,7 +70,12 @@ server below replaces this list.
 - `dataforge_verify_fix` checks one candidate. `dataforge_apply_repairs`
   redetects its own candidates. Neither carries a checked edit into the other.
 - `dataforge_verify_and_apply` evaluates supplied edits. Use `expected_old_value`
-  and recheck record identity. An eligible subset can be written.
+  and recheck record identity. An eligible subset can be written. In this
+  checkout, preview candidates are in `preview_fixes`, actual writes in
+  `applied_fixes`, and held or rejected edits in `suggested_fixes`. Older
+  clients should tolerate the additional field. On older servers even a
+  dry run can list candidates under `applied_fixes`. Require apply mode,
+  `applied=true`, the transaction record and independent readback.
 - `dataforge_agent_repair` generates proposals. The default policy is
   `hosted` and can transmit data during a preview. Avoid this tool for
   an offline review of supplied edits.

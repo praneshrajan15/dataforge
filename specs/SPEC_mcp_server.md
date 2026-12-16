@@ -35,6 +35,16 @@ Optional contracts enable [invoice reconciliation](SPEC_invoice_reconciliation.m
 or [report readback](SPEC_invoice_report.md). One tool's approval grants
 no authority to use a different path.
 
+### External proposal receipts
+
+For `dataforge_verify_and_apply`, project `applied_fixes` from the engine's
+recorded writes. A dry run has none. Return eligible dry-run edits separately
+in the additive MCP field `preview_fixes`. It is empty in apply mode. Held
+and rejected edits remain in `suggested_fixes`. The count of eligible edits
+can be positive on a preview. Verify the requested keys independently.
+Older servers may omit the preview field and mislabel candidates as applied.
+Treat any dry run as a preview regardless of the list or count.
+
 ## 3. Client-visible effects
 
 Follow the [MCP annotation meanings](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations).

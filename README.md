@@ -479,7 +479,8 @@ trustworthy rather than impressive:
   confidence. Low agreement means low confidence.
 - **Verified + reversible.** Surviving values still pass the SMT verifier
   (including the schema-less inferred-constraint guard) and the safety
-  constitution, and any applied change is journaled and byte-for-byte reversible.
+  constitution. To restore a journaled CSV, retain its original snapshot and
+  journal. A later change to the post-state blocks restoration.
 - **Propose-not-apply by default.** Corrector proposals surface as reviewable
   `suggested_fixes`; they are auto-applied **only** when a per-class threshold is
   cleared *and* the operator confirms LLM writes. Nothing LLM-origin is silently

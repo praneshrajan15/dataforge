@@ -109,7 +109,12 @@ def test_stdio_preview_cannot_claim_a_write(tmp_path: Path) -> None:
                     "mode": "dry_run",
                     "confirm": True,
                     "fixes": [
-                        {"row": 0, "column": "score", "new_value": "15", "expected_old_value": "10"},
+                        {
+                            "row": 0,
+                            "column": "score",
+                            "new_value": "15",
+                            "expected_old_value": "10",
+                        },
                         {"row": 1, "column": "score", "new_value": "25", "expected_old_value": "0"},
                     ],
                 },

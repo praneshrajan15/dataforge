@@ -221,7 +221,7 @@ def create_server(
         name="dataforge_verify_and_apply",
         description=(
             "Preview caller proposals or apply eligible edits. Partial writes are possible. "
-            "Use expected_old_value and inspect applied, held edits and attestation status."
+            "Use expected_old_value. Check preview_fixes, applied_fixes and suggested_fixes."
         ),
         annotations=_WRITE_ANNOTATIONS,
     )(dataforge_verify_and_apply)
@@ -295,7 +295,7 @@ def _build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument(
         "--enable-apply",
         action="store_true",
-        help="Allow MCP clients to mutate CSV files through reversible transactions.",
+        help="Enable general repair apply mode. Staging, revert and provider calls are separate.",
     )
     serve_parser.add_argument(
         "--allowed-root",
