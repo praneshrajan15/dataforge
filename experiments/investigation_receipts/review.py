@@ -151,9 +151,54 @@ def compare_fixed(case,grant,known,counts):
     remaining = [i for i,w in enumerate(full) if all(w[k]==v for k,v in known.items())]
     usable = [k for k,f in fs.items() if f["purpose"]==allowed and f["state"]=="active"
               and f["retain"]>=grant["audit_until"]]
+    # Post-score diagnostic. At the time the planner elected to stop, how many
+    # remaining possible histories could a further experiment resolve? Preserve
+    # all already-guaranteed outcomes. Never infer which hidden history occurred.
+    def opportunity(index):
+        def best(pool,t,funds,reads):
+            attained = benefit(pool,t)
+            if any(x<y for x,y in zip(attained,target,strict=True)):
+                return -1
+            if attained[index]:
+                return len(pool)
+            maximum = 0
+            if funds<=0 or reads<=0 or t>=ages[index]:
+                return maximum
+            for name,item in fs.items():
+                after = read(name,t)
+                if after is None or item["cost"]>funds:
+                    continue
+                groups = [[w for w in pool if full[w][name]==bit] for bit in (0,1)]
+                if not all(groups):
+                    continue
+                scores = [best(part,after,funds-item["cost"],reads-1) for part in groups]
+                if min(scores)>=0:
+                    maximum = max(maximum,sum(scores))
+            return maximum
+
+        when = case["opened"]
+        spent = 0
+        for key in known:
+            when = read(key,when)
+            spent += fs[key]["cost"]
+        # No earlier branch can be changed. Extra rights are never exercised.
+        same = best(remaining,when,plan["cost"]-spent,plan["reads"]-len(known))
+        more = best(remaining,when,case["cap"]-spent,len(fs)-len(known))
+        assert 0<=same<=more<len(remaining)
+        if same:
+            counts["contingent_at_same_cost"] += 1
+        elif more:
+            counts["contingent_with_extra_access"] += 1
+        else:
+            counts["no_resolving_continuation"] += 1
+        if more:
+            print("CONDITIONAL",grant["installation"],case["rev"],ids[index],
+                  "possible histories",len(remaining),"same access",same,"extra access",more)
+
     for i,decision in enumerate(ids):
         if observed["impact"][decision]!="uncertain":
             continue
+        opportunity(i)
         signatures = {}
         for w in remaining:
             signature = tuple(full[w][k] for k in usable)
