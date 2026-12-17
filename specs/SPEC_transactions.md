@@ -212,3 +212,32 @@ Reasoning: prevents a verified repair from being applied to a different file sta
 Input: force the journal-applied append to fail after file mutation.
 Expected output: source bytes equal the pre-apply bytes.
 Reasoning: protects local-first trust when the process fails mid-transaction.
+
+## Keyed CSV review
+
+In the development checkout, `dataforge plan-batch SOURCE --changes CHANGES --out PLAN`
+accepts an array of corrections. For example, use
+`[{"where":{"invoice_id":"004"},"column":"amount","expected_old_value":"100","new_value":"90"}]`.
+Use one common unique key column. Keep keys as strings and never edit the identity.
+The default output is a positional batch bound to the exact file digest.
+
+Add `--keyed-review` to retain the keyed request and the compiled batch in a
+`keyed_review_v1` document. `approve-batch PLAN --state-root STATE` rechecks the
+current snapshot and keyed intent before and after interactive confirmation.
+Applying and undoing a batch use the existing digest commands. After undo,
+supply a fresh `--review-id` and review the new digest before reapplying.
+
+`batch-status` reports the observed CSV as `source_state` with values `before`,
+`intended_after` or `neither`. An interrupted operation stays unresolved even
+when the bytes match one of these states. Preserve the journal and check the
+receiver before retrying. File recovery checks the stored snapshot digest
+before replacement and checks the restored bytes again. Directory syncing
+depends on platform support.
+
+## Local DuckDB plans
+
+The local store verifies the relation, identity, predicates and inverse before
+running a plan. New snapshots distinguish SQL NULL and empty text. Historic
+snapshots keep their original digest encoding and cannot establish that
+distinction. A changed relation blocks recovery. Inspect the database after an
+interrupted commit before attempting any further action.

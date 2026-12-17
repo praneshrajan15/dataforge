@@ -70,6 +70,22 @@ dataforge verify-invoice-report /absolute/operator/report.json --state-root /abs
 
 [Report authorization and delivery checks](specs/SPEC_invoice_report.md)
 
+## Review corrections in the development checkout
+
+When a billing close depends on the whole invoice population, preview the
+[whole-report repair](specs/SPEC_invoice_report_repair.md) with independent
+issuance history and a private authorization. For a CSV edit that an operator
+has already identified, save the business key alongside the exact batch.
+
+```sh
+dataforge reconcile-invoice-report /absolute/private/repair.json --state-root /absolute/private
+dataforge plan-batch invoices.csv --changes changes.json --out review.json --keyed-review
+```
+
+Each command is a separate example. The second creates an unapproved local
+review. Keep the review private and use the [keyed approval procedure](specs/SPEC_transactions.md#keyed-csv-review)
+before applying any changes. Neither preview writes to the CSV.
+
 ## Approve an exact batch in 0.1.1
 
 Use this workflow when several edits must land together. The data owner chooses
