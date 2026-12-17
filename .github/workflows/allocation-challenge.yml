@@ -1,0 +1,43 @@
+name: Cross-check allocation proofs
+on:
+  push:
+    branches: [codex/report-outcome-assurance]
+    paths:
+      - .github/workflows/allocation-challenge.yml
+      - experiments/allocation_challenge/**
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /experiments/allocation_challenge/
+            /dataforge/
+            /pyproject.toml
+            /README.md
+            /LICENSE
+            /experiments/outcome_assurance/seal.sha256
+      - name: Check sealed tree and prepare dependencies
+        run: |
+          echo "$GITHUB_SHA $ImageVersion"
+          digest=$(git ls-tree -r HEAD -- dataforge pyproject.toml experiments/report_repair experiments/standing_reports experiments/outcome_assurance tests/reports/cases/weekly/history.json .github/workflows/outcome-assurance.yml | grep -v 'experiments/outcome_assurance/seal.sha256$' | sha256sum | cut -d' ' -f1)
+          echo "FINGERPRINT $digest"
+          test "$digest" = "$(cat experiments/outcome_assurance/seal.sha256)"
+          test "$digest" = "8e97a47474bf80b7cc34f69364cd65305ce8734057edaf5543eff6c76e94f8f1"
+          python3 -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install --disable-pip-version-check '.[standing]' ruff==0.16.10
+      - name: Compare independent SQL allocations and minimum evidence sets
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/audit/bin:/usr/bin:/bin" \
+            python -I -u experiments/allocation_challenge/compare.py
+      - name: Inspect verifier
+        if: always()
+        run: "$RUNNER_TEMP/audit/bin/ruff check --isolated experiments/allocation_challenge/compare.py"
