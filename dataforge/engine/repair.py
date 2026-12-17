@@ -76,6 +76,7 @@ from dataforge.table import (
 from dataforge.transactions.files import (
     SourceLockError,
     atomic_write_bytes,
+    fsync_parent_directory,
     lock_path_for,
     private_file_opener,
 )
@@ -623,6 +624,7 @@ def _write_snapshot_once(snapshot_path: Path, source_bytes: bytes) -> None:
             handle.write(source_bytes)
             handle.flush()
             os.fsync(handle.fileno())
+        fsync_parent_directory(snapshot_path)
     except FileExistsError as exc:
         raise TransactionApplyError(
             f"Transaction snapshot already exists: {snapshot_path}"

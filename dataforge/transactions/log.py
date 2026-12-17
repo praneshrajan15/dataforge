@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import hashlib
 import json
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from dataforge.transactions.files import private_file_opener
+from dataforge.transactions.files import fsync_parent_directory, private_file_opener
 from dataforge.transactions.txn import RepairTransaction
 
 LEGACY_SCHEMA_VERSION = 1
@@ -20,6 +21,17 @@ SCHEMA_VERSION = 2
 LEGACY_SCHEMA_NAME = "transaction_journal_v1"
 SCHEMA_NAME = "transaction_journal_v2"
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_SAFE_TXN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def _validate_txn_id(txn_id: str) -> str:
+    """Reject path-traversal or glob-metacharacter transaction identifiers."""
+    if not isinstance(txn_id, str) or not _SAFE_TXN_ID_RE.fullmatch(txn_id) or ".." in txn_id:
+        raise TransactionLogError(
+            f"Invalid transaction identifier {txn_id!r}: must match ^[A-Za-z0-9][A-Za-z0-9._-]{{0,127}}$ "
+            "and must not contain '..'."
+        )
+    return txn_id
 
 
 class TransactionLogError(Exception):
@@ -169,6 +181,10 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
                 )
             )
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        if create:
+            fsync_parent_directory(path)
     except OSError as exc:
         raise TransactionLogError(f"Could not write transaction log '{path}': {exc}") from exc
 
@@ -299,6 +315,42 @@ def _v2_reverted_record(log_path: Path, txn_id: str, reverted_at: datetime) -> d
     )
 
 
+def _lifecycle_errors(records: list[dict[str, Any]]) -> list[str]:
+    """Even a correctly hashed append can represent an impossible state transition."""
+    seen: dict[str, int] = {}
+    errors: list[str] = []
+    for index, record in enumerate(records):
+        event_type = record.get("event_type")
+        if event_type not in {"created", "applied", "reverted"}:
+            continue
+        if index == 0 and event_type != "created":
+            errors.append(
+                f"Event 0 is {event_type!r}; a journal must open with its 'created' event, "
+                "or there is no transaction payload to replay."
+            )
+        if event_type in seen:
+            errors.append(
+                f"Event {index} is a second {event_type!r} event (the first was event "
+                f"{seen[event_type]}). Replay keeps the last one, so the earlier state is "
+                "silently discarded."
+            )
+        if event_type == "created" and index != 0:
+            errors.append(
+                f"Event {index} is a 'created' event after the journal opened. Replay "
+                "rebuilds the transaction from it, which resets 'applied' and loses "
+                "revertibility for a file that was already written."
+            )
+        if event_type == "reverted" and "applied" not in seen:
+            errors.append(f"Event {index} reverts a transaction that no 'applied' event precedes.")
+        if "reverted" in seen and index > seen["reverted"]:
+            errors.append(
+                f"Event {index} ({event_type!r}) follows the 'reverted' event at "
+                f"{seen['reverted']}. A reverted transaction is terminal."
+            )
+        seen.setdefault(event_type, index)
+    return errors
+
+
 def append_created_transaction(
     transaction: RepairTransaction,
     *,
@@ -427,22 +479,32 @@ def find_transaction_log(txn_id: str, *, search_root: Path | None = None) -> Pat
         The unique matching JSONL log path.
 
     Raises:
-        TransactionLogError: If no log or multiple logs are found.
+        TransactionLogError: If ``txn_id`` is invalid, or no log / multiple logs are found.
     """
+    safe_txn_id = _validate_txn_id(txn_id)
     root = (search_root or Path.cwd()).resolve()
-    direct_candidate = root / ".dataforge" / "transactions" / f"{txn_id}.jsonl"
-    if direct_candidate.exists():
+    direct_candidate = (root / ".dataforge" / "transactions" / f"{safe_txn_id}.jsonl").resolve()
+    if direct_candidate.is_relative_to(root) and direct_candidate.is_file():
         return direct_candidate
 
+    expected_name = f"{safe_txn_id}.jsonl"
     matches: list[Path] = []
-    for candidate in root.rglob(f"{txn_id}.jsonl"):
-        if candidate.parent.name == "transactions" and candidate.parent.parent.name == ".dataforge":
-            matches.append(candidate)
+    for candidate in root.rglob(expected_name):
+        if (
+            candidate.name == expected_name
+            and candidate.parent.name == "transactions"
+            and candidate.parent.parent.name == ".dataforge"
+        ):
+            resolved_candidate = candidate.resolve()
+            if resolved_candidate.is_relative_to(root) and resolved_candidate.is_file():
+                matches.append(resolved_candidate)
 
     if not matches:
-        raise TransactionLogError(f"Could not find transaction '{txn_id}' under '{root}'.")
+        raise TransactionLogError(f"Could not find transaction '{safe_txn_id}' under '{root}'.")
     if len(matches) > 1:
-        raise TransactionLogError(f"Found multiple transaction logs for '{txn_id}' under '{root}'.")
+        raise TransactionLogError(
+            f"Found multiple transaction logs for '{safe_txn_id}' under '{root}'."
+        )
     return matches[0]
 
 
@@ -547,7 +609,7 @@ def verify_transaction_log(
             errors=(f"Mixed or unsupported schema versions: {sorted(map(str, versions))}.",),
         )
 
-    errors: list[str] = []
+    errors = _lifecycle_errors(records)
     previous_hash: str | None = None
     resolved_txn_id: str | None = None
     head_sha256: str | None = None
@@ -641,8 +703,12 @@ def verify_transaction_log(
                         )
             except Exception as exc:
                 revert_errors.append(str(exc))
-        if not snapshot_path.exists():
+        if not snapshot_path.is_file():
             revert_errors.append(f"Source snapshot not found: {snapshot_path}")
+        elif sha256_file(snapshot_path) != transaction.source_sha256:
+            revert_errors.append(
+                "Source snapshot hash does not match the recorded pre-state source_sha256."
+            )
         if revert_errors:
             return TransactionAuditReport(
                 verdict=TransactionAuditVerdict.UNREVERTIBLE,

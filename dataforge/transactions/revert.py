@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from dataforge.observability import repair_stage_span
@@ -106,7 +107,12 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
                         "post-state hash. The file may have been edited after apply."
                     )
 
-                atomic_write_bytes(source_path, snapshot_path.read_bytes())
+                original = snapshot_path.read_bytes()
+                if hashlib.sha256(original).hexdigest() != transaction.source_sha256:
+                    raise TransactionRevertError(
+                        f"Refusing to restore a changed snapshot for transaction '{txn_id}'."
+                    )
+                atomic_write_bytes(source_path, original)
                 reverted_sha256 = sha256_file(source_path)
                 if reverted_sha256 != transaction.source_sha256:
                     atomic_write_bytes(source_path, current_bytes)
