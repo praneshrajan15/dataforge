@@ -63,10 +63,10 @@ def unique(pairs):
     return result
 
 
-def unpack(path, identity):
+def unpack(path, identity, *, expected_marker="REVEAL"):
     first, *lines, last = path.read_text(encoding="utf-8-sig").splitlines()
     marker, seed, *labels = last.split()
-    require(marker == "REVEAL" and tuple(labels) == identity, "wrong scenario")
+    require(marker == expected_marker and tuple(labels) == identity, "wrong scenario")
     require(re.fullmatch("[0-9a-f]{64}", seed) and first.split() == ["COMMITMENT", digest(seed)],
             "draw commitment mismatch")
     chunks = {arm: [] for arm in ARMS}
