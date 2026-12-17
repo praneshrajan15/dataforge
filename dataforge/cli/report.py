@@ -14,6 +14,7 @@ import httpx
 import typer
 from pydantic import ValidationError
 
+from dataforge.reports.autonomous import autonomous_app
 from dataforge.reports.continuous import Continuous
 from dataforge.reports.contract import Contract, Hold, reconcile
 from dataforge.reports.contract import discover as candidates
@@ -58,6 +59,8 @@ class ReportGroup(typer.core.TyperGroup):
 report_app = typer.Typer(
     cls=ReportGroup, help="Inspect and operate versioned report revisions.", no_args_is_help=True
 )
+
+report_app.add_typer(autonomous_app, name="autonomous")
 
 
 def _emit(payload: object) -> None:

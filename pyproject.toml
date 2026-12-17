@@ -39,6 +39,7 @@ Repository = "https://github.com/Praneshrajan137/dataforge"
 Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
 
 [project.optional-dependencies]
+standing = ["cryptography>=50", "psycopg[binary]>=3.2,<4", "openpyxl==3.1.5", "sqlglot>=26,<31"]
 reports = [
     "cryptography>=50",
     "psycopg[binary]>=3.2,<4",

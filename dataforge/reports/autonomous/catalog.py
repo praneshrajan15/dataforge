@@ -1,0 +1,227 @@
+"""Signed, content-addressed synthetic publications. No HTTP transport."""
+
+import base64
+import csv
+import io
+import json
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Protocol
+from urllib.parse import urlsplit
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from ..contract import Hold
+from ..stage import digest
+
+
+def encode(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def require(ok, fact):
+    if not ok:
+        raise Hold(fact)
+
+
+def check(packet, key):
+    body = packet["body"]
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
+            bytes.fromhex(packet["signature"]), encode(body))
+    except (ValueError, InvalidSignature) as exc:
+        raise Hold("authentic publisher signature") from exc
+    return body
+
+
+def authorize(grant, minute, revoked, *rights):
+    require(grant["type"] == "synthetic-v1" and grant["objective"] == "payable",
+            "approved synthetic objective")
+    require(not revoked and grant["opens"] <= minute < grant["expires"], "active grant")
+    require(set(rights) <= set(grant["rights"]), "permission for " + ", ".join(rights))
+    require(0 < grant["days"] <= 366 and 0 < grant["cadence"] and
+            0 < grant["sla"] and set(grant["readers"]) <= {"sql", "csv", "xlsx"}
+            and 0 < len(set(grant["readers"])) == len(grant["readers"]), "bounded scope")
+
+
+def calendar(grant, minute):
+    """Business date and simulated UTC delivery tick are separate axes."""
+    start = date.fromisoformat(grant["first"])
+    for i in range(grant["days"]):
+        tick = grant["origin"] + i * grant["cadence"]
+        if tick <= minute:
+            yield (start + timedelta(days=i)).isoformat(), tick
+
+
+def specification(grant, day, requested):
+    applicable = [k for k in grant["rules"] if k <= day]
+    require(applicable, "approved effective date")
+    rule = grant["rules"][max(applicable)]
+    require(rule == requested and rule in ("net", "gross"),
+            f"Owner decision for {day}: does {requested!r} include the reserve? "
+            "For 10 units with reserve 2, retain 10 or report 8. Approve scope and effective date.")
+    return rule
+
+
+class Transport(Protocol):
+    def fetch(self, url: str) -> dict: ...
+
+
+@dataclass
+class Disk:
+    directory: Path
+
+    def fetch(self, url):
+        path = self.directory / digest(url.encode())
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size < 2**20,
+                "available bounded distribution")
+        return json.loads(path.read_bytes())
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a" and dict(attrs).get("rel") in ("alternate", "version"):
+            self.urls.append(dict(attrs)["href"])
+
+
+def crawl(transport: Transport, grant, minute, generation):
+    """Only follow declared navigation. Never interpret document text as instructions."""
+    queue = list(grant["roots"])
+    visited, records, excluded = set(), {}, []
+    while queue:
+        url = queue.pop(0)
+        if url in visited:
+            continue
+        require(len(visited) < 256, "catalog traversal budget")
+        visited.add(url)
+        parts = urlsplit(url)
+        if parts.scheme != "https" or parts.netloc not in grant["publishers"]:
+            excluded.append([url, "untrusted destination"])
+            continue
+        try:
+            item = check(transport.fetch(url), grant["publishers"][parts.netloc])
+            require(item["url"] == url and item["issued"] <= minute < item["retain_until"]
+                    and item["purpose"] == grant["objective"], "applicable provenance")
+            kind, value = item["kind"], item["content"]
+            if kind in {"search", "catalog", "feed", "html", "redirect", "bundle"}:
+                require(item["epoch"] == generation, "current navigation")
+                if kind == "html":
+                    doc = Links()
+                    doc.feed(value)
+                    queue.extend(doc.urls)
+                elif kind == "redirect":
+                    queue.append(value)
+                elif kind == "catalog":
+                    queue.extend(d["accessURL"] for d in value["distribution"])
+                else:
+                    queue.extend(value)
+                continue
+            require(kind in {"release", "report", "observations", "ledger", "template"},
+                    "recognized publication")
+            require(item["report"] == grant["report"] and item["origin"] in grant["origins"],
+                    "authorized source")
+            if kind == "release":
+                require(item["epoch"] == generation, "current notice")
+                queue.extend(value["links"])
+            records[url] = item
+        except (Hold, ValueError, KeyError, TypeError) as exc:
+            excluded.append([url, str(exc)])
+    return records, excluded
+
+
+def select(records, day):
+    releases = [v for v in records.values() if v["kind"] == "release" and v["day"] == day]
+    require(releases, "current release policy and distribution")
+    unique = {digest(encode([r["origin"], r["content"]])) for r in releases}
+    require(len(unique) == 1, "resolve contradictory publication evidence")
+    return releases[0]
+
+
+def materials(records, release):
+    links = release["content"]["links"]
+    result = {}
+    for link, checksum in links.items():
+        doc = records.get(link)
+        require(doc and digest(encode(doc)) == checksum and doc["day"] == release["day"]
+                and doc["version"] == release["version"] and doc["issued"] <= release["issued"],
+                "matching historical distribution and version")
+        key = doc["kind"], doc.get("reader")
+        require(key not in result, "one authoritative distribution per role")
+        result[key] = doc["content"]
+    return result
+
+
+# Semantic vocabulary is independent of the physical names and their positions.
+LEXICON = {
+    "id": {"account", "branch", "district"},
+    "base": {"receipts", "takings", "proceeds"},
+    "reserve": {"reserve", "retention"},
+    "credit": {"allowance", "credit"},
+    "used": {"settled", "included", "absorbed"},
+    "manual": {"override", "amendment"},
+    "event": {"voucher", "event"},
+    "period": {"asof", "period"},
+    "value": {"payable", "result"},
+}
+
+
+def roles(names):
+    result = {}
+    for name in names:
+        require(isinstance(name, str) and re.fullmatch("[a-z][a-z_0-9]{0,40}", name),
+                "safe field name")
+        words = set(name.split("_"))
+        matches = [key for key, terms in LEXICON.items() if words & terms]
+        require(len(matches) == 1 and matches[0] not in result, f"unique meaning for {name}")
+        result[matches[0]] = name
+    return result
+
+
+def table(body, keys, day):
+    lines = csv.reader(io.StringIO(body), strict=True)
+    headers = next(lines)
+    mapping = roles(headers)
+    require(set(mapping) == set(keys), "complete typed header")
+    rows = []
+    for line in lines:
+        item = dict(zip(headers, line, strict=True))
+        row = {key: item[name] for key, name in mapping.items()}
+        require(row["period"] == day and re.fullmatch("[a-z]{1,15}", row["id"]),
+                "correct period and business identifier")
+        rows.append(row)
+    require(0 < len(rows) <= 256, "nonempty bounded population")
+    return mapping, rows
+
+
+def observations(docs, day, roster):
+    left, parts = table(docs["observations", None], ("id", "period", "event", "base"), day)
+    right, terms = table(docs["ledger", None],
+                         ("period", "id", "event", "reserve", "credit", "used", "manual"), day)
+    scale = 100 if "cents" in left["base"].split("_") else 1
+    require(("cents" in left["base"].split("_")) != ("units" in left["base"].split("_")),
+            "declared monetary unit")
+    values = {}
+    for term in terms:
+        key = term["id"]
+        rows = [r for r in parts if r["id"] == key]
+        require(key not in values and 1 <= len(rows) <= 2 and term["event"]
+                and all(r["event"] == term["event"] for r in rows),
+                "unique account, day and matching event")
+        require(term["used"] in ("0", "1"), f"was voucher {term['event']} already included?")
+        inputs = [r["base"] for r in rows] + [term[n] for n in ("reserve","credit","used","manual")]
+        require(all(re.fullmatch("0|[1-9][0-9]{0,4}", v) for v in inputs), "integer amounts")
+        values[key] = [list(map(int, inputs[:-4])), *map(int, inputs[-4:])]
+    require(set(values) == set(roster) == {r["id"] for r in parts}, "complete approved population")
+    return values, scale, [left, right]
+
+
+def unpack(text):
+    return base64.b64decode(text, validate=True)
