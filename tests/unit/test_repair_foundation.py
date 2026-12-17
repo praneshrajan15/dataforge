@@ -162,7 +162,7 @@ def test_duckdb_sql_null_repair_and_rollback_restores_sql_null(tmp_path: Path) -
     db = tmp_path / "nulls.duckdb"
     with duckdb.connect(str(db)) as conn:
         conn.execute("CREATE TABLE items(id INTEGER, state VARCHAR, city VARCHAR)")
-        conn.execute("INSERT INTO items VALUES (1, 'MA', 'boston'), (2, 'MA', NULL)")
+        conn.execute("INSERT INTO items VALUES (1, 'MA', 'boston'), (2, 'MA', NULL), (3, 'NY', NULL)")
 
     store = DuckDBStore(database_path=db, relation="items", row_identity_columns=("id",))
     schema = Schema(
@@ -188,7 +188,18 @@ def test_duckdb_sql_null_repair_and_rollback_restores_sql_null(tmp_path: Path) -
     with duckdb.connect(str(db), read_only=True) as conn:
         assert conn.execute("SELECT city FROM items WHERE id = 2").fetchone() == ("boston",)
 
-    # Revert must restore actual SQL NULL (Python None), not empty string ''!
+    # A protected NULL becoming empty text is a human edit, even with equal CSV rendering.
+    from dataforge.transactions.revert import TransactionRevertError
+
+    with duckdb.connect(str(db)) as conn:
+        conn.execute("UPDATE items SET city = '' WHERE id = 3")
+    assert receipt.txn_id
+    with pytest.raises(TransactionRevertError, match="post-state"):
+        revert_transaction(receipt.txn_id, search_root=tmp_path)
+    with duckdb.connect(str(db)) as conn:
+        assert conn.execute("SELECT city FROM items WHERE id = 3").fetchone() == ("",)
+        conn.execute("UPDATE items SET city = NULL WHERE id = 3")
+
     revert_transaction(receipt.txn_id, search_root=tmp_path)
     with duckdb.connect(str(db), read_only=True) as conn:
         assert conn.execute("SELECT city FROM items WHERE id = 2").fetchone() == (None,)
