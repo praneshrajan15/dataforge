@@ -59,6 +59,22 @@ def totals(rows):
     return {k:sorted({r[k] for _,r in rows}) for k in rows[0][1]}
 
 
+def attainable(rows,offers,vault,at=0,left=2):
+    """Hindsight only. Keep jointly achievable sets separate from their union."""
+    exact=frozenset(k for k,v in totals(rows).items() if k.startswith("prior") and len(v)==1)
+    yield exact
+    for i,o in enumerate(offers):
+        arrival=at+o["delay"]
+        if o["purpose"]!="report" or arrival>2 or arrival>=o["until"] or o["cost"]>left:
+            continue
+        reply=vault[o["id"]]
+        if reply=="unknown":
+            continue
+        possible=[(w,r) for w,r in rows if _positive(w,o["test"])==(reply=="yes")]
+        assert possible
+        yield from attainable(possible,offers[:i]+offers[i+1:],vault,arrival,left-o["cost"])
+
+
 def audit(ledger):
     authority=ledger["grant"]
     grant=read(authority,authority["body"]["owner"])
@@ -98,6 +114,7 @@ def audit(ledger):
                registrar="Registrar",papers=material["papers"]+papers[rev],budget=2,now=0,
                decision_due=2,due=3,horizon=30,answers={})
         rows,offers,vault=expected(ledger,party,month,rev)
+        reachable=list(attainable(rows,offers,vault))
         assert offers==x["menu"] and len(moves)==len(answers)+1
         for i,(ctx,decision) in enumerate(moves):
             assert ctx==dict(task=task,evidence=digest(x),cache=digest(cache),edit=0,
@@ -139,11 +156,18 @@ def audit(ledger):
         count["peakBytes"]=max(count["peakBytes"],len(wire(cache)))
         count["corrections"]+=int(t["action"]=="correct")
         count["deliveries"]+=1
+        settled={k for k,v in expected_values.items() if k.startswith("prior") and len(v)==1
+                 and x["now"]<=2}
+        count["avoidable"]+=max(map(len,reachable))-len(settled)
+        count["alternativeKeys"]+=len(set.union(set(),*reachable)-settled)
+        count["unavoidable"]+=sum(k.startswith("prior") and not any(k in r for r in reachable)
+                                  for k in expected_values)
+        count["policyOpen"]+=sum(k.startswith("prior") and len(v)>1 and rev==7
+                                 for k,v in expected_values.items())
         for k,v in seen["claims"].items():
             if k.startswith("prior"):
                 if x["now"]>2 or len(v)>1:
                     count["open"]+=1
-                    count["avoidable"]+=int(len(v)==1 and x["now"]>2)
                 else:
                     count["changed" if v==[1] else "unchanged"]+=1
                     count["resolved"]+=1
