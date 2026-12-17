@@ -162,7 +162,7 @@ def _paths(x, units, parents, bridges):
                     yield plan, [[p,u] for u,origins in relation.items() for p in origins]
 
 
-def certify(x: dict, proposal: dict, memory: dict, *, explain=False) -> dict | None:
+def certify(x: dict, proposal: dict, memory: dict, *, explain=False, records=None) -> dict | None:
     """Recompute the available rules and complete feasible set before any promotion."""
     require(set(proposal)=={"rule","worlds","claims","learning","fields","routes","distinction",
                             "unresolved","evidence"} and proposal["evidence"]==digest(x),"wrong basis")
@@ -226,6 +226,12 @@ def certify(x: dict, proposal: dict, memory: dict, *, explain=False) -> dict | N
         causes.append("budget exhausted" if not x["budget"] else "no guaranteed timely gain")
     require(causes==proposal["unresolved"],"unverified explanation")
     if explain:
+        if records is not None:
+            from .sufficiency import distinguish
+            worlds = proposal["worlds"]
+            rows = [values[wire([m,sorted(links)])] for m,links in worlds]
+            metrics = [k for k,v in support.items() if k.startswith("prior") and len(v)>1]
+            records.update(distinguish(worlds,rows,metrics,x["menu"]))
         return examples(proposal,values)
     return None
 

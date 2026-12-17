@@ -52,4 +52,7 @@ jobs:
           PYTHONPATH=experiments/learned_receipts:experiments/understanding:experiments/continuity python -B -u experiments/decision_frontier/forensics.py \
             "$HOME/50120104983.log" \
             "$HOME/50121558649.log"
+          PYTHONPATH=experiments/learned_receipts:experiments/understanding:experiments/continuity python -B -u experiments/decision_frontier/evaluate.py \
+            "$HOME/50120104983.log" \
+            "$HOME/50121558649.log"
           STOP

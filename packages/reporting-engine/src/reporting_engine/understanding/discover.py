@@ -109,6 +109,7 @@ def solve(x: dict, memory: dict) -> dict:
         if not paths:
             return {"hold":"missing relationship"}
         worlds = {}
+        unfiltered = {}
         routes = []
         for edges, route in paths:
             routes.append(route)
@@ -117,19 +118,24 @@ def solve(x: dict, memory: dict) -> dict:
             for links in matches:
                 tests = {o["id"]:any(p == o["test"][0] and o["test"][1] in (u,"*")
                                      for p,u in links) for o in x["menu"]}
-                if any(v != "unknown" and tests[k] != (v == "yes") for k,v in x["answers"].items()):
-                    continue
                 for mask in rule["masks"]:
                     row = _row(rule,mask,data,links)
                     for ident, metric, threshold, earlier in x["prior"]:
                         row["prior"+ident] = int((row[metric] >= threshold) != earlier)
                     w = [mask, sorted([list(pair) for pair in links])]
-                    worlds[digest(w)] = [w,row,tests]
+                    key = digest(w)
+                    unfiltered[key] = [w,row,tests]
+                    if all(v=="unknown" or tests[k]==(v=="yes") for k,v in x["answers"].items()):
+                        worlds[key] = unfiltered[key]
         if not worlds:
             return {"hold":"conflict"}
         states = list(worlds.values())
         choices = sorted((o for o in x["menu"] if o["id"] not in x["answers"]),key=lambda o:o["id"])
-        _, ask = _strategy(x, states, choices, x["now"], x["budget"])
+        if "objective" in x:
+            from .investigation import next_read, plan
+            ask = next_read(x, plan(x,list(unfiltered.values())))
+        else:
+            _, ask = _strategy(x, states, choices, x["now"], x["budget"])
         if ask:
             return {"ask":ask}
         values = _claims(states)

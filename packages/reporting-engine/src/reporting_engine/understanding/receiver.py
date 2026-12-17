@@ -108,6 +108,11 @@ def snapshot(db,grant,sources,papers,now,party,month,task):
     x=dict(raw,recipient=party,period=month,asof=now,powers=grant["powers"],registrar=grant["registrar"],
            papers=raw["papers"]+papers,prior=raw["prior"],budget=grant["budget"],answers={},now=0,
            decision_due=decision,due=due,horizon=horizon)
+    require("objective" not in raw,"source cannot set investigation objective")
+    if "objective" in grant:
+        require(grant["objective"]=="protected-v1" and grant["budget"]==2
+                and decision==2 and due>=decision and horizon>=decision,"unknown investigation grant")
+        x["objective"]=grant["objective"]
     offers={o["id"]:o for o in x["menu"]}
     require(len(offers)==len(x["menu"]),"ambiguous offer")
     for seq,packet in db.execute("SELECT seq,packet FROM answers WHERE task=%s ORDER BY seq",(task,)):
@@ -165,7 +170,8 @@ def transact(db,request):
             at=grant["calendar"][t["rev"]-1]
             applicable=[p for p in papers if p["at"]<=at]
             x,_=snapshot(db,grant,sources,applicable,at,party,int(period),label)
-            witnesses=certify(x,proof,memory,explain=True)
+            missing={}
+            witnesses=certify(x,proof,memory,explain=True,records=missing)
             if grant["retain"] and len(proof["rule"]["masks"])==1:
                 memory[proof["learning"]["key"]]=proof["rule"]
             observed=db.execute("SELECT ticket FROM observed WHERE task=%s",(label,)).fetchone()
@@ -173,7 +179,7 @@ def transact(db,request):
                 require(read(observed[0],grant["observer"])==dict(
                     task=label,ticket=digest(ticket),formats=grant["formats"],claims=proof["claims"]),
                     "stale witness")
-            reports.append([ticket,proof,dict(witnesses=witnesses,history=lineage(x),
+            reports.append([ticket,proof,dict(witnesses=witnesses,missing=missing,history=lineage(x),
                 observed=bool(observed),terms=[d for d in x["papers"] if d["id"] in proof["rule"]["citations"]])])
         return {"editions":reports,"papers":papers}
     pending={}
@@ -198,6 +204,8 @@ def transact(db,request):
     if action=="ask":
         offer=offers[request["id"]]
         arrivals(x,offer)
+        if "objective" in grant:
+            require(x["now"]+offer["delay"]<=x["decision_due"],"late evidence")
         reply,=db.execute("SELECT reply FROM vault WHERE task=%s AND id=%s",(task,offer["id"])).fetchone()
         packet=seal(dict(task=task,id=offer["id"],reply=reply,before=digest(x),db=grant["db"]))
         db.execute("INSERT INTO answers VALUES(%s,%s,%s)",(task,len(x["answers"]),Jsonb(packet)))
