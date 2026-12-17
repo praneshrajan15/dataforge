@@ -124,6 +124,9 @@ def _event_terms(text: str, fields: dict[str, str]) -> set[str]:
     )
     if re.search(r"(?:is|are|does|do)\s+not\s+(?:the|apply|count|govern|control|relevant)", text):
         positive = re.sub(r"[^,]*?\b(?:is|are|does|do)\s+not\b[^,]*", "", text)
+    # A payment modifying a bill is one event. The noun is its object.
+    positive = re.sub(r"\b(?:date|day|time) (?:the )?(?:bill|invoice) (?:was |is )?"
+                      r"(?:paid|settled|cleared)\b","payment",positive)
     terms = {role for role in ("issued", "settled") if _ROLES[role].search(positive)}
     for role, name in fields.items():
         if role in {"issued", "settled"} and re.search(_pattern(name), positive):
@@ -158,6 +161,10 @@ def _dictionary(documents, glossary):
             line = _expand(fragment, glossary)
             if re.search(r"\b(?:in|for|throughout|within) [^,]+,",line):
                 line = line.partition(",")[2].strip()
+            meaning = re.search(r"\b([\w-]+) (?:to mean|to stand for|as shorthand for) (.+)",line)
+            if meaning:
+                line = meaning[1]+" stands for "+meaning[2]
+            line = re.sub(r"^(?:in|for|under|within) (?:this|our|the|these) [\w-]+ +","",line)
             by = re.match(r"by (.+?) (?:we|i) mean (.+)",line)
             if by:
                 line = by[1]+" denotes "+by[2]
@@ -168,7 +175,8 @@ def _dictionary(documents, glossary):
                 continue
             term, meaning = match.groups()
             term = re.sub(r"^(?:label|expression|symbol|term|word|code|shorthand) +","",term)
-            if term in {"it","that","this","there","which"}:
+            term = re.sub(r"^(?:here|locally|there|below|above) ","",term)
+            if term in {"it","that","this","there","which","answer","date","basis"}:
                 continue
             if _ISSUE.search(term) or _PAYMENT.search(term):
                 continue
@@ -228,7 +236,7 @@ def _extract(columns, documents, glossary):
     for text, mentions, command in texts:
         if mentions and not command:
             continue
-        if re.search(r"\b(?:withdrawn|retracted|obsolete|former(?:ly)?|unrelated)\b", text):
+        if re.search(r"\b(?:withdrawn|retracted|obsolete|formerly|unrelated)\b", text):
             continue
         if re.search(r"\b(?:illustrative|example|reference only|information only|draft|archived)\b", text):
             continue
@@ -368,7 +376,7 @@ def _witness(rules):
 def _choice(menu, budget, now, need, glossary):
     """Select a relevant lawful supplement, re-evaluating after each answer."""
     objectives = {
-        "basis": r"basis|date|time|when|day|trigger|calendar|period|timing|event|cut.off|appli",
+        "basis": r"basis|date|dating|time|when|day|trigger|calendar|period|timing|event|cut.off|appli|commenc|switch|changeover|transition",
         "effective": r"effective|start|from|date|begin|commence|calendar|period",
         "factor": r"reserve|charge|adjust|deduct|amount|payable|benefit|supplement",
         "waiver": r"waiv|exempt|special|relief|exception|exclude",
@@ -386,7 +394,7 @@ def _choice(menu, budget, now, need, glossary):
             continue
         relevant = sum(bool(re.search(objectives[k], label)) for k in need)
         authority = bool(re.search(r"amend|ruling|policy|circular|official|guidance|clarif|terms|addend"
-                                   r"|notice|directive|annex|determination|instruction|contract", label))
+                                   r"|notice|directive|annex|determination|instruction|contract|revis|update|supplement|variation|change", label))
         if relevant or authority:
             choices.append((-(3*relevant+int(authority)), price, finish, item["id"]))
     return min(choices)[-1] if choices else None

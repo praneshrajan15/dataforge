@@ -11,7 +11,7 @@ if sys.argv[1]=="first":
 elif sys.argv[1]=="second":
     from second import prose
 else:
-    from unseen import prose
+    from third import prose
 
 
 def evaluate(index):

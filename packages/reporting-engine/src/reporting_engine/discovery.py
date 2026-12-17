@@ -26,7 +26,7 @@ _FACT = {
     "scales": "What unit is used for the disputed amount?",
 }
 _TOPICS = {
-    "basis": r"date|timing|trigger|basis|clock|event|boundary|cut.?off|applicab|eligib|operative",
+    "basis": r"date|dating|time|when|day|timing|trigger|basis|clock|event|boundary|cut.?off|applicab|eligib|operative|period|transition|changeover|commenc",
     "effective": r"date|when|from|effective|commence|timing|start|calendar",
     "factor": r"arithmetic|comput|calculat|sign|deduct|adjust|reserve|formula|treatment",
     "waiver": r"waiv|scope|exception|exclu|exempt|relief|adjust|reserve",
@@ -49,7 +49,7 @@ def _need(
             continue
         title = doc["title"].casefold()
         topics = sum(bool(re.search(_TOPICS[k], title)) for k in aspects)
-        operative = int(bool(re.search(r"amend|policy|ruling|clarif|addend|correction|notice", title)))
+        operative = int(bool(re.search(r"amend|policy|ruling|clarif|addend|correction|notice|revis|govern|supplement|variation|directive", title)))
         if not topics and not operative:
             continue
         if re.search(r"\b(?:retired|obsolete|unrelated|draft|withdrawn|superseded)\b", title):

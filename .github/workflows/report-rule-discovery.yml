@@ -44,9 +44,9 @@ jobs:
             fi
             echo mode=sealed >> "$GITHUB_OUTPUT"
           else
-            if test -s "$file/regression.json"; then
+            if test -s "$file/third.json"; then
               echo mode=repeat >> "$GITHUB_OUTPUT"
-              echo "cases=$(jq -c 'keys' "$file/regression.json")" >> "$GITHUB_OUTPUT"
+              echo "cases=$(jq -c 'keys' "$file/third.json")" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo mode=practice >> "$GITHUB_OUTPUT"
@@ -73,7 +73,7 @@ jobs:
             /README.md
             /LICENSE
             /experiments/rule_discovery/
-            /experiments/notice_probes/second.py
+            /experiments/notice_probes/third.py
             /experiments/report_repair/
             /experiments/standing_reports/
             /experiments/outcome_assurance/
@@ -129,8 +129,8 @@ jobs:
       - name: Investigate and recover
         run: |
           if [[ '${{ needs.freeze.outputs.mode }}' == repeat ]]; then
-            echo '88310de0b687110fd5fbeda9b75c53a0944699ecaeaa62378651fca1e45cd88a  experiments/notice_probes/second.py' | sha256sum -c -
-            cp experiments/notice_probes/second.py experiments/rule_discovery/repeated.py
+            echo '465d70f18fb9a55b95bc835a0b8b03736f4a7780be5865451f8c83e12a547f22  experiments/notice_probes/third.py' | sha256sum -c -
+            cp experiments/notice_probes/third.py experiments/rule_discovery/repeated.py
           fi
           chmod 700 "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/dist-source"
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \

@@ -249,7 +249,7 @@ def run(mode,group,start,condition):
         seed = "practice"
     elif mode=="repeat":
         from repeated import prose
-        roster = json.loads(Path(__file__).with_name("regression.json").read_text())
+        roster = json.loads(Path(__file__).with_name("third.json").read_text())
         seed = roster[" ".join((group,start,condition))]
         print("REGRESSION",group,start,condition)
     else:

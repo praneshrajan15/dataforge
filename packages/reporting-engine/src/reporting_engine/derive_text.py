@@ -27,6 +27,11 @@ _ANCHOR = re.compile(
     r"count\w*|control\w*|criteri\w*|cut.?off|date of record|decid\w*|decis\w*|"
     r"determin\w*|dictat\w*|driv\w*|effect\w*|eligib\w*|fall\w*|follow\w*|from|"
     r"depend\w*|attribut\w*|decis\w*|place[sd]?|as of|on or (?:after|before)|"
+    r"refer to|consult|look (?:at|to)|treat\w*|adopt\w*|assign\w*|mark\w*|"
+    r"provisions?|revis\w*|cover\w*|determin\w*|consider\w*|turn\w*|judge\w*|"
+    r"includ\w*|choose\w*|count\w*|rely|policy|assess\w*|schedule|terms?|method\w*|"
+    r"scheme|procedure|implement\w*|point of|entry into|criterion|distinguish\w*|"
+    r"order\w*|go(?:es)? (?:on|by)|fall\w*|depend\w*|convention|arrangement|"
     r"according to|bas(?:e|es|ing)|select\w*|choose|choice|compar\w*|check\w*|"
     r"change(?:over)?|transition|revision|admi(?:t|ss)\w*|categor\w*|classif\w*|"
     r"govern\w*|hinge\w*|keyed|operative|period|prevail\w*|qualif\w*|recogn\w*|"
@@ -94,7 +99,9 @@ def _basis(line: str) -> set[str]:
     if _has(r"for (?:reference|information) only|illustrative|example|unrelated|"
             r"superseded example|historical note|draft|obsolete|retired",line):
         return set()
-    if not (_ANCHOR.search(line) or _DATE.search(line)):
+    if not (_ANCHOR.search(line) or _DATE.search(line) or
+            _has(r"(?:if|by|against|on|under|at|from|with) (?:the |each |its )?"
+                 r"(?:invoice|date|day|payment|issued|settled|settlement|event)",line)):
         return set()
     choices: set[str] = set()
     for m in _CLOCK.finditer(line):
@@ -188,7 +195,10 @@ def _learn(phrase: str, columns: dict[str, str]) -> tuple[str, str] | None:
     # Discourse prefixes belong to the document, never to the term itself.
     phrase = re.sub(r"^(?:in|for|within|under|throughout) [^,]{1,60},\s*", "", phrase)
     phrase = re.sub(r"^(?:the |our )?(?:expression|label|shorthand|term|notation|code|word|symbol) +", "", phrase)
+    phrase = re.sub(r"^(?:we )?(?:use|write|read|take) (.+?) (?:to mean|for|as) (.+)$",
+                    r"\1 denotes \2",phrase) if "to mean" in phrase else phrase
     phrase = re.sub(r"^by (.+?) (?:we|i) mean ", r"\1 means ", phrase)
+    phrase = re.sub(r"^(?:in|for|within|under) (?:the|our|these|this) [\w-]+ +", "", phrase)
     forward = re.fullmatch(
         rf"(?:the |our )?{term}(?:\s+(?:means|denotes|represents|stands for|refers to|identifies|names|signifies|designates|is)\s+|\s*[:=]\s*)(.+)",
         phrase,
@@ -204,7 +214,16 @@ def _learn(phrase: str, columns: dict[str, str]) -> tuple[str, str] | None:
         return None
     # A restrictive adjective inside a noun group does not select an event.
     predicate = re.sub(r"\b(?:the|each|a) (?:relevant|applicable|operative) (?=\w+)", "", definition)
-    if (key in columns or _role(key) or _ANCHOR.search(key) or _ANCHOR.search(predicate)
+    # Introductory language is not part of a local label. A bounded bare
+    # identifier in the naming phrase has priority over its surrounding nouns.
+    words = key.split()
+    if len(words)>1 and (words[0] in {"here","in","under","our","this","for","within"} or
+                         re.search(r"\d",words[-1])):
+        key = words[-1]
+    if (key in columns or key in {"it","answer","this","there","that","date","which"}
+            or _role(key) or _ANCHOR.search(key) or
+            _has(r"apply|applies|decid\w*|govern\w*|control\w*|prevail\w*|supersed\w*|"
+                 r"chang\w*|in force|to use|takes effect|revis\w*|determin\w*",predicate)
             or _DATE.search(phrase)):
         return None
     role = _role(definition)
