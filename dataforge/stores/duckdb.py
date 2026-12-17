@@ -22,7 +22,11 @@ from dataforge.stores.patch_plan import (
 )
 from dataforge.stores.sql import ensure_safe_relation, quote_identifier, sql_literal
 from dataforge.table import Table, TableLike, cell_value, column_names, row_count
-from dataforge.transactions.files import fsync_parent_directory, private_file_opener, source_path_lock
+from dataforge.transactions.files import (
+    fsync_parent_directory,
+    private_file_opener,
+    source_path_lock,
+)
 from dataforge.transactions.log import (
     append_applied_event,
     append_created_transaction,
@@ -175,7 +179,10 @@ class DuckDBStore(TableStore):
         ):
             raise TableStoreError("Patch plan does not match the selected DuckDB target.")
         groups = (
-            plan.preflight_probes, plan.forward_sql, plan.verification_queries, plan.rollback_sql
+            plan.preflight_probes,
+            plan.forward_sql,
+            plan.verification_queries,
+            plan.rollback_sql,
         )
         if any(len(group) != len(plan.operations) for group in groups):
             raise TableStoreError("Statement count differs from the number of edits.")
@@ -192,13 +199,19 @@ class DuckDBStore(TableStore):
             actual = tuple(group[idx] for group in groups)
             try:
                 expected = self._statements(
-                    identity, op.column, op.old_value, op.new_value,
+                    identity,
+                    op.column,
+                    op.old_value,
+                    op.new_value,
                     was_null=op.old_value == "" and actual[0].endswith(" IS NULL"),
                 )
             except ValueError as exc:
                 raise TableStoreError("Invalid SQL component in patch operation.") from exc
             if actual != expected or (
-                op.precondition_sql, op.forward_sql, op.verification_sql, op.rollback_sql
+                op.precondition_sql,
+                op.forward_sql,
+                op.verification_sql,
+                op.rollback_sql,
             ) != (expected[0], expected[1], (expected[2],), expected[3]):
                 raise TableStoreError(f"Operation {idx} does not match synthesized SQL.")
 

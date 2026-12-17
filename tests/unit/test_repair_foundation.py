@@ -16,9 +16,7 @@ def test_signature_stripping_rejected_when_pubkey_supplied(tmp_path: Path) -> No
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     csv_path = tmp_path / "sig.csv"
-    csv_path.write_text(
-        "id,zip,city\n1,10001,NYC\n2,10001,NYC\n3,10001,NYX\n", encoding="utf-8"
-    )
+    csv_path.write_text("id,zip,city\n1,10001,NYC\n2,10001,NYC\n3,10001,NYX\n", encoding="utf-8")
     schema = Schema(functional_dependencies=(FunctionalDependency(("zip",), "city"),))
     result = run_repair_pipeline(
         RepairPipelineRequest(source_path=csv_path, mode="apply", schema=schema)
@@ -43,9 +41,7 @@ def test_malformed_pubkey_length_fails_closed_without_crashing(tmp_path: Path) -
     from dataforge.attestation import sign_attestation
 
     csv_path = tmp_path / "sig2.csv"
-    csv_path.write_text(
-        "id,zip,city\n1,10001,NYC\n2,10001,NYC\n3,10001,NYX\n", encoding="utf-8"
-    )
+    csv_path.write_text("id,zip,city\n1,10001,NYC\n2,10001,NYC\n3,10001,NYX\n", encoding="utf-8")
     schema = Schema(functional_dependencies=(FunctionalDependency(("zip",), "city"),))
     result = run_repair_pipeline(
         RepairPipelineRequest(source_path=csv_path, mode="apply", schema=schema)
@@ -162,14 +158,14 @@ def test_duckdb_sql_null_repair_and_rollback_restores_sql_null(tmp_path: Path) -
     db = tmp_path / "nulls.duckdb"
     with duckdb.connect(str(db)) as conn:
         conn.execute("CREATE TABLE items(id INTEGER, state VARCHAR, city VARCHAR)")
-        conn.execute("INSERT INTO items VALUES (1, 'MA', 'boston'), (2, 'MA', NULL), (3, 'NY', NULL)")
+        conn.execute(
+            "INSERT INTO items VALUES (1, 'MA', 'boston'), (2, 'MA', NULL), (3, 'NY', NULL)"
+        )
 
     store = DuckDBStore(database_path=db, relation="items", row_identity_columns=("id",))
     schema = Schema(
         columns={"id": "int", "state": "str", "city": "str"},
-        functional_dependencies=(
-            FunctionalDependency(determinant=("state",), dependent="city"),
-        ),
+        functional_dependencies=(FunctionalDependency(determinant=("state",), dependent="city"),),
     )
     fix = ProposedFix(
         fix=CellFix(
@@ -221,9 +217,7 @@ def test_duckdb_refuses_row_identity_mutation_and_forged_sql(tmp_path: Path) -> 
 
     # 1. Attempting to mutate row-identity column `id` produces non-applicable plan.
     id_fix = ProposedFix(
-        fix=CellFix(
-            row=0, column="id", old_value="1", new_value="99", detector_id="fd_violation"
-        ),
+        fix=CellFix(row=0, column="id", old_value="1", new_value="99", detector_id="fd_violation"),
         reason="bad",
         confidence=1.0,
         provenance="deterministic",
