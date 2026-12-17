@@ -107,15 +107,15 @@ def measure(project: Path, root: Path) -> dict:
     assert after != initial and b"unexpected" not in after
     revert_transaction(applied.receipt.txn_id, search_root=root)
     assert path.read_bytes() == initial
-    return dict(
-        receipt=digest(observed.model_dump(mode="json")),
-        trace=digest(trace),
-        input_sha=hashlib.sha256(initial).hexdigest(),
-        output_sha=hashlib.sha256(after).hexdigest(),
-        recovered=True,
-        samples_ms=samples,
-        median_ms=statistics.median(samples),
-    )
+    return {
+        "receipt": digest(observed.model_dump(mode="json")),
+        "trace": digest(trace),
+        "input_sha": hashlib.sha256(initial).hexdigest(),
+        "output_sha": hashlib.sha256(after).hexdigest(),
+        "recovered": True,
+        "samples_ms": samples,
+        "median_ms": statistics.median(samples),
+    }
 
 
 if __name__ == "__main__":
