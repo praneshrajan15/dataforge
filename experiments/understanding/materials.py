@@ -45,7 +45,8 @@ def records(wave, seed, period, condition):
 
 def previous(data):
     history = [[u,"member"+u,1, bool(f)] for u,_,_,_,f in data["units"]]
-    history += [["T","total",2,True]]
+    history += [["Portfolio","total",2,True]]
+    assert len({row[0] for row in history})==len(history)
     return history
 
 

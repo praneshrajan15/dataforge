@@ -50,7 +50,7 @@ def expected(ledger,party,period,rev):
             for s,group in groups.items():
                 result["site"+s]=len(group) if by_unit else int(bool(group))
             result["total"]=sum(value for k,value in result.items() if k.startswith("site"))
-            result["priorT"]=int(result["total"]<2)
+            result["priorPortfolio"]=int(result["total"]<2)
             rows.append(([alt,links],result))
     return rows,offers,vault
 

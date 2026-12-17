@@ -29,6 +29,11 @@ jobs:
           git ls-tree HEAD packages/reporting-engine experiments/understanding experiments/continuity dataforge .github/workflows/learned-reports.yml
           wave=$(cat experiments/understanding/wave)
           seed=$(openssl rand -hex 8)
+          # Preserve the first draw on a dedicated fixture repair run.
+          if [[ $wave == repair ]]; then
+            wave=1
+            seed=2e9f1a585e5d0e7e
+          fi
           echo "DRAW $GITHUB_SHA $wave $seed"
           echo "seed=$seed" >> "$GITHUB_OUTPUT"
           echo "wave=$wave" >> "$GITHUB_OUTPUT"

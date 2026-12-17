@@ -38,6 +38,9 @@ def check():
     print("GUARDS rejected omitted world and omitted rule before promotion",proof["distinction"])
     x = context(3,"opened")
     p = solve(x,{})
+    duplicate = deepcopy(x)
+    duplicate["prior"].append(["a","total",2,True])
+    refuse(duplicate,solve(duplicate,{}))
     cache = {p["learning"]["key"]:p["rule"]}
     for text in ("Policy for Group: count sites where present.",
                  "Policy for Group from 2: count sites where present.",
