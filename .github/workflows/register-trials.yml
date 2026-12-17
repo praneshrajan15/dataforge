@@ -27,8 +27,13 @@ jobs:
           set -euo pipefail
           git ls-tree HEAD packages/reporting-engine experiments/understanding experiments/continuity experiments/decision_frontier experiments/registers .github/workflows/register-trials.yml
           round=$(cat experiments/register-round)
-          [[ "$round" = 1 || "$round" = 2 ]]
           seed=$(openssl rand -hex 8)
+          if [[ "$round" = recovery ]]; then
+            round=1
+            seed=dcb78089bc5d89a7
+            echo 'REPLAY original assignments'
+          fi
+          [[ "$round" = 1 || "$round" = 2 ]]
           echo "DRAW $GITHUB_SHA $round $seed"
           echo "seed=$seed" >> "$GITHUB_OUTPUT"
           cases=$(jq -nc --arg w "$round" '[$w+" "+("csv","xlsx","sql","linked")+" "+("catalog","supplied")+" "+("reliable","interrupted")]')
@@ -41,7 +46,7 @@ jobs:
       matrix:
         installation: ${{ fromJSON(needs.freeze.outputs.cases) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -54,6 +59,8 @@ jobs:
             experiments/learned_receipts
             experiments/registers
       - name: Prepare dependencies
+        env:
+          CELL: ${{ matrix.installation }}
         run: |
           set -euo pipefail
           echo "$GITHUB_SHA $ImageVersion"
@@ -61,6 +68,13 @@ jobs:
           python3 -m venv /tmp/report-lab/base
           mkdir /tmp/report-lab/app
           /tmp/report-lab/base/bin/pip download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel ruff==0.16.10
+          if [[ "$CELL" = *" linked "* || "$CELL" = *" xlsx "* ]]; then
+            opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+            sudo apt-get "${opts[@]}" update -qq
+            sudo apt-get "${opts[@]}" install -y --no-install-recommends libreoffice-calc python3-uno
+            /usr/bin/python3 -c 'import uno'
+            soffice --version
+          fi
           /usr/lib/postgresql/16/bin/postgres --version
       - name: Offline controls
         run: |

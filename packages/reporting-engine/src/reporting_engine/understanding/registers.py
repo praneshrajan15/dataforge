@@ -123,3 +123,5 @@ def apply(x, name, payload, allowed):
             x["papers"].append(dict(id=f"{name}_{a}{b}",issuer=entry["issuer"],
                                     at=entry["issued"],text=text))
         require(found==covered,"missing ruling")
+        # Issuance order is independent of acquisition order, including replacements.
+        x["papers"].sort(key=lambda p:(p["at"],p["id"] if p["id"].startswith("book_") else ""))
