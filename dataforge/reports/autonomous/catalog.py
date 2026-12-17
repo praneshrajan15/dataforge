@@ -181,7 +181,11 @@ def roles(names):
         words = set(name.split("_"))
         matches = [key for key, terms in LEXICON.items() if words & terms]
         require(len(matches) == 1 and matches[0] not in result, f"unique meaning for {name}")
-        result[matches[0]] = name
+        role = matches[0]
+        qualifiers = {"units", "cents"} if role == "base" else set()
+        require(len(words & LEXICON[role]) == 1 and words <= LEXICON[role] | qualifiers,
+                f"approved field meaning and unit for {name}")
+        result[role] = name
     return result
 
 
@@ -211,6 +215,8 @@ def observations(docs, day, roster):
     require(("cents" in left["base"].split("_")) != ("units" in left["base"].split("_")),
             "declared monetary unit")
     values = {}
+    require(len({(r["id"],r["event"],r["base"]) for r in parts}) == len(parts),
+            "distinct component identity for repeated amounts")
     for term in terms:
         key = term["id"]
         rows = [r for r in parts if r["id"] == key]

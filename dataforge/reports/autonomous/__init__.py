@@ -9,7 +9,10 @@ autonomous_app = typer.Typer(help="Operate an isolated synthetic reporting insta
 
 
 def dispatch(action: str, workspace: Path, once: bool = False) -> None:
-    from .worker import operate
+    if workspace.parent == Path("/tmp/assurance"):
+        from ..assurance.worker import operate
+    else:
+        from .worker import operate
 
     for result in operate(workspace, action, once):
         typer.echo(json.dumps(result, sort_keys=True))
@@ -43,3 +46,21 @@ def status(workspace: Path) -> None:
 def verify(workspace: Path) -> None:
     """Compare the calendar and issued receipts to fresh consumer reads."""
     dispatch("verify", workspace)
+
+
+@autonomous_app.command()
+def coverage(workspace: Path) -> None:
+    """Compare mandated work with independently discovered publications and receipts."""
+    dispatch("coverage", workspace)
+
+
+@autonomous_app.command()
+def impact(workspace: Path) -> None:
+    """Show the assessment of prior decisions for a synthetic assurance installation."""
+    dispatch("impact", workspace)
+
+
+@autonomous_app.command()
+def explain(workspace: Path) -> None:
+    """Show alternative allocations, dependencies and the smallest missing fact."""
+    dispatch("explain", workspace)

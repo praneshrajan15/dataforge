@@ -1,0 +1,195 @@
+"""Reconcile signed history even when several publications arrived while stopped."""
+
+import time
+
+from cryptography.exceptions import InvalidSignature
+from psycopg.types.json import Jsonb
+
+from .analysis import assess
+from .protocol import (
+    AUDIENCES,
+    authentic,
+    authority,
+    connection,
+    fence,
+    live,
+    must,
+    page,
+    read_formats,
+    retrieve,
+    sha,
+    verify_history,
+)
+
+
+def discover(db, grant):
+    """Coverage comes from the owner calendar, source checkpoint and history together."""
+    moment = live(db,grant,["read","retain"])
+    signed = db.execute("SELECT checkpoint FROM control").fetchone()[0]
+    head = authentic(signed,grant["publisher"])
+    must(head["installation"] == grant["installation"],"checkpoint identity")
+    nav = page(db,grant["root"],grant)
+    if nav["kind"] == "catalog":
+        nav = retrieve(db,grant,nav["distribution"])
+    must(nav["kind"] == "bundle" and sha(nav) == head["digest"],"catalog rollback")
+    index = nav["history"]
+    must(len(index) == head["count"] <= grant["limit"],"missing history")
+    required = sum(at <= moment for at in grant["schedule"])
+    must(len(index) >= required, "publication history incomplete")
+    chain,prev = [],""
+    for revision,ref in enumerate(index,1):
+        event = retrieve(db,grant,ref)
+        must(event["rev"] == revision and event["previous"] == prev
+             and event["at"] == grant["schedule"][revision-1] <= moment,
+             "non-contiguous or future history")
+        chain.append(event)
+        prev = sha(event)
+    return chain
+
+
+def resolve(db, grant, event):
+    must(sha(event["prior"]) == grant["prior_hash"], "authenticated prior decisions")
+    rows = read_formats(db,grant,event)
+    route = event["options"]
+    if event.get("lookup"):
+        live(db,grant,["lookup"])
+        supplement = retrieve(db,grant,event["lookup"])
+        must(supplement["as_of"] == event["as_of"] and supplement["rev"] == event["rev"]
+             and supplement["until"] > live(db,grant),"valid allocation observation")
+        for key,who in supplement["assignment"].items():
+            must(who in route[key], "contradictory assignment")
+            route = {**route,key:[who]}
+    if event.get("withdraws"):
+        must(event["withdraws"] < event["rev"] and any(len(v)>1 for v in route.values()),
+             "reconsider withdrawn assignment")
+    values, explanation = assess(grant,event,rows,route)
+    return {"source":sha(event),"result":values,"basis":explanation}
+
+
+def verify(db, grant, events):
+    rows = db.execute(
+        "SELECT r.revision,r.reader,r.packet,w.packet,r.payload FROM receipts r "
+        "LEFT JOIN witnessed w USING(revision,reader) ORDER BY r.ordinal").fetchall()
+    signed = []
+    observed = {}
+    for revision,reader,ticket,proof,payload in rows:
+        record = authentic(ticket,grant["receiver"])
+        must((record["revision"],record["reader"]) == (revision,reader)
+             and 1 <= revision <= len(events) and record["value"] == sha(payload)
+             and record["source"] == sha(events[revision-1]), "receipt identity")
+        if proof is not None:
+            signed.append((ticket,proof))
+            observed[revision,reader] = record
+    verify_history(grant,signed)
+    return observed
+
+
+def coverage(db,grant,events,action):
+    observed = verify(db,grant,events)
+    required, late, missing, impacted, details = [],[],[],[],[]
+    for event in events:
+        rev = event["rev"]
+        due = event["at"]+grant["sla"]
+        for reader in AUDIENCES:
+            key = rev,reader
+            if reader == "dashboard" and rev < len(events) and key not in observed:
+                continue
+            required.append(key)
+            if key not in observed:
+                missing.append(key)
+            elif observed[key]["at"] > due:
+                late.append(key)
+        if action in ("impact","explain","verify","discover"):
+            plan = resolve(db,grant,event)
+            if action == "impact":
+                impacted.append([rev,event["prior"],plan["result"]["impact"]])
+            elif action in ("explain","discover"):
+                details.append([rev,plan])
+            else:
+                for reader in AUDIENCES:
+                    if (rev,reader) in observed:
+                        must(observed[rev,reader]["value"] == sha(plan["result"]),
+                             "delivered value differs from supported conclusion")
+    return {"coverage":"incomplete" if missing else "complete","required":len(required),
+            "through":len(events),"missing":missing,"late":late,
+            "impact":impacted,"details":details}
+
+
+def submit(db,grant,event,plan,head):
+    rev = event["rev"]
+    with db.transaction():
+        moment = fence(db,grant,rev,"publish")
+        fresh = discover(db,grant)
+        must(fresh[rev-1] == event and len(fresh) == head and
+             resolve(db,grant,event) == plan,"stale dependencies")
+        rights = ["calculate","publish"]
+        if rev < head or moment > event["at"]+grant["sla"]:
+            rights.append("recover")
+        if event.get("withdraws"):
+            rights.append("withdraw")
+        if not grant["pinned"]:
+            rights += ["pause","resume"]
+        live(db,grant,rights)
+        # The immutable request is itself the reservation and execution identity.
+        # No separate debit can survive a failed enqueue.
+        db.execute("INSERT INTO requests VALUES (%s,%s,%s,%s,%s,%s) "
+                   "ON CONFLICT DO NOTHING",
+                   (rev,sha(event),Jsonb(plan["result"]),Jsonb(plan["basis"]),
+                    moment,sha(grant)))
+        recorded = db.execute("SELECT source,result FROM requests WHERE revision=%s",
+                              (rev,)).fetchone()
+        must(recorded == (sha(event),plan["result"]), "unchanged reservation")
+
+
+def reconcile(db,grant,events):
+    observed = verify(db,grant,events)
+    for rev,reader in observed:
+        db.execute("INSERT INTO reconciled VALUES (%s,%s) ON CONFLICT DO NOTHING",(rev,reader))
+    pending = {n for n, in db.execute("SELECT revision FROM requests")}
+    for event in reversed(events):
+        if event["rev"] in pending:
+            continue
+        try:
+            plan = resolve(db,grant,event)
+            submit(db,grant,event,plan,len(events))
+        except (ValueError,KeyError,InvalidSignature) as error:
+            db.execute("INSERT INTO gaps VALUES (%s,%s) ON CONFLICT(revision) "
+                       "DO UPDATE SET reason=excluded.reason", (event["rev"],str(error)))
+            continue
+        db.execute("DELETE FROM gaps WHERE revision=%s",(event["rev"],))
+
+
+def operate(root, action, once=False):
+    with connection(root) as db:
+        grant = authority(db)
+        if action == "activate":
+            with db.transaction():
+                fence(db,grant,0,"activate")
+                must(not discover(db,grant),"activation before publications")
+                db.execute("INSERT INTO activated VALUES (true,%s) ON CONFLICT DO NOTHING",
+                           (sha(grant),))
+            yield {"active":sha(grant)}
+            return
+        if action != "discover":
+            must(db.execute("SELECT digest FROM activated").fetchone() == (sha(grant),),
+                 "original activation")
+        while True:
+            try:
+                with db.transaction():
+                    db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    events = discover(db,grant)
+                    if action != "follow":
+                        view = coverage(db,grant,events,action)
+                        view["holds"] = db.execute("SELECT revision,reason FROM gaps").fetchall()
+                if action != "follow":
+                    yield view
+                    return
+                reconcile(db,grant,events)
+            except (ValueError,KeyError,InvalidSignature) as error:
+                if action != "follow" or once:
+                    yield {"coverage":"unknown","reason":str(error) or "invalid signature"}
+                    return
+            if once:
+                yield {"state":"swept"}
+                return
+            time.sleep(.18)

@@ -125,6 +125,8 @@ def deliver(db, root, grant, release, records, epoch, recovery, strategy):
     with db.transaction():
         moment = eligible(db, root, grant, day, epoch, rights)
         live, _ = crawl(Disk(root/"web"), grant, moment, epoch)
+        require(all(live.get(url) == records[url] for url in release["content"]["links"]),
+                "complete current dependency chain")
         require(select(live, day) == release and parent_seal(db, day) == (previous,parent),
                 "current predecessor and signed source")
         require(not acceptance(db, *key), "no historical execution")
@@ -174,7 +176,9 @@ def reconcile(db, root, grant, release, records, epoch, minute, due, strategy):
         disposition(db,day,rev,"withheld","publisher restoration notice")
         return
     if not accepted:
-        deliver(db, root, grant, release, records, epoch, minute > due, strategy)
+        stalled = db.execute("SELECT 1 FROM reservations WHERE day=%s AND revision=%s",
+                             (day,rev)).fetchone()
+        deliver(db, root, grant, release, records, epoch, minute > due or bool(stalled), strategy)
     else:
         require(accepted[0][2]["release"] == digest(encode({k:v for k,v in release.items() if k != "epoch"})),
                 "fresh immutable revision")
@@ -210,6 +214,15 @@ def sweep(db, root, grant, minute, epoch, strategy=None):
                            "ON CONFLICT DO NOTHING", (day,rev,kind,due))
             if missing:
                 raise Hold(missing)
+            for older in range(1,rev):
+                if acceptance(db,day,older):
+                    seal, values = readback(root,grant,day,older)
+                    with db.transaction():
+                        for kind in grant["readers"]:
+                            db.execute("INSERT INTO observations VALUES(%s,%s,%s,%s,%s,%s) "
+                                       "ON CONFLICT DO NOTHING",
+                                       (day,older,kind,minute,seal,Jsonb(values)))
+                        disposition(db,day,older,"verified")
             reconcile(db,root,grant,release,records,epoch,minute,due,strategy)
         except (Hold, KeyError, ValueError, TypeError) as exc:
             disposition(db,day,rev,"hold",str(exc))
@@ -219,7 +232,7 @@ def sweep(db, root, grant, minute, epoch, strategy=None):
     return {"epoch":epoch,"excluded":excluded}
 
 
-def report(db, root, grant, minute, verify):
+def report(db, root, grant, minute, verify, epoch):
     result, checked, gaps = [], {}, []
     rows = db.execute(
         "SELECT day::text,revision,recipient,due,state,fact,accepted,observed,result,seal "
@@ -228,6 +241,16 @@ def report(db, root, grant, minute, verify):
     expected = {(day,k) for day,_ in calendar(grant,minute) for k in grant["readers"]}
     gaps.extend(sorted(expected - {(r[0], r[2]) for r in rows if r[1] == 1}))
     roster = {(r[0],r[1],r[2]) for r in rows}
+    live,_ = crawl(Disk(root/"web"),grant,minute,epoch)
+    for day,_ in calendar(grant,minute):
+        try:
+            release = select(live,day)
+            v = release["version"]
+            require(type(v) is int and 1 <= v <= 100, "positive version")
+            gaps.extend((day,i,k) for i in range(1,v+1) for k in grant["readers"]
+                        if (day,i,k) not in roster)
+        except Hold as exc:
+            gaps.append((day,str(exc)))
     if verify:
         required = set(db.execute("SELECT day::text,revision,recipient FROM receipts").fetchall())
         for d,v,k in list(roster):
@@ -249,7 +272,7 @@ def report(db, root, grant, minute, verify):
 
 
 def operate(root: Path, action, once=False, strategy=None):
-    with connect(root, action in ("discover","status","verify")) as db:
+    with connect(root, action in ("discover","status","verify","coverage")) as db:
         seen = None
         while True:
             grant, minute, epoch = load(db,root,action)
@@ -265,8 +288,8 @@ def operate(root: Path, action, once=False, strategy=None):
                     except Hold as exc:
                         result[day] = str(exc)
                 yield {"assessment":result, "excluded":excluded}
-            elif action in ("status","verify"):
-                yield report(db,root,grant,minute,action == "verify")
+            elif action in ("status","verify","coverage"):
+                yield report(db,root,grant,minute,action == "verify",epoch)
             elif action == "follow":
                 if epoch != seen:
                     yield sweep(db,root,grant,minute,epoch,strategy)
