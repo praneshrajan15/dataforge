@@ -1,0 +1,40 @@
+name: Reconstruct standing report receipts
+on:
+  push:
+    branches: [codex/standing-report-repair]
+    paths:
+      - .github/workflows/standing-audit.yml
+      - experiments/standing_audit/**
+permissions:
+  contents: read
+jobs:
+  reconstruct:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /experiments/standing_audit/
+            /experiments/standing_reports/publisher.py
+            /experiments/standing_reports/seal.sha256
+      - name: Confirm frozen sources and prepare isolated dependencies
+        run: |
+          echo "$GITHUB_SHA $ImageVersion"
+          digest=$(git ls-tree -r HEAD -- dataforge pyproject.toml experiments/report_repair experiments/standing_reports tests/reports/cases/weekly/history.json .github/workflows/standing-reports.yml | grep -v 'experiments/standing_reports/seal.sha256$' | sha256sum | cut -d' ' -f1)
+          echo "FINGERPRINT $digest"
+          test "$digest" = "$(cat experiments/standing_reports/seal.sha256)"
+          test "$digest" = "1c6c96fba0b8455ace59f9bd54dd6ebb5df16fb2cfede4f79e8d2146649a2620"
+          python3 -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install --no-cache-dir --disable-pip-version-check cryptography==51.0.1 openpyxl==3.1.5 ruff==0.16.10
+      - name: Replay published evidence against recorded receipts
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PYTHONPATH="$PWD/experiments/standing_reports" \
+            PATH="$RUNNER_TEMP/audit/bin:/usr/bin:/bin" python -u experiments/standing_audit/reconstruct.py
+      - name: Check audit code
+        if: always()
+        run: "$RUNNER_TEMP/audit/bin/ruff check --isolated experiments/standing_audit"
