@@ -6,6 +6,7 @@ from typing import Annotated
 
 import typer
 
+from dataforge.cli.emit import invoice_repair_result
 from dataforge.invoice_report_repair import reconcile_invoice_report
 
 
@@ -24,6 +25,7 @@ def reconcile_report(
     receipt = reconcile_invoice_report(
         contract,
         state_root=state_root,
+        emit=invoice_repair_result,
         mode="apply" if apply else "preview",
         expected_preview_token=expect_preview_token,
         delivery_token=expect_stage_token,

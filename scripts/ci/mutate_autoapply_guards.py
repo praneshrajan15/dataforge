@@ -521,7 +521,12 @@ MUTANTS: tuple[Mutant, ...] = (
         name="M25-legacy-journal-revert-loses-its-byte-checks",
         target="dataforge/transactions/revert.py",
         old=(
-            "                atomic_write_bytes(source_path, snapshot_path.read_bytes())\n"
+            "                original = snapshot_path.read_bytes()\n"
+            "                if hashlib.sha256(original).hexdigest() != transaction.source_sha256:\n"
+            "                    raise TransactionRevertError(\n"
+            "                        f\"Snapshot failed integrity verification for transaction '{txn_id}'.\"\n"
+            "                    )\n"
+            "                atomic_write_bytes(source_path, original)\n"
             "                reverted_sha256 = sha256_file(source_path)\n"
             "                if reverted_sha256 != transaction.source_sha256:\n"
             "                    atomic_write_bytes(source_path, current_bytes)\n"

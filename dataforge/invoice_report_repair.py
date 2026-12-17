@@ -15,6 +15,7 @@ from dataforge.cli.emit import invoice_repair_result
 from dataforge.invoice_reconciliation import (
     _DIGEST,
     InvoiceKey,
+    InvoiceReconciliationReceipt,
     InvoiceSourceAuthorization,
     Mode,
     _reconcile_invoice_csv,
@@ -204,6 +205,9 @@ def reconcile_invoice_report(
     contract: Path,
     *,
     state_root: Path,
+    emit: Callable[
+        [InvoiceReconciliationReceipt, InvoiceSourceAuthorization | None], dict[str, Any]
+    ] = invoice_repair_result,
     mode: Mode = "preview",
     expected_preview_token: str | None = None,
     allow_path: Callable[[Path], Path] | None = None,
@@ -283,7 +287,7 @@ def reconcile_invoice_report(
             output = result.model_dump(mode="json")
             output.update(status="confirmed", code="already_matches", reason="The stage matches.")
         else:
-            output = invoice_repair_result(result, authority)
+            output = emit(result, authority)
         output.update(
             report_id=policy.report_id,
             authorization_sha256=review.authorization,

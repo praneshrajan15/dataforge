@@ -20,6 +20,7 @@ jobs:
             scripts/ci/energy
             scripts/ci/actual
             scripts/ci/payment_schedule
+            tests/support
             tests/integration
             tests/regression
             tests/fixtures/bench/energy

@@ -752,18 +752,11 @@ export function verifyStatement(
         !Array.isArray(entry) ||
         entry.length !== 2 ||
         typeof entry[0] !== "string" ||
-        typeof entry[1] !== "number" ||
         !Number.isInteger(entry[1]) ||
-        entry[1] < 1
+        entry[1] < 1 ||
+        counts.has(entry[0])
       ) {
-        witnessProblems.push(
-          `${label}: value_digests entries must be [digest_str, positive_int] pairs`,
-        );
-        entryProblem = true;
-        break;
-      }
-      if (counts.has(entry[0])) {
-        witnessProblems.push(`${label}: duplicate value_digests entry for ${entry[0]}`);
+        witnessProblems.push(`${label}: invalid or duplicate witness entry`);
         entryProblem = true;
         break;
       }
@@ -935,7 +928,7 @@ export async function verifyDsseSignature(
     );
   } catch {
     return {
-      check: check("signature", false, "public key must be 32 raw Ed25519 bytes"),
+      check: check("signature", false, "invalid Ed25519 key"),
       statement: null,
     };
   }
@@ -1029,7 +1022,7 @@ export async function verifyAttestation(
     const sigFail = check(
       "signature",
       false,
-      "public key supplied, but document is an unsigned bare Statement (not a DSSE envelope)",
+      "signed envelope required",
     );
     return {
       ok: false,
