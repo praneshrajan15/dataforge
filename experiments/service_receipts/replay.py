@@ -110,7 +110,7 @@ def replay(path, expected_sha, wave):
     draw, records = _read(path)
     assert draw[:2] == [expected_sha, str(wave)]
     print("REPLAY", *draw)
-    totals = defaultdict(Counter)
+    totals, editions = defaultdict(Counter), defaultdict(Counter)
     commitments, seeds, roots, structures = {}, set(), set(), set()
     expected = set(product(("csv","sql","xlsx","linked"), ("catalog","supplied"),
                            ("cold","prepared"), ("engine","incumbent")))
@@ -128,6 +128,7 @@ def replay(path, expected_sha, wave):
         roots.add(root)
         with redirect_stdout(io.StringIO()):
             counts = audit(r, make)
+        counts = Counter(counts)
         commitment = counts.pop("commitment")
         assert commitment == commitments.setdefault(label, commitment)
         assert counts["missed"] == counts["regret"] == 0
@@ -144,6 +145,14 @@ def replay(path, expected_sha, wave):
                 print("OPERATOR", wave, wire(view).decode())
             worlds = moves[-1][1]["worlds"]
             policy = {tuple(w[:4]) for w in worlds}
+            row = editions[arm, n]
+            row["reads"] += len(answers)
+            row["exact_keys"] += sum(d["state"] == "exact" for d in view["results"].values())
+            row["changed"] += sum(v == [1] for v in seen["body"]["prior"].values())
+            row["unchanged"] += sum(v == [0] for v in seen["body"]["prior"].values())
+            row["one_policy"] += int(len(policy) == 1)
+            row["all_exact"] += int(all(d["state"] not in ("undefined", "unresolved")
+                                        for d in view["results"].values()))
             counts["one_policy" if len(policy)==1 else "multiple_policies"] += 1
             counts["one_world" if len(worlds)==1 else "multiple_worlds"] += 1
             counts["uncertain_prior_late"] += sum(len(v)!=1 or v==[None]
@@ -173,6 +182,8 @@ def replay(path, expected_sha, wave):
     print("INCIDENTS", wave, len(seeds), "initial graph shapes", len(structures), structure(wave))
     for (arm,k), counts in sorted(totals.items()):
         print("AGGREGATE", wave, arm, k, wire(counts).decode())
+    for (arm,n), counts in sorted(editions.items()):
+        print("EDITION", wave, arm, n, wire(counts).decode())
     return structures
 
 
