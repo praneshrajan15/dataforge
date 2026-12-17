@@ -15,6 +15,7 @@ from ..service_media import observe, render
 from .admission import certify
 from .grids import intake
 from .evidence import lineage
+from . import registers
 
 
 def seal(value):
@@ -49,6 +50,7 @@ def dependencies(papers, party, month, issuers):
 
 def inventory(db,grant,pin,now):
     head, papers, sources, ids = "", [], {}, set()
+    directories = {}
     rev = sum(t<=now for t in grant["calendar"])
     require(rev>0,"before first publication")
     rows = db.execute("SELECT rev,packet,files FROM publications ORDER BY rev").fetchall()
@@ -58,6 +60,9 @@ def inventory(db,grant,pin,now):
         require(n==expected==item["rev"] and item["at"]==grant["calendar"][n-1]
                 and item["grant"]==pin and item["previous"]==head and item["files"]==digest(files)
                 and item["complete"] is True,"changed publication")
+        if "registers" in grant:
+            require(grant.get("objective")=="protected-v1","missing investigation mandate")
+            directories[item["at"]]=registers.verify_directory(item,grant)
         for paper in item["instruments"]:
             require(paper["id"] not in ids and paper["at"]==item["at"],"unsealed instrument")
             ids.add(paper["id"])
@@ -72,7 +77,7 @@ def inventory(db,grant,pin,now):
         require(read(pointer,grant["publisher"])==dict(head=head,grant=pin),"stale catalog")
     else:
         require(grant["start"]=="supplied","unsupported path")
-    return rev,head,sources,papers
+    return rev,head,sources,papers,directories
 
 
 def archive(db,grant,pin):
@@ -99,7 +104,7 @@ def arrivals(x,offer):
     return arrival
 
 
-def snapshot(db,grant,sources,papers,now,party,month,task):
+def snapshot(db,grant,sources,papers,now,party,month,task,directories):
     n,item,files=sources[month]
     tables=intake(db,n,files,grant["formats"])
     raw=dict(item["materials"],tables=tables)
@@ -120,15 +125,23 @@ def snapshot(db,grant,sources,papers,now,party,month,task):
         x["objective"]=grant["objective"]
     offers={o["id"]:o for o in x["menu"]}
     require(len(offers)==len(x["menu"]),"ambiguous offer")
+    allowed={}
+    if directories:
+        entries=registers.scope(directories[now],party,month)
+        allowed=registers.prepare(x,entries,item["raw"])
     for seq,packet in db.execute("SELECT seq,packet FROM answers WHERE task=%s ORDER BY seq",(task,)):
         a=read(packet,grant["broker"])
+        require(seq==len(x["answers"])+len(x.get("acquired",{})) and a["before"]==digest(x)
+                and a["task"]==task and a["db"]==grant["db"],"invalid reply")
+        if a["id"] in allowed:
+            registers.apply(x,a["id"],a["reply"],allowed)
+            continue
         offer=offers[a["id"]]
-        require(seq==len(x["answers"]) and a["before"]==digest(x) and a["task"]==task
-                and a["db"]==grant["db"] and a["reply"] in ("yes","no","unknown"),"invalid reply")
+        require(a["reply"] in ("yes","no","unknown"),"invalid reply")
         x["now"]=arrivals(x,offer)
         x["budget"]-=offer["cost"]
         x["answers"][a["id"]]=a["reply"]
-    return x,offers
+    return x,offers,allowed
 
 
 def observe_once(db,grant,task,history):
@@ -161,7 +174,7 @@ def transact(db,request):
         db.execute("UPDATE mandate SET pin=%s",(digest(authority),))
         return {"active":True}
     require(pin==digest(authority),"mandate changed")
-    rev,head,sources,papers=inventory(db,grant,pin,now)
+    rev,head,sources,papers,directories=inventory(db,grant,pin,now)
     latest,cache,history=archive(db,grant,pin)
     task=request.get("task")
     if action=="observe":
@@ -174,9 +187,12 @@ def transact(db,request):
             party,period=t["key"].split("/")
             at=grant["calendar"][t["rev"]-1]
             applicable=[p for p in papers if p["at"]<=at]
-            x,_=snapshot(db,grant,sources,applicable,at,party,int(period),label)
+            x,_,_=snapshot(db,grant,sources,applicable,at,party,int(period),label,directories)
             missing={}
             witnesses=certify(x,proof,memory,explain=True,records=missing)
+            if directories:
+                missing["registers"]=x["acquired"]
+                missing["bindings"]=x["bindings"]
             if grant["retain"] and len(proof["rule"]["masks"])==1:
                 memory[proof["learning"]["key"]]=proof["rule"]
             observed=db.execute("SELECT ticket FROM observed WHERE task=%s",(label,)).fetchone()
@@ -193,6 +209,10 @@ def transact(db,request):
             key=f"{party}/{month}"
             relevant=dependencies(papers,party,month,issuers)
             basis=digest([item["raw"],relevant])
+            if directories:
+                entries=registers.scope(directories[now],party,month)
+                active=sorted(k for k,d in entries.items() if d["issued"]<=now<d["expires"]-grant["limits"][0])
+                basis=digest([basis,entries,active])
             previous=latest.get(key,{})
             if not previous or previous["body"]["basis"]!=basis:
                 pending[f"{key}/{rev}"]=party,month,basis,previous
@@ -200,20 +220,30 @@ def transact(db,request):
         return sorted(pending)
     require(task in pending,"duplicate or no obligation")
     party,month,basis,previous=pending[task]
-    x,offers=snapshot(db,grant,sources,papers,now,party,month,task)
+    x,offers,allowed=snapshot(db,grant,sources,papers,now,party,month,task,directories)
     context=dict(head=head,db=grant["db"],task=task,previous=digest(previous),
                  evidence=digest(x),cache=digest(cache),edit=edit)
     if action=="snapshot":
         return dict(context=context,input=x,memory=cache)
     require(request["context"]==context and not edit,"stale proposal or protected edit")
     if action=="ask":
-        offer=offers[request["id"]]
-        arrivals(x,offer)
-        if "objective" in grant:
-            require(x["now"]+offer["delay"]<=x["decision_due"],"late evidence")
-        reply,=db.execute("SELECT reply FROM vault WHERE task=%s AND id=%s",(task,offer["id"])).fetchone()
-        packet=seal(dict(task=task,id=offer["id"],reply=reply,before=digest(x),db=grant["db"]))
-        db.execute("INSERT INTO answers VALUES(%s,%s,%s)",(task,len(x["answers"]),Jsonb(packet)))
+        name=request["id"]
+        before=digest(x)
+        seq=len(x["answers"])+len(x.get("acquired",{}))
+        if name in allowed:
+            require(name not in x["acquired"] and x["budget"]>0 and x["now"]<x["decision_due"]
+                    and now+x["now"]+1<grant["until"],"unauthorized register read")
+        else:
+            offer=offers[name]
+            end=arrivals(x,offer)
+            require(now+end<grant["until"] and ("objective" not in grant or end<=x["decision_due"]),
+                    "late evidence")
+        reply,=db.execute("SELECT reply FROM vault WHERE task=%s AND id=%s",(task,name)).fetchone()
+        if name in allowed:
+            reply=json.loads(reply)
+            registers.apply(x,name,reply,allowed)
+        packet=seal(dict(task=task,id=name,reply=reply,before=before,db=grant["db"]))
+        db.execute("INSERT INTO answers VALUES(%s,%s,%s)",(task,seq,Jsonb(packet)))
         return packet
     effect="correct" if previous else "issue"
     require(action=="publish" and effect in grant["actions"][party] and month in grant["periods"]
@@ -239,7 +269,7 @@ def operate(path,request):
     try:
         with connect(path) as db, db.transaction():
             return transact(db,request)
-    except (InvalidSignature,ValueError,TypeError,IndexError,KeyError,AttributeError) as error:
+    except (InvalidSignature,ValueError,TypeError,IndexError,KeyError,AttributeError,OverflowError) as error:
         return {"refused":str(error) or "invalid signature"}
 
 

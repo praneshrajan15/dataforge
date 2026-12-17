@@ -8,6 +8,7 @@ done
 install -m 444 experiments/continuity/incumbent.py "$base/incumbent/"
 install -m 444 experiments/understanding/maintained.py "$base/incumbent/"
 install -m 444 experiments/decision_frontier/rival.py "$base/incumbent/"
+install -m 444 experiments/registers/warehouse.py "$base/incumbent/"
 chmod 700 "$PWD"
 chown root:engine "$base/app"
 chmod 750 "$base/app"
@@ -18,7 +19,7 @@ for site in "$base/base"/lib/python*/site-packages/reporting_engine; do
   for f in "$site"/{certify,registry}.py "$site"/__pycache__/{certify,registry}*.pyc; do
     if test -f "$f"; then chmod 600 "$f"; chown root "$f"; fi
   done
-  for f in "$site"/understanding/{discover,investigation}.py "$site"/understanding/__pycache__/{discover,investigation}*.pyc; do
+  for f in "$site"/understanding/{discover,investigation,search}.py "$site"/understanding/__pycache__/{discover,investigation,search}*.pyc; do
     if test -f "$f"; then chown root:engine "$f"; chmod 640 "$f"; fi
   done
   # Share only the independent service implementation between peer services.
@@ -26,7 +27,7 @@ for site in "$base/base"/lib/python*/site-packages/reporting_engine; do
   for role in recipient observer broker; do usermod -aG readers "$role"; done
   chown root:readers "$site"/{certify,registry}.py
   chmod 640 "$site"/{certify,registry}.py
-  for f in "$site"/understanding/{admission,receiver}.py "$site"/understanding/__pycache__/{admission,receiver}*.pyc; do
+  for f in "$site"/understanding/{admission,receiver,registers}.py "$site"/understanding/__pycache__/{admission,receiver,registers}*.pyc; do
     if test -f "$f"; then chown root:readers "$f"; chmod 640 "$f"; fi
   done
 done
@@ -37,4 +38,9 @@ pg initdb -U root -D "$base/db" --auth-local=peer --auth-host=reject >/dev/null
 pg pg_ctl -D "$base/db" -l "$base/db/log" -o "-k $PGHOST -h ''" -w start
 trap 'pg pg_ctl -D "$base/db" -m fast -w stop' EXIT
 psql -X -v ON_ERROR_STOP=1 -d postgres -c 'CREATE ROLE observer LOGIN; CREATE ROLE recipient LOGIN; CREATE ROLE broker LOGIN;'
-PYTHONPATH=experiments/decision_frontier:experiments/learned_receipts:experiments/understanding:experiments/continuity python -B -u experiments/registers/probe.py "$@"
+export PYTHONPATH=experiments/decision_frontier:experiments/learned_receipts:experiments/understanding:experiments/continuity
+if [ "$1" = probe ]; then
+  python -B -u experiments/registers/probe.py
+  set -- practice 1 csv catalog interrupted
+fi
+python -B -u experiments/registers/lab.py "$@"

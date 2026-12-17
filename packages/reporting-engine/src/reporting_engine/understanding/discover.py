@@ -86,7 +86,7 @@ def _row(rule, mask, data, links):
     return row
 
 
-def solve(x: dict, memory: dict) -> dict:
+def solve(x: dict, memory: dict, *, _initial=False) -> dict:
     """Return a request, a precise hold or a checkable proof for one obligation."""
     try:
         if len(x["menu"])>6 or len(x["tables"])>6:
@@ -116,6 +116,8 @@ def solve(x: dict, memory: dict) -> dict:
             data = dict(units=units, parents=parents, edges=[list(e) for e in sorted(edges)], end=x["end"])
             matches = _assignments(data)
             for links in matches:
+                if any({u:p for p,u in links}.get(k)!=v for k,v in x.get("bindings",{}).items()):
+                    continue
                 tests = {o["id"]:any(p == o["test"][0] and o["test"][1] in (u,"*")
                                      for p,u in links) for o in x["menu"]}
                 for mask in rule["masks"]:
@@ -131,7 +133,15 @@ def solve(x: dict, memory: dict) -> dict:
             return {"hold":"conflict"}
         states = list(worlds.values())
         choices = sorted((o for o in x["menu"] if o["id"] not in x["answers"]),key=lambda o:o["id"])
-        if "objective" in x:
+        if _initial:
+            return list(unfiltered.values()),units,rule
+        if x.get("directory"):
+            from .search import choose
+            start=dict(x,answers={},bindings={},acquired={},now=0,budget=2,
+                       papers=[p for p in x["papers"] if not p["id"].startswith("book_")])
+            pool,original,policy=solve(start,memory,_initial=True)
+            ask=choose(x,pool,original,policy,states[0])
+        elif "objective" in x:
             from .investigation import next_read, plan
             ask = next_read(x, plan(x,list(unfiltered.values())))
         else:

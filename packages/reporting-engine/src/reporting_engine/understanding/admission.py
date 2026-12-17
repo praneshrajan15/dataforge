@@ -189,6 +189,8 @@ def certify(x: dict, proposal: dict, memory: dict, *, explain=False, records=Non
         plans.append(wire(plan))
         data = dict(units=units,parents=parents,end=x["end"],edges=edges)
         for assignment in _match(data,predicates):
+            if any({u:p for p,u in assignment}.get(k)!=v for k,v in x.get("bindings",{}).items()):
+                continue
             interruption = {u:t for p,u in assignment for q,t,_ in parents if p==q}
             for mask in rule["masks"]:
                 states.add(wire([mask,sorted(assignment)]))
