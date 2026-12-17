@@ -24,6 +24,33 @@ existing interface. The standing extra supplies all Python dependencies.
   continuity, scope and recomputed values. Review the JSON coverage and missing
   fields. Process success alone is insufficient.
 
+## Investigation workspaces
+
+The hosted launcher reserves names beginning with `inquiry` under
+`/tmp/assurance` for installations with signed register access. Activate once.
+Only `follow` can request new register observations. A single sweep can return
+with an outstanding request. Run the continuous worker to accept the signed
+answer and select any further reads. Keep the same database after a restart.
+
+Use `discover` to read the available registers and conditional dependencies.
+Use `explain` to inspect observations, the remaining alternatives and the
+smallest set of facts that distinguishes amounts. A fact can be needed for
+certainty and still be unavailable or outside the grant. Check `limitations`
+before interpreting `smallest_outstanding`.
+
+The worker considers at most eight components and eight binary predicates.
+It maximizes guaranteed prior conclusions by deadline, then exact successor
+amounts, then minimizes worst-case cost and read count. A conditional rule
+chooses between two approved alternatives using the observed predicate.
+Outputs describe the issued rules and the admitted evidence at that edition.
+
+In `status` and `coverage`, each required row lists revision, reader, deadline
+and observed time. The separate `assessments` list contains individual decision
+deadlines and overdue flags. Complete reader coverage can include a correct
+interval with no exact amount. `verify` replays the retained evidence and the
+strategy certificate in a read-only transaction. An unknown result or a missing
+observation must remain open.
+
 ## Data and delivery
 
 The owner specifies business time, known prior decisions, permitted successors,
