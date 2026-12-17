@@ -219,3 +219,42 @@ class TestImpossibleHistoriesAreWithheld:
 
         assert report.verdict is not TransactionAuditVerdict.VERIFIED
         assert report.errors
+
+
+def test_created_cannot_claim_its_own_completion(tmp_path: Path) -> None:
+    log_path, _ = _created_log(tmp_path)
+    record = json.loads(log_path.read_bytes())
+    record["transaction"].update(applied=True, post_sha256=_sha256_bytes(_SOURCE_BYTES))
+    record["event_sha256"] = _event_sha256(record)
+    log_path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    assert (
+        verify_transaction_log(TXN_ID, log_path=log_path).verdict
+        == TransactionAuditVerdict.TAMPERED
+    )
+
+
+def test_corrupt_journal_fields_never_escape_the_audit(tmp_path: Path) -> None:
+    log_path, _ = _created_log(tmp_path)
+    created = json.loads(log_path.read_bytes())
+    for override in (
+        {"schema_version": []},
+        {"event_type": []},
+        {"event_index": False},
+        {"transaction": {"txn_id": TXN_ID}},
+        {"schema_name": "other"},
+    ):
+        bad = {**created, **override}
+        bad["event_sha256"] = _event_sha256(bad)
+        log_path.write_text(json.dumps(bad) + "\n", encoding="utf-8")
+        report = verify_transaction_log(TXN_ID, log_path=log_path)
+        assert report.verdict in (
+            TransactionAuditVerdict.MALFORMED,
+            TransactionAuditVerdict.TAMPERED,
+        )
+    duplicate = '{"event_index":1,' + json.dumps(created)[1:]
+    for payload in (duplicate.encode(), b'{"schema_version":2,"text":"\xff'):
+        log_path.write_bytes(payload)
+        assert (
+            verify_transaction_log(TXN_ID, log_path=log_path).verdict
+            == TransactionAuditVerdict.MALFORMED
+        )

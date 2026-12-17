@@ -456,6 +456,27 @@ def test_apply_failure_restores_original_bytes(
     assert csv_path.read_bytes() == source_bytes
 
 
+def test_append_failure_preserves_later_human_edits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    csv_path = tmp_path / "premised.csv"
+    table = _write_premised_csv(csv_path)
+    source_bytes = csv_path.read_bytes()
+    human_edit = source_bytes.replace(b"1,MA,boston", b"1,MA,cambridge")
+    assert human_edit != source_bytes
+
+    def fail_append(*args: object, **kwargs: object) -> None:
+        csv_path.write_bytes(human_edit)
+        raise OSError("journal append failed")
+
+    monkeypatch.setattr("dataforge.engine.repair.append_applied_event", fail_append)
+    with pytest.raises(TransactionApplyError, match="changed"):
+        apply_transaction(csv_path, [_premised_fix(table)], source_bytes)
+    assert csv_path.read_bytes() == human_edit
+    (snapshot,) = (tmp_path / ".dataforge" / "snapshots").glob("*.bin")
+    assert snapshot.read_bytes() == source_bytes
+
+
 def test_source_path_lock_times_out_and_reuses_an_unheld_guard(tmp_path: Path) -> None:
     csv_path = tmp_path / "amounts.csv"
     _write_repairable_csv(csv_path)

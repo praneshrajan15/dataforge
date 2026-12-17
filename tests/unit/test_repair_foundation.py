@@ -91,7 +91,12 @@ def test_witness_rejects_bool_negative_and_duplicate_counts() -> None:
 
 def test_find_transaction_log_rejects_globs_and_traversal(tmp_path: Path) -> None:
     from dataforge import ExternalFix, VerifyAndApplyRequest, verify_and_apply
-    from dataforge.transactions.log import TransactionLogError, find_transaction_log
+    from dataforge.transactions.log import (
+        TransactionLogError,
+        find_transaction_log,
+        snapshot_path_for,
+        transaction_log_path_for,
+    )
 
     csv_path = tmp_path / "data.csv"
     csv_path.write_text("id,score\n1,10\n", encoding="utf-8")
@@ -110,6 +115,9 @@ def test_find_transaction_log_rejects_globs_and_traversal(tmp_path: Path) -> Non
     for bad_id in ("*", "txn-*", "../escape", "a/b", "txn?1", "txn[0]", ".."):
         with pytest.raises(TransactionLogError, match="Invalid transaction identifier"):
             find_transaction_log(bad_id, search_root=tmp_path)
+        for location in (snapshot_path_for, transaction_log_path_for):
+            with pytest.raises(TransactionLogError, match="Invalid transaction identifier"):
+                location(csv_path, bad_id)
 
 
 def test_audit_detects_corrupted_snapshot_as_unrevertible(tmp_path: Path) -> None:

@@ -135,3 +135,31 @@ class TestTheJournalStaysReadable:
         lines = log_path.read_text(encoding="utf-8").splitlines()
 
         assert len(lines) == 3
+
+
+def test_sync_failure_does_not_roll_back_a_visible_revert(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataforge.transactions.log import TransactionLogError, load_transaction, sha256_bytes
+    from dataforge.transactions.revert import revert_transaction
+
+    transaction = _transaction(tmp_path).model_copy(
+        update={"source_sha256": sha256_bytes(_SOURCE_BYTES)}
+    )
+    source = Path(transaction.source_path)
+    log = append_created_transaction(transaction)
+    source.write_bytes(_SOURCE_BYTES.replace(b"1020", b"102"))
+    append_applied_event(log, TXN_ID, sha256_bytes(source.read_bytes()))
+    real_sync = os.fsync
+
+    def fail_journal_sync(fd: int) -> None:
+        if os.path.samestat(os.fstat(fd), log.stat()):
+            raise OSError("sync interrupted")
+        real_sync(fd)
+
+    monkeypatch.setattr(os, "fsync", fail_journal_sync)
+    with pytest.raises(TransactionLogError, match="durability"):
+        revert_transaction(TXN_ID, search_root=tmp_path)
+    assert load_transaction(log).reverted_at is not None
+    assert source.read_bytes() == _SOURCE_BYTES
+    assert Path(transaction.source_snapshot_path).read_bytes() == _SOURCE_BYTES
