@@ -2,6 +2,7 @@ name: Independent repair foundation
 on:
   push:
     branches: [codex/independent-repair-foundation]
+    paths-ignore: [".github/workflows/historical-repairs.yml", "docs/evidence/foundation/**"]
 permissions:
   contents: read
 jobs:

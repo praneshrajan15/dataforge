@@ -1,0 +1,213 @@
+name: Replay isolated historical counterexamples
+on:
+  push:
+    branches: [codex/independent-repair-foundation]
+    paths: ['.github/workflows/historical-repairs.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: cca83112407dc9a278d28d1d51ff1e2baa6046a3
+          sparse-checkout: |
+            dataforge
+            scripts/ci/energy
+            scripts/ci/actual
+            scripts/ci/payment_schedule
+            tests/integration
+            tests/regression
+            tests/fixtures/bench/energy
+            tests/fixtures/duplicate_import
+            tests/fixtures/payment_schedule
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install . pytest pytest-xdist pytest-asyncio numpy==2.2.6 scipy==1.15.3 pandas==2.3.3 networkx==3.5
+      - name: Check ambiguous allocation, split payees and edits after synchronization
+        run: >-
+          python -m pytest -o addopts='' -q tests/integration/test_duplicate_import.py
+          tests/integration/test_payment_schedule.py tests/integration/test_duplicate_payee.py
+          tests/integration/test_payee_readback.py
+      - name: Retain the negative annual linkage result and challenge ambiguous sets
+        if: success() || failure()
+        run: |
+          python -m unittest discover -s tests/regression -p test_annual_crosswalk_result.py -v
+          python -m unittest discover -s tests/integration -p test_energy_links.py -v
+  appointments:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 0000d0b6a0b7cba1bc9bbf50f17aebb5bf619d43
+          sparse-checkout: tests/commitments
+      - name: Prepare tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install --disable-pip-version-check \
+            'psycopg[binary]>=3.2,<4' 'pytest>=8,<10' 'ruff>=0.16.2,<0.17' 'mypy>=1.18,<3'
+          test -x /usr/lib/postgresql/16/bin/initdb
+      - name: Replay without network or inherited credentials
+        working-directory: tests/commitments
+        run: |
+          echo "$GITHUB_SHA"
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" \
+            --clear-groups --no-new-privs env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" \
+            GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+            PATH="$RUNNER_TEMP/env/bin:/usr/lib/postgresql/16/bin:/usr/bin:/bin" bash run.sh
+      - name: Check isolated sources
+        if: always()
+        run: |
+          "$RUNNER_TEMP/env/bin/ruff" check tests/commitments
+      - name: Type check
+        if: always()
+        run: |
+          cd tests/commitments
+          "$RUNNER_TEMP/env/bin/mypy" --config-file=/dev/null --explicit-package-bases --check-untyped-defs .
+  delta:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        deltalake: ["1.6.6", "1.7.0"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: be9fddb90cef521629c8d16927c9d63903d04be8
+          sparse-checkout: scripts/delta_merge_trial
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.9"
+      - name: Install the pinned Windows wheels
+        shell: pwsh
+        env:
+          DELTALAKE_VERSION: ${{ matrix.deltalake }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory evidence | Out-Null
+          $locks = 'scripts/delta_merge_trial'
+          python -m pip --isolated install --index-url https://pypi.org/simple/ --only-binary=:all: --require-hashes --report evidence/install.json -r "$locks/windows-requirements.txt" -r "$locks/deltalake-$env:DELTALAKE_VERSION.txt"
+          python -m pip check
+      - name: Reopen the affected and workaround merges
+        run: python -I scripts/delta_merge_trial/replay.py evidence/replay.json
+      - name: Check the independent expected outcomes
+        run: python -I scripts/delta_merge_trial/grade.py evidence/replay.json
+      - name: Compare the native check and review command
+        run: python -m scripts.delta_merge_trial.compare evidence/replay.json evidence/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: delta-merge-${{ matrix.deltalake }}
+          path: evidence/
+          if-no-files-found: error
+  clickpy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PROBE_IMAGE: clickhouse/clickhouse-server@sha256:bc33a0f45c561bb17041fe3c2ee7710ccf5c7f15a5dba377bbf0bc6857ec60d2
+      CLICKPY_COMMIT: 9476c90241dd089327b54c8f37315caf48b7d6df
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: a411166cf0b0b0d865b629fdb059b76c5d6cb75a
+          sparse-checkout: scripts/ci/clickpy
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Stage pinned inputs without running upstream scripts
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/query"
+          mkdir -m 755 "$probe"
+          cp scripts/ci/clickpy/{fixture,merge.test}.mjs "$probe"
+          cp "$(command -v node)" "$probe/node"
+          root="https://raw.githubusercontent.com/ClickHouse/clickpy/$CLICKPY_COMMIT"
+          curl --fail --silent --show-error --retry 2 "$root/scripts/create_tables.sh" -o "$probe/create_tables.sh"
+          curl --fail --silent --show-error --retry 2 "$root/src/utils/clickhouse.js" -o "$probe/clickhouse.js"
+          chmod 644 "$probe"/*.mjs "$probe/create_tables.sh" "$probe/clickhouse.js"
+          sha256sum "$probe"/*
+          docker pull "$PROBE_IMAGE"
+      - name: Observe real compaction and native controls on disposable tables
+        run: |
+          set -euo pipefail
+          docker run --detach --name isolated --network none --cpus=2 --memory=4g \
+            --ulimit nofile=262144:262144 \
+            --mount "type=bind,source=$RUNNER_TEMP/query,target=/probe,readonly" "$PROBE_IMAGE"
+          ready=false
+          for attempt in {1..45}; do
+            if docker exec isolated clickhouse-client --host=127.0.0.1 --query 'SELECT 1' 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            docker logs --tail 40 isolated
+            exit 1
+          fi
+          docker exec --user clickhouse --env CLICKPY_SANDBOX=1 --env PROBE_IMAGE \
+            isolated /probe/node --test /probe/merge.test.mjs
+      - name: Retrieve observation record and discard the isolated server
+        if: always()
+        run: |
+          set -euo pipefail
+          trap 'docker rm --force --volumes isolated' EXIT
+          docker cp isolated:/tmp/query-receipt.json query-receipt.json
+          sha256sum query-receipt.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: clickpy-query
+          path: query-receipt.json
+          if-no-files-found: warn
+          retention-days: 7
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PROBE_IMAGE: clickhouse/clickhouse-server@sha256:bc33a0f45c561bb17041fe3c2ee7710ccf5c7f15a5dba377bbf0bc6857ec60d2
+      BROWSER_IMAGE: mcr.microsoft.com/playwright@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: a411166cf0b0b0d865b629fdb059b76c5d6cb75a
+          sparse-checkout: scripts/ci/clickpy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ClickHouse/clickpy
+          ref: 9476c90241dd089327b54c8f37315caf48b7d6df
+          path: reference
+          sparse-checkout: |
+            src
+            public
+            scripts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Read synthetic counts through the production-built dashboard
+        run: bash scripts/ci/clickpy/dashboard.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: clickpy-dashboard
+          path: |
+            ${{ runner.temp }}/dashboard/result/dashboard.json
+            ${{ runner.temp }}/dashboard/result/*.png
+          if-no-files-found: warn
+          retention-days: 7
