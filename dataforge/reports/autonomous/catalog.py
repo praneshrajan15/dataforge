@@ -165,7 +165,7 @@ LEXICON = {
     "base": {"receipts", "takings", "proceeds"},
     "reserve": {"reserve", "retention"},
     "credit": {"allowance", "credit"},
-    "used": {"settled", "included", "absorbed"},
+    "used": {"settled", "included", "absorbed", "pending"},
     "manual": {"override", "amendment"},
     "event": {"voucher", "event"},
     "period": {"asof", "period"},
@@ -205,6 +205,8 @@ def observations(docs, day, roster):
     left, parts = table(docs["observations", None], ("id", "period", "event", "base"), day)
     right, terms = table(docs["ledger", None],
                          ("period", "id", "event", "reserve", "credit", "used", "manual"), day)
+    require(len({"settled", "included", "absorbed", "pending"} &
+                set(right["used"].split("_"))) == 1, "event indicator polarity")
     scale = 100 if "cents" in left["base"].split("_") else 1
     require(("cents" in left["base"].split("_")) != ("units" in left["base"].split("_")),
             "declared monetary unit")

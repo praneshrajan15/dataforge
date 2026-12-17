@@ -117,6 +117,7 @@ def history(seed, readers, practice):
         template = sheet(rng,day,old,gross) if index == 2 and "xlsx" in readers else None
         label = rng.choice(["receipts","takings","proceeds"]) + ("_cents" if cents else "_units")
         series.append({"day": day,"issued": issued,"rows": rows,"unit": unit,"sources": sources,
+                           "pending": not practice and index in (1,5,9),
                            "label": label,"template": template,"nonce": rng.getrandbits(48)})
     return series
 
@@ -133,6 +134,7 @@ class Publisher:
                           "installation": root.name,"roots": [self.start],"origins": ["bureau"],
                           "publishers": {"bureau.invalid":self.author.public_key().public_bytes_raw().hex()},
                           "rules": {"2025-01-01":"net","2025-07-01":"gross"},"template": "current",
+                          "template_sheets": ["Journal","Register","Lines"],
                           "importer": "iso-integer","population": ["lake","pine","mesa","bay"],
                           "mutable": ["lake","pine","mesa"],"protected": ["bay"],"readers": readers,
                           "rights": ["read","retain","calculate","edit","publish","recover","link",
@@ -177,8 +179,10 @@ class Publisher:
                     facts.append({"voucher":row["event"],"asof":day,"branch":row["key"],
                                   label:value+bump})
                 condition = "" if i == 7 and minute < 74 and j == 0 else row["used"]
+                if source["pending"]:
+                    condition = 1-condition
                 ledger.append({"event": row["event"],"period": day,"district": row["key"],
-                                   "retention": row["fee"],"allowance": row["credit"],"settled": condition,
+                                   "retention": row["fee"],"allowance": row["credit"],("pending" if source["pending"] else "settled"): condition,
                                    "override": row["manual"]})
             add("observations",distribution(list(facts[0]),facts[::-1]))
             add("ledger",distribution(list(ledger[0]),ledger))

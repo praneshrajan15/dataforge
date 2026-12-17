@@ -8,9 +8,9 @@ from dataforge.reports.autonomous.language import Program
 from dataforge.reports.autonomous.worker import operate
 
 
-def project(policy, unit):
+def project(policy, unit, pending):
     return Program("base", ("id","period","event"), "sum", unit, int(policy=="gross"),
-                   "open", 1, "nearest"), 1
+                   "closed" if pending else "open", 1, "nearest"), 1
 
 
 if __name__ == "__main__":

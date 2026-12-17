@@ -95,9 +95,9 @@ def sql_result(program, rows, day):
             parts.append(f"('{key}','{day}','{key}',{value})")
         terms.append(f"('{key}','{day}','{key}',{reserve},{credit},{used},{manual})")
     formula = program.formula("SUM(p.amount)::numeric", "t.reserve", "t.credit",
-                              "t.included", "t.amendment")
+                              "t.event_flag", "t.amendment")
     return (f"WITH parts(id,period,event,amount) AS (VALUES {','.join(parts)}), "
-            f"terms(id,period,event,reserve,credit,included,amendment) AS (VALUES {','.join(terms)}) "
+            f"terms(id,period,event,reserve,credit,event_flag,amendment) AS (VALUES {','.join(terms)}) "
             f"SELECT p.id, ({formula})::bigint FROM parts p JOIN terms t USING(id,period,event) "
             f"WHERE p.period='{day}' GROUP BY p.id,t.reserve,t.credit,t.included,t.amendment")
 
@@ -152,6 +152,9 @@ def book_result(raw, program, rows, approved, day):
     source.title = old.worksheets[0].title
     target = book.create_sheet(old.worksheets[1].title)
     names = [c.value for c in old.worksheets[0][1]]
+    if program.adjust == "closed":
+        names[names.index(graph["columns"]["used"])] = "pending"
+        graph["columns"]["used"] = "pending"
     source.append(names)
     target.append([c.value for c in old.worksheets[1][1]])
     index = {role:names.index(label)+1 for role,label in graph["columns"].items()}

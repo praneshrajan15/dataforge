@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import psycopg
+from boundaries import boundaries
 from judge import challenge, demand, grade, oracle
 from publisher import Publisher, history, sha
 
@@ -139,6 +140,7 @@ def run(name, readers, supplied, series, role):
 
 def main():
     challenge()
+    boundaries(admin)
     practice = sys.argv[1] == "practice"
     group = sys.argv[2]
     readers = ["sql","xlsx","csv"] if group=="linked" else [group]

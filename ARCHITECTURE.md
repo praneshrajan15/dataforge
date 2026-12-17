@@ -1,8 +1,15 @@
 # DataForge Architecture
 
-Last updated 14 December 2026.
+Last updated 17 December 2026.
 
 DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
+
+The separate `standing` extra supports the [offline report worker](specs/SPEC_standing_reports.md).
+It uses cryptography for Ed25519 verification, SQLGlot for structural comparison
+of a restricted PostgreSQL projection, openpyxl for reading and writing OOXML,
+and psycopg for transaction isolation and historical readback. Recalculation
+uses the hosted runner's LibreOffice and system UNO interpreter. The worker
+imports these libraries on invocation. It has no HTTP or cloud adapter.
 
 The optional `reports` extra uses psycopg 3 for transactional PostgreSQL COPY,
 versioned import and a separate read-only consumer connection. Its binary extra

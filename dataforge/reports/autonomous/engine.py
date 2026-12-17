@@ -2,7 +2,15 @@
 
 from dataclasses import asdict
 
-from .catalog import authorize, encode, materials, observations, require, specification, unpack
+from .catalog import (
+    authorize,
+    encode,
+    materials,
+    observations,
+    require,
+    specification,
+    unpack,
+)
 from .proof import counterexample, prove
 from .surfaces import (
     book_input,
@@ -22,6 +30,7 @@ def investigate(grant, release, records, strategy=None, render=False):
     require(info["state"] == "open", "release withheld by publisher")
     docs = materials(records, release)
     rows, scale, sources = observations(docs, day, grant["population"])
+    pending = "pending" in sources[1]["used"].split("_")
     dependencies, issued = {}, None
     rights = {"read","retain","calculate","publish","edit"}
     if len(grant["readers"]) > 1:
@@ -41,7 +50,8 @@ def investigate(grant, release, records, strategy=None, render=False):
                         digest(unpack(replacement["body"])) == info["replacement"],
                         "approved replacement edition")
                 migrated, new_layout = book_input(unpack(replacement["body"]), day)
-                require(migrated == original and layout["manual"] == new_layout["manual"],
+                require(migrated == original and layout["manual"] == new_layout["manual"]
+                        and new_layout["sheet"] in grant["template_sheets"],
                         "unchanged authorized template inputs")
                 docs["report", reader] = replacement["body"]
                 layout["replacement"] = new_layout
@@ -57,14 +67,14 @@ def investigate(grant, release, records, strategy=None, render=False):
     authorize(grant, release["issued"], False, *rights)
     if strategy is None:
         from .search import propose
-        program, visited = propose(lambda p: counterexample(p, policy, scale))
+        program, visited = propose(lambda p: counterexample(p, policy, scale, pending))
     else:
-        program, visited = strategy(policy, scale)
-    desired = prove(program, rows, policy, scale)
+        program, visited = strategy(policy, scale, pending)
+    desired = prove(program, rows, policy, scale, pending)
     require(all(issued[k] == desired[k] for k in grant["protected"]), "protected result")
     require(all(v == issued[k] or k in grant["mutable"] for k,v in desired.items()),
             "approved edit population")
-    proof = {"rule": policy, "unit": scale, "fields": sources, "dependencies": dependencies,
+    proof = {"rule": policy, "unit": scale, "pending": pending, "fields": sources, "dependencies": dependencies,
                  "program": asdict(program), "release": digest(encode({k:v for k,v in release.items() if k != "epoch"})), "examined": visited,
                  "inputs": rows, "before": issued, "after": desired, "rights": sorted(rights)}
     if not render:

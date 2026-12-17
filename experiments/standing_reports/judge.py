@@ -75,6 +75,11 @@ def grade(data, expected, readers):
     for d,v,k,t,seal,rows in history:
         demand(correct[d,v,k] == (t,rows), "reader values or time")
         demand(editions.setdefault((d,v),seal) == seal,"mixed editions")
+    late = [r for r in history if r[3] > due[tuple(r[:3])][0]]
+    for delivery in late:
+        earlier = history[:history.index(delivery)]
+        demand(any(d > delivery[0] and k == delivery[2] for d,v,k,*_ in earlier),
+               "newer head must precede archive recovery")
     observations = data["observed"]
     demand(Counter(tuple(r[:3]) for r in observations) == Counter(correct.keys()),"read coverage")
     for d,v,k,t,seal,rows in observations:

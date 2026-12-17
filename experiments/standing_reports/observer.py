@@ -21,8 +21,10 @@ def inspect(conn, day, kind, artifact):
         raw = base64.b64decode(artifact)
         saved = openpyxl.load_workbook(io.BytesIO(raw))
         cells = list(saved.worksheets[1].values)[1:]
+        headers = [c.value for c in saved.worksheets[0][1]]
+        factor = r"\*[A-Za-z]+![A-Z]+[0-9]+\+" if "pending" in headers else r"\*\(1-"
         if not all(isinstance(f,str) and re.match(r"^=ROUND\(",f) and "!" in f
-                   and "*(1-" in f for _,f in cells):
+                   and re.search(factor,f.replace("'", "").replace("$","")) for _,f in cells):
             raise AssertionError("fixed cell")
         cached = openpyxl.load_workbook(io.BytesIO(raw), data_only=True)
         pairs = list(cached.worksheets[1].values)[1:]
@@ -41,7 +43,7 @@ def perturb(conn):
         results = conn.execute("SELECT day,revision,artifact FROM history WHERE recipient='xlsx'")
         for day,rev,body in results:
             book = openpyxl.load_workbook(io.BytesIO(base64.b64decode(body)))
-            source,output = book.worksheets
+            source = book.worksheets[0]
             fields = [c.value for c in source[1]]
             col = fields.index("amendment") + 1
             old = inspect(conn,str(day),"xlsx",body)
@@ -69,7 +71,8 @@ def snapshot(conn):
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         for view, columns in (("history","moment"),("dashboard","0")):
             records = conn.execute(
-                f"SELECT day::text,revision,recipient,{columns},seal,artifact FROM {view}").fetchall()
+                f"SELECT day::text,revision,recipient,{columns},seal,artifact FROM {view} " +
+                ("ORDER BY seq" if view == "history" else "")).fetchall()
             result[view] = [[d,v,k,t,s,inspect(conn,d,k,raw)] for d,v,k,t,s,raw in records]
         result["obligations"] = conn.execute(
             "SELECT day::text,revision,recipient,due,state,fact FROM obligations").fetchall()

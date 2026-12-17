@@ -7,15 +7,15 @@ import z3 as z
 from .catalog import require
 
 
-def expected(row, policy, scale):
+def expected(row, policy, scale, pending=False):
     parts, reserve, credit, used, override = row
     whole, remainder = divmod(sum(parts), scale)
     return (whole + int(2 * remainder >= scale) + override
-            + (0 if used else credit) - (reserve if policy == "gross" else 0))
+            + (credit if bool(used) == pending else 0) - (reserve if policy == "gross" else 0))
 
 
 @lru_cache(maxsize=256)
-def counterexample(program, policy, scale):
+def counterexample(program, policy, scale, pending=False):
     require(policy in ("net", "gross") and scale in (1, 100), "known proof domain")
     require(program.divisor in (1, 100) and program.source in ("base", "reserve")
             and program.adjust in ("open", "all", "closed", "none")
@@ -35,7 +35,7 @@ def counterexample(program, policy, scale):
     proof.set(timeout=2500)
     proof.add(*[z.And(v >= 0, v <= 99999) for v in fields], flag <= 1)
     # A single component is represented by a zero second summand.
-    ref = (2 * (a+b) + scale) / (2*scale) + z.If(flag == 0, credit, 0) + manual
+    ref = (2 * (a+b) + scale) / (2*scale) + z.If(flag == int(pending), credit, 0) + manual
     if policy == "gross":
         ref -= reserve
     raw = a if program.reduce == "first" else a+b
@@ -54,12 +54,12 @@ def counterexample(program, policy, scale):
         return None if program.rounding == "nearest" and program.divisor == scale else False
     x, y, *rest = [proof.model().eval(v).as_long() for v in fields]
     row = [[x,y], *rest]
-    return row, expected(row, policy, scale)
+    return row, expected(row, policy, scale, pending)
 
 
-def prove(program, rows, policy, scale):
-    require(counterexample(program, policy, scale) is None, "valid universal expression")
-    result = {key: expected(row, policy, scale) for key, row in rows.items()}
+def prove(program, rows, policy, scale, pending=False):
+    require(counterexample(program, policy, scale, pending) is None, "valid universal expression")
+    result = {key: expected(row, policy, scale, pending) for key, row in rows.items()}
     require(all(0 <= v == program.evaluate(rows[k]) for k, v in result.items()),
             "nonnegative result and correct evaluator")
     return result

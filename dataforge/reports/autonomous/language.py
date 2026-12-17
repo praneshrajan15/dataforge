@@ -28,4 +28,5 @@ class Program:
         amount = f"ROUND(({base})/{self.divisor},0)"
         if self.deduction:
             amount += "-" + reserve
-        return f"{amount}+{credit}*(1-{used})+{manual}"
+        factor = f"(1-{used})" if self.adjust == "open" else used
+        return f"{amount}+{credit}*{factor}+{manual}"

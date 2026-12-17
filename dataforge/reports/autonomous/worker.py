@@ -150,7 +150,7 @@ def readback(root, grant, day, revision):
         fields = dict(proof["program"])
         fields["join"] = tuple(fields["join"])
         program = Program(**fields)
-        expected = prove(program, proof["inputs"], proof["rule"], proof["unit"])
+        expected = prove(program, proof["inputs"], proof["rule"], proof["unit"], proof["pending"])
         require(expected == proof["after"], "independent projection")
         if "sql" in package:
             require(sql_result(program, proof["inputs"], day) == package["sql"],
@@ -189,8 +189,7 @@ def sweep(db, root, grant, minute, epoch, strategy=None):
     records, excluded = crawl(Disk(root/"web"), grant, minute, epoch)
     for day, tick in reversed(list(calendar(grant, minute))):
         # Both scheduled and catch-up workers contend for the same session lock.
-        if not db.execute("SELECT pg_try_advisory_lock(hashtext(%s))",(day,)).fetchone()[0]:
-            continue
+        db.execute("SELECT pg_advisory_lock(hashtext(%s))",(day,))
         try:
             try:
                 release = select(records, day)
@@ -222,7 +221,13 @@ def report(db, root, grant, minute, verify):
         "FROM obligations LEFT JOIN receipts USING(day,revision,recipient) "
         "LEFT JOIN observations USING(day,revision,recipient,seal) ORDER BY 1,2,3").fetchall()
     expected = {(day,k) for day,_ in calendar(grant,minute) for k in grant["readers"]}
-    gaps.extend(sorted(expected - {(r[0], r[2]) for r in rows}))
+    gaps.extend(sorted(expected - {(r[0], r[2]) for r in rows if r[1] == 1}))
+    roster = {(r[0],r[1],r[2]) for r in rows}
+    if verify:
+        required = set(db.execute("SELECT day::text,revision,recipient FROM receipts").fetchall())
+        for d,v,k in list(roster):
+            required.update((d,i,reader) for i in range(1,v+1) for reader in grant["readers"])
+        gaps.extend(sorted(required - roster))
     for day,rev,reader,due,state,fact,at,observed,values,seal in rows:
         if verify and at is not None:
             if (day,rev) not in checked:
