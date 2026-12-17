@@ -42,7 +42,8 @@ def check():
     for text in ("Policy for Group: count sites where present.",
                  "Policy for Group from 2: count sites where present.",
                  "Waiver refund 3 for Group: count sites where present.",
-                 "Policy for Group from 3: count sites where opened except retired."):
+                 "Policy for Group from 3: count sites where opened except retired.",
+                 "Policy for Group from 3: count sites where (opened."):
         y = deepcopy(x)
         y["papers"].append(paper("B",text,30))
         assert "hold" in solve(y,cache)

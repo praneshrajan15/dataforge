@@ -17,7 +17,10 @@ def _meaning(sentence: str, cases: list) -> list:
                 legal.append(hex(sum(1 << i for i in range(264) if bits & (1 << (i//66)))))
         return sorted(legal)
     require(re.fullmatch(r"[a-z0-9() ]{1,768}",sentence), "outside language")
-    root = ast.parse(sentence, mode="eval").body
+    try:
+        root = ast.parse(sentence, mode="eval").body
+    except SyntaxError:
+        raise ValueError("unaccounted clause") from None
 
     def apply(node):
         if isinstance(node, ast.Name):
