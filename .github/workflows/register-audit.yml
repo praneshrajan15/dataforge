@@ -1,0 +1,58 @@
+name: Replay signed register observations
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths:
+      - .github/workflows/register-audit.yml
+      - experiments/register_check/**
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packages/reporting-engine
+            experiments/continuity
+            experiments/understanding
+            experiments/learned_receipts
+            experiments/decision_frontier
+            experiments/registers
+            experiments/register_check
+      - name: Prepare signed histories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:experiments/continuity/reference.py)" = e7e7e82bf8edbc32362a5cc607f2b56168d43b23
+          test "$(git rev-parse HEAD:experiments/continuity/populations.py)" = 3a20b49914d55dd0f254d71a80286752764cecb8
+          test "$(git rev-parse HEAD:experiments/understanding/materials.py)" = c9f147e3805b6407e5f447b9a092d9685799af5d
+          test "$(git rev-parse HEAD:experiments/understanding/judge.py)" = 45846c0e53add739bd9724c5034957809567ed91
+          test "$(git rev-parse HEAD:experiments/understanding/maintained.py)" = 7105538d723733c84f3a91e580db2d79fd876bc0
+          test "$(git rev-parse HEAD:experiments/decision_frontier)" = 57c00abe99715348af96dd3bd83f5c295ff82736
+          while read -r run sha round; do
+            test "$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json conclusion,headSha --jq '.conclusion + .headSha')" = "success$sha"
+            gh run view "$run" --repo "$GITHUB_REPOSITORY" --log | grep -E 'Z (SEALED|DRAW) ' > "$RUNNER_TEMP/$run.log"
+          done < experiments/register_check/draws
+      - name: Prepare dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' 'setuptools>=75' wheel ruff==0.16.10
+      - name: Rebuild all evidence states offline
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/wheels" \
+            PATH="$RUNNER_TEMP/env/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          pip install ./packages/reporting-engine ruff
+          ruff check --isolated --no-cache --select E9,F experiments/register_check
+          while read -r run sha round; do
+            PYTHONPATH=experiments/registers:experiments/learned_receipts:experiments/understanding:experiments/continuity \
+              python -B -u experiments/register_check/outcomes.py "$HOME/$run.log,$sha,$round"
+          done < experiments/register_check/draws
+          STOP
