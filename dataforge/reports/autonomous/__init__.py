@@ -9,7 +9,9 @@ autonomous_app = typer.Typer(help="Operate an isolated synthetic reporting insta
 
 
 def dispatch(action: str, workspace: Path, once: bool = False) -> None:
-    if workspace.parent == Path("/tmp/assurance"):
+    if workspace.parent == Path("/tmp/assurance") and workspace.name.startswith("inquiry"):
+        from ..investigation.transport import operate
+    elif workspace.parent == Path("/tmp/assurance"):
         from ..assurance.worker import operate
     else:
         from .worker import operate
