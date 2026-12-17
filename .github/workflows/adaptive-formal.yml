@@ -1,0 +1,47 @@
+name: Evidence strategy certificates
+on:
+  push:
+    branches: [codex/adaptive-evidence-investigation]
+    paths:
+      - .github/workflows/adaptive-formal.yml
+      - experiments/adaptive_investigation/reproduce.py
+      - experiments/adaptive_investigation/separation.py
+      - experiments/adaptive_investigation/check_separation.py
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dataforge/
+            /pyproject.toml
+            /README.md
+            /LICENSE
+            /experiments/outcome_assurance/
+            /experiments/adaptive_investigation/
+      - name: Prepare
+        run: |
+          echo "$GITHUB_SHA $ImageVersion"
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install --disable-pip-version-check '.[standing]' ruff==0.16.10
+      - name: Reproduce and independently bound strategies
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PGHOST="$RUNNER_TEMP" PGDATABASE=postgres PGUSER=lab \
+            PATH="$RUNNER_TEMP/env/bin:/usr/lib/postgresql/16/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          cd experiments/adaptive_investigation
+          initdb -U lab -D "$HOME/pg" --auth-local=trust --auth-host=reject >/dev/null
+          pg_ctl -D "$HOME/pg" -l "$HOME/pg.log" -o "-k $PGHOST -h ''" -w start
+          trap 'pg_ctl -D "$HOME/pg" -m fast -w stop' EXIT
+          python -I -u reproduce.py
+          python -I -u separation.py | tee "$HOME/proofs.jsonl"
+          python -I -u check_separation.py < "$HOME/proofs.jsonl"
+          ruff check --isolated reproduce.py separation.py check_separation.py
+          STOP
