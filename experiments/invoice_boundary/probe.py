@@ -168,7 +168,8 @@ def exercise(db, pub: Publisher, green: bool, jobs: list) -> None:
             call([BIN, "verify", LAB], ok=n == 3)
     if green:
         view = call([BIN, "verify", LAB])
-        assert sorted(view["missing"]) == [[3, name] for name in ("archive", "dashboard", "decision")]
+        # The next edition arrived before the held dashboard fell due.
+        assert sorted(view["missing"]) == [[3, "archive"], [3, "decision"]]
         assert db.execute("SELECT count(*) FROM receipts").fetchone() == (24,)
 
 
