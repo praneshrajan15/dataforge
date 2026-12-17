@@ -1,0 +1,831 @@
+{
+  "artifacts": {
+    "foundation-comparison": {
+      "id": 17139312715,
+      "sha256": "46493a38bd1d0681b2ad8d8dbac7c08b65adaccade06ec67aee82a15a9900a2f"
+    },
+    "foundation-ubuntu-24.04": {
+      "id": 17141200446,
+      "sha256": "a91c61c9c073836a00d365f6397942193e2984ab03fb34ff494017ee93d9a08a"
+    },
+    "foundation-windows-2025": {
+      "id": 17141155852,
+      "sha256": "96de4e29797c4b49c57a99c0b83e24e08c1661f0c6f2c55d8e4d151bd68fcaca"
+    },
+    "paired-close": {
+      "id": 17141130493,
+      "sha256": "fd1d9f60f559a98964983a96c4e4db7b8e750665404d814333efc9832805e922"
+    },
+    "release-gate-verdict-1": {
+      "id": 17140241971,
+      "sha256": "83564bb36861c42e67173884d5ad9a2e84613aa3f457b5fa22567141902780ea"
+    }
+  },
+  "baseline": "6bce3540a4933f0d4015e84735de768130290f87",
+  "candidate": {
+    "conclusion": "success",
+    "revision": "af4c2aab2f03690a9ca7b1d87460e5d12e6d9acf",
+    "run_id": 50104458322,
+    "url": "https://github.com/praneshrajan15/dataforge/actions/runs/50104458322"
+  },
+  "ci": {
+    "attestation_conformance": [
+      "Python",
+      "TypeScript",
+      "Java 17"
+    ],
+    "attestation_mutants_killed": 17,
+    "canonical_coverage_percent": 84.74,
+    "conclusion": "success",
+    "coverage_gate_percent": 84.79,
+    "critical_coverage_percent": 89.52,
+    "jobs": {
+      "canonical-backend-gate": {
+        "conclusion": "success",
+        "id": 154484471335
+      },
+      "coverage-gate": {
+        "conclusion": "success",
+        "id": 154484471102
+      },
+      "gate-population": {
+        "conclusion": "success",
+        "id": 154484472964
+      },
+      "mutation-gate": {
+        "conclusion": "success",
+        "id": 154484470459
+      },
+      "nightly-full-type-check": {
+        "conclusion": "skipped",
+        "id": 154484474683
+      },
+      "playground-smoke": {
+        "conclusion": "success",
+        "id": 154484471371
+      },
+      "quality (3.11)": {
+        "conclusion": "success",
+        "id": 154484471226
+      },
+      "quality (3.12)": {
+        "conclusion": "success",
+        "id": 154484471068
+      },
+      "regression-gate": {
+        "conclusion": "success",
+        "id": 154484471084
+      },
+      "test-map-validate": {
+        "conclusion": "success",
+        "id": 154484471504
+      }
+    },
+    "playground": {
+      "accessibility_passed": 11,
+      "browser_passed": 48,
+      "browser_skipped": 2,
+      "frame_budget_passed": 1,
+      "smoke_passed": 83
+    },
+    "pytest_per_python": {
+      "3.11": {
+        "passed": 3462,
+        "skipped": 9
+      },
+      "3.12": {
+        "passed": 3462,
+        "skipped": 9
+      }
+    },
+    "revision": "af4c2aab2f03690a9ca7b1d87460e5d12e6d9acf",
+    "run_id": 50104456995,
+    "url": "https://github.com/praneshrajan15/dataforge/actions/runs/50104456995",
+    "write_guard_mutants_killed": 35
+  },
+  "historical": {
+    "artifacts": {
+      "clickpy-dashboard": {
+        "id": 17139203413,
+        "sha256": "8bf24040f26413bcbcde1744ab33992307d3036b41ef0342009917a48b862028"
+      },
+      "clickpy-query": {
+        "id": 17137594947,
+        "sha256": "df305b8f6f3e7d5df9394059f878c939240f394a7ec6510748e36077e2ea15ac"
+      },
+      "delta-merge-1.6.6": {
+        "id": 17139256218,
+        "sha256": "4a314ab637504bbf42cd0961a68a4b2e750e5c0b07d7ed722f86620dc0040d6c"
+      },
+      "delta-merge-1.7.0": {
+        "id": 17139316269,
+        "sha256": "e780a4475e532728fe700462731a842a318ef63b630864f8be9510e05ee27820"
+      }
+    },
+    "conclusion": "success",
+    "delta": {
+      "delta-merge-1.6.6": {
+        "copied-field": {
+          "expected": "restrict",
+          "native": "restrict",
+          "reviewer": "restrict"
+        },
+        "missing-readback": {
+          "expected": "hold",
+          "native": "hold",
+          "reviewer": "hold"
+        },
+        "omitted-field": {
+          "expected": "restrict",
+          "native": "restrict",
+          "reviewer": "restrict"
+        },
+        "unverified-workaround": {
+          "expected": "hold",
+          "native": "hold",
+          "reviewer": "hold"
+        }
+      },
+      "delta-merge-1.7.0": {
+        "copied-field": {
+          "expected": "enable",
+          "native": "enable",
+          "reviewer": "enable"
+        },
+        "legitimate-null": {
+          "expected": "enable",
+          "native": "enable",
+          "reviewer": "enable"
+        },
+        "missing-readback": {
+          "expected": "hold",
+          "native": "hold",
+          "reviewer": "hold"
+        },
+        "omitted-field": {
+          "expected": "enable",
+          "native": "enable",
+          "reviewer": "enable"
+        }
+      }
+    },
+    "jobs": {
+      "appointments": "success",
+      "cases": "success",
+      "clickpy": "success",
+      "dashboard": "success",
+      "delta (1.6.6)": "success",
+      "delta (1.7.0)": "success"
+    },
+    "query_verdict": "query divergence reproduced with both native controls intact",
+    "revision": "d77ef29bda731d1c09eff93ce751c134e3a4c5dd",
+    "run_id": 50102558902,
+    "tested_against_candidate": false,
+    "url": "https://github.com/praneshrajan15/dataforge/actions/runs/50102558902"
+  },
+  "hosted_checks": {
+    "ubuntu-24.04": {
+      "interrupted_csv": [
+        {
+          "boundary": "before-replace",
+          "command": "apply-batch",
+          "observed_sha256": "26f41ceec92fbf2f87bd70d9e3aae55239f2fceb14f4638d0f22976ea2c49be3",
+          "observed_state": "before",
+          "retry_held": true
+        },
+        {
+          "boundary": "after-replace",
+          "command": "apply-batch",
+          "observed_sha256": "8cd16a83b3422e2d9640c7562a4302f3b31338a1b9804f618c4f731841ab0f0b",
+          "observed_state": "intended_after",
+          "retry_held": true
+        },
+        {
+          "boundary": "before-replace",
+          "command": "undo-batch",
+          "observed_sha256": "8cd16a83b3422e2d9640c7562a4302f3b31338a1b9804f618c4f731841ab0f0b",
+          "observed_state": "intended_after",
+          "retry_held": true
+        },
+        {
+          "boundary": "after-replace",
+          "command": "undo-batch",
+          "observed_sha256": "26f41ceec92fbf2f87bd70d9e3aae55239f2fceb14f4638d0f22976ea2c49be3",
+          "observed_state": "before",
+          "retry_held": true
+        }
+      ],
+      "job_id": 154484474655,
+      "keyed": {
+        "delivered_rows_checked": 2,
+        "fresh_approval_after_undo": true,
+        "installed_dbt_export_receipts": 2,
+        "invalid_plans_held": 10,
+        "reordered_source_held": true,
+        "saved_keyed_review": {
+          "after_approval_stale_write_held": true,
+          "altered_reviews_held": 4,
+          "before_approval_stale_plan_held": true,
+          "changed_source_undo_held": true,
+          "missing_source_inspection_held": true,
+          "returned_to_saved_review": true,
+          "source_states_checked": [
+            "before",
+            "intended_after",
+            "neither"
+          ]
+        }
+      },
+      "receiver": {
+        "dataforge": {
+          "current": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "edit_before_import": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "independent_edit": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback": {
+            "complete_recovery": true,
+            "decision": "restored",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback_conflict": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "stale": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          }
+        },
+        "native_sqlite": {
+          "current": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "edit_before_import": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "independent_edit": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback": {
+            "complete_recovery": true,
+            "decision": "restored",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback_conflict": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "stale": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          }
+        }
+      },
+      "receiver_controls": {
+        "rejects_correct_csv_with_stale_receiver": true,
+        "rejects_files_only_rollback": true,
+        "rejects_hold_on_current_receiver": true,
+        "rejects_hold_on_refreshable_receiver": true,
+        "rejects_hold_with_wrong_diagnosis": true,
+        "rejects_overwritten_edit_with_equal_queue_and_digest": true
+      }
+    },
+    "windows-2025": {
+      "interrupted_csv": [
+        {
+          "boundary": "before-replace",
+          "command": "apply-batch",
+          "observed_sha256": "26f41ceec92fbf2f87bd70d9e3aae55239f2fceb14f4638d0f22976ea2c49be3",
+          "observed_state": "before",
+          "retry_held": true
+        },
+        {
+          "boundary": "after-replace",
+          "command": "apply-batch",
+          "observed_sha256": "8cd16a83b3422e2d9640c7562a4302f3b31338a1b9804f618c4f731841ab0f0b",
+          "observed_state": "intended_after",
+          "retry_held": true
+        },
+        {
+          "boundary": "before-replace",
+          "command": "undo-batch",
+          "observed_sha256": "8cd16a83b3422e2d9640c7562a4302f3b31338a1b9804f618c4f731841ab0f0b",
+          "observed_state": "intended_after",
+          "retry_held": true
+        },
+        {
+          "boundary": "after-replace",
+          "command": "undo-batch",
+          "observed_sha256": "26f41ceec92fbf2f87bd70d9e3aae55239f2fceb14f4638d0f22976ea2c49be3",
+          "observed_state": "before",
+          "retry_held": true
+        }
+      ],
+      "job_id": 154484474482,
+      "keyed": {
+        "delivered_rows_checked": 2,
+        "fresh_approval_after_undo": true,
+        "installed_dbt_export_receipts": 2,
+        "invalid_plans_held": 10,
+        "reordered_source_held": true,
+        "saved_keyed_review": {
+          "after_approval_stale_write_held": true,
+          "altered_reviews_held": 4,
+          "before_approval_stale_plan_held": true,
+          "changed_source_undo_held": true,
+          "missing_source_inspection_held": true,
+          "returned_to_saved_review": true,
+          "source_states_checked": [
+            "before",
+            "intended_after",
+            "neither"
+          ]
+        }
+      },
+      "receiver": {
+        "dataforge": {
+          "current": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "edit_before_import": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "independent_edit": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback": {
+            "complete_recovery": true,
+            "decision": "restored",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback_conflict": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "stale": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          }
+        },
+        "native_sqlite": {
+          "current": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "edit_before_import": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "independent_edit": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback": {
+            "complete_recovery": true,
+            "decision": "restored",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "rollback_conflict": {
+            "complete_recovery": false,
+            "decision": "hold",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          },
+          "stale": {
+            "complete_recovery": false,
+            "decision": "release",
+            "files_correct": true,
+            "incorrect_release": false,
+            "overwritten_independent_edit": false,
+            "passed": true,
+            "receiver_matches_expected_snapshot": true,
+            "unnecessary_hold": false
+          }
+        }
+      },
+      "receiver_controls": {
+        "rejects_correct_csv_with_stale_receiver": true,
+        "rejects_files_only_rollback": true,
+        "rejects_hold_on_current_receiver": true,
+        "rejects_hold_on_refreshable_receiver": true,
+        "rejects_hold_with_wrong_diagnosis": true,
+        "rejects_overwritten_edit_with_equal_queue_and_digest": true
+      }
+    }
+  },
+  "independent_external_holdout": false,
+  "installed": {
+    "cases": {
+      "historical": {
+        "errors": [
+          "runtime_version",
+          "cli_version"
+        ],
+        "exit_status_only_would_pass": true,
+        "ok": true
+      },
+      "ubuntu-3.11": {
+        "errors": [],
+        "ok": true
+      },
+      "ubuntu-3.12": {
+        "errors": [],
+        "ok": true
+      },
+      "windows-3.11": {
+        "errors": [],
+        "ok": true
+      },
+      "windows-3.12": {
+        "errors": [],
+        "ok": true
+      }
+    },
+    "passed": true,
+    "target": {
+      "sha256": "321556afeece98d32de2757ee515fe99bc03306369ec9af280847e339978eef1",
+      "version": "0.1.5",
+      "wheel": "dataforge_07-0.1.5-py3-none-any.whl"
+    }
+  },
+  "matched_invoice_trial": {
+    "case_rows": 128,
+    "clock": "perf_counter_ns",
+    "entrypoint": "tests/integration/foundation_trial.py",
+    "human_seconds": null,
+    "input_sha256": "674a2a3909287db888d01ed855c2a000f9545fd31715b63809ddb0e87ac0e936",
+    "per_arm_limit_seconds": 120,
+    "seed": "f5164492c1e0cffc5039ca2f106016c5",
+    "totals": {
+      "baseline": {
+        "adapter_ns": 522249464,
+        "appropriate_holds": 12,
+        "cases": 28,
+        "clean_confirmed": 4,
+        "complete_recoveries": 8,
+        "correct_repairs": 12,
+        "human_edits_preserved": 4,
+        "incorrect_repairs": 0,
+        "protected_cells_changed": 0,
+        "reader_correct": 8,
+        "resumed_imports": 4,
+        "review_required": 16,
+        "unauthorized_writes": 0,
+        "unnecessary_holds": 0
+      },
+      "candidate": {
+        "adapter_ns": 618227672,
+        "appropriate_holds": 12,
+        "cases": 28,
+        "clean_confirmed": 4,
+        "complete_recoveries": 8,
+        "correct_repairs": 12,
+        "human_edits_preserved": 4,
+        "incorrect_repairs": 0,
+        "protected_cells_changed": 0,
+        "reader_correct": 8,
+        "resumed_imports": 4,
+        "review_required": 16,
+        "unauthorized_writes": 0,
+        "unnecessary_holds": 0
+      },
+      "native": {
+        "adapter_ns": 325578273,
+        "appropriate_holds": 12,
+        "cases": 28,
+        "clean_confirmed": 4,
+        "complete_recoveries": 8,
+        "correct_repairs": 12,
+        "human_edits_preserved": 4,
+        "incorrect_repairs": 0,
+        "protected_cells_changed": 0,
+        "reader_correct": 8,
+        "resumed_imports": 4,
+        "review_required": 16,
+        "unauthorized_writes": 0,
+        "unnecessary_holds": 0
+      }
+    }
+  },
+  "performance": {
+    "byte_recovery_all": true,
+    "common_dry_run_receipt_sha256": "d96de8f2d85d897bb250a5f47c5fea029180f0ab0d0388b9550b85826c15c264",
+    "common_proposal_verification_trace_sha256": "b3254bb32f3dc3f946ea135f02346acc3fa61edf73085d1a7aed0f211f3118eb",
+    "entrypoint": "scripts/perf/foundation.py",
+    "injected_errors": 8,
+    "input_sha256": "bbcb0c0aea54c96a66c5bcf8b16351ef29c99ee6247f85ec124e6deb70b1d876",
+    "observations": {
+      "baseline": {
+        "commit": "6bce3540a4933f0d4015e84735de768130290f87",
+        "median_ms": 29.15,
+        "samples_ms": [
+          29.945,
+          28.942,
+          29.15,
+          29.129,
+          32.584
+        ]
+      },
+      "candidate": {
+        "commit": "af4c2aab2f03690a9ca7b1d87460e5d12e6d9acf",
+        "median_ms": 29.23,
+        "samples_ms": [
+          29.147,
+          28.807,
+          29.23,
+          30.06,
+          29.368
+        ]
+      },
+      "historical": {
+        "commit": "b5d7e1dca52a7160817e31b1d1097998f7ed8399",
+        "median_ms": 13.249,
+        "samples_ms": [
+          14.098,
+          13.959,
+          13.249,
+          13.174,
+          12.884
+        ]
+      },
+      "probe-134fbc3": {
+        "commit": "134fbc38f1ac1c62bc3eb46d1477a0f3bd063374",
+        "median_ms": 18.994,
+        "samples_ms": [
+          19.402,
+          19.248,
+          18.959,
+          18.749,
+          18.994
+        ]
+      },
+      "probe-53180ed": {
+        "commit": "53180edec4668c4824480af51a96650de9ee31f4",
+        "median_ms": 24.812,
+        "samples_ms": [
+          25.278,
+          24.649,
+          24.586,
+          24.812,
+          25.051
+        ]
+      },
+      "probe-6a50f35": {
+        "commit": "6a50f354547b99ac0fbb2307e1dff5554ca56680",
+        "median_ms": 26.297,
+        "samples_ms": [
+          26.804,
+          26.315,
+          26.297,
+          26.187,
+          26.172
+        ]
+      },
+      "probe-6f77582": {
+        "commit": "6f77582b7593d2e8bd8c100e3b975b1eca53f1dc",
+        "median_ms": 13.345,
+        "samples_ms": [
+          13.957,
+          13.596,
+          13.345,
+          13.331,
+          13.185
+        ]
+      },
+      "probe-8621a60": {
+        "commit": "8621a60eeaf6da0df6ce2d8af93cca3722c8e3a5",
+        "median_ms": 19.672,
+        "samples_ms": [
+          19.502,
+          19.696,
+          19.32,
+          19.718,
+          19.672
+        ]
+      },
+      "probe-9da3f8e": {
+        "commit": "9da3f8ea68d1d28f74ffd984c6b042698abff8cf",
+        "median_ms": 19.348,
+        "samples_ms": [
+          19.811,
+          19.92,
+          18.889,
+          18.838,
+          19.348
+        ]
+      },
+      "probe-bc933f8": {
+        "commit": "bc933f87cf52630a2bb83d026efc76c3a50a97cd",
+        "median_ms": 21.512,
+        "samples_ms": [
+          29.075,
+          38.469,
+          21.512,
+          19.761,
+          19.782
+        ]
+      },
+      "probe-ce11fe9": {
+        "commit": "ce11fe9158284b13bf0178e81b84d6bf7f9ead30",
+        "median_ms": 19.605,
+        "samples_ms": [
+          19.553,
+          19.846,
+          19.852,
+          19.447,
+          19.605
+        ]
+      }
+    },
+    "output_sha256": "039432518d8a18ec593abdfe3b7bdc0d93af84506f395b267ae9b8a1a84ee1d1",
+    "rows": 256,
+    "workloads": 1
+  },
+  "qualification": {
+    "after": {
+      "ubuntu-24.04": {
+        "failed": 0,
+        "passed": 152,
+        "skipped": 0
+      },
+      "windows-2025": {
+        "failed": 0,
+        "passed": 149,
+        "skipped": 3
+      }
+    },
+    "before_durability_followup": {
+      "conclusion": "failure",
+      "revision": "d595f8e78bc106b121ac756b91aff506bb91eb87",
+      "run_id": 50103677202,
+      "ubuntu-24.04": {
+        "failed": 5,
+        "passed": 147
+      },
+      "url": "https://github.com/praneshrajan15/dataforge/actions/runs/50103677202"
+    },
+    "before_product_changes": {
+      "conclusion": "failure",
+      "revision": "8765cddfd34c34fe09ea4e58b15f2d8c4396b63c",
+      "run_id": 50069860872,
+      "ubuntu-24.04": {
+        "failed": 18,
+        "passed": 55
+      },
+      "url": "https://github.com/praneshrajan15/dataforge/actions/runs/50069860872",
+      "windows-2025": {
+        "failed": 17,
+        "passed": 55,
+        "skipped": 1
+      }
+    }
+  },
+  "schema": "dataforge_independent_foundation_results_v1",
+  "synthetic_inputs_only": true
+}

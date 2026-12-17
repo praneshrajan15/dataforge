@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, codex/independent-repair-foundation]
+    branches: [main]
   pull_request:
     branches: [main]
   # Weekly, to run the uncached type check below. Mypy's docs warn that incremental cache data can
