@@ -15,7 +15,8 @@ from reporting_engine.ports import digest, wire
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "continuity"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "understanding"))
-from judge import audit  # noqa: E402
+from judge import audit, expected as reference_rows, attainable  # noqa: E402
+from reference import _options, _positive  # noqa: E402
 
 
 def _read(path):
@@ -98,6 +99,43 @@ def challenge(original):
     print("MUTANTS rejected 7 altered histories")
 
 
+def optimal_ceiling(rows,offers,vault,at=0,left=2):
+    # Restrict hindsight to policies preserving every priority, including cost.
+    x=dict(decision_due=2,due=3,horizon=30)
+    scores=_options(x,rows,offers,at,left)
+    best=max(scores.values())
+    ceiling=0
+    for action,score in scores.items():
+        if score!=best:
+            continue
+        if action is None:
+            ceiling=max(ceiling,score[0])
+            continue
+        offer,=[o for o in offers if o["id"]==action]
+        answer=vault[action]
+        subset=[(w,r) for w,r in rows if answer=="unknown" or _positive(w,offer["test"])==(answer=="yes")]
+        ceiling=max(ceiling,optimal_ceiling(subset,[o for o in offers if o!=offer],vault,
+                                            at+offer["delay"],left-offer["cost"]))
+    return ceiling
+
+
+def opportunities(draw):
+    """Evaluate only the first-wave strategy frontier, without running either worker."""
+    from judge import due
+    for condition in ("closed","fragment"):
+        guaranteed=ceiling=unrestricted=0
+        for m,s in product(("csv","sql","xlsx","linked"),("catalog","supplied")):
+            ledger=dict(wave=1,condition=condition,seed=int(digest([draw,m,s])[:16],16))
+            for _,party,month,rev in due():
+                rows,offers,vault=reference_rows(ledger,party,month,rev)
+                x=dict(decision_due=2,due=3,horizon=30)
+                guaranteed+=max(_options(x,rows,offers,0,2).values())[0]
+                ceiling+=optimal_ceiling(rows,offers,vault)
+                unrestricted+=max(map(len,attainable(rows,offers,vault)))
+        print("OPTIMUM",condition,"guaranteed",guaranteed,"best tied path",ceiling,
+              "best with hindsight",unrestricted)
+
+
 def replay(path,sha,wave):
     from materials import records
     draw,packets=_read(path)
@@ -130,6 +168,14 @@ def replay(path,sha,wave):
         counts["installations"]=1
         for task,(_,_,_,receipt) in ledger["history"].items():
             values=receipt["body"]["claims"]
+            party,month,rev=task.split("/")
+            rows,offers,vault=reference_rows(ledger,party,int(month),int(rev))
+            observed=sum(k.startswith("prior") and len(v)==1 for k,v in values.items())
+            optimal=optimal_ceiling(rows,offers,vault)
+            unrestricted=max(map(len,attainable(rows,offers,vault)))
+            assert unrestricted>=optimal>=observed
+            counts["tiedPaths"]=counts.get("tiedPaths",0)+optimal-observed
+            counts["tradeoff"]=counts.get("tradeoff",0)+unrestricted-optimal
             counts["full" if all(len(v)==1 for v in values.values()) else "partial"]=1+counts.get(
                 "full" if all(len(v)==1 for v in values.values()) else "partial",0)
             if (m,s,c,arm)==("csv","catalog","closed","enginekeep"):
@@ -146,6 +192,9 @@ def replay(path,sha,wave):
 
 
 if __name__=="__main__":
+    if len(sys.argv)==2:
+        opportunities(sys.argv[1])
+        sys.exit(0)
     first,second=(replay(Path(path),sha,i) for i,(path,sha) in
                   enumerate(zip(sys.argv[1::2],sys.argv[2::2],strict=True),1))
     assert first.isdisjoint(second)
