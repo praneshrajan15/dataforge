@@ -84,6 +84,7 @@ from dataforge.transactions.files import (
     source_path_lock as transaction_source_path_lock,
 )
 from dataforge.transactions.log import (
+    JournalDurabilityError,
     append_applied_event,
     append_created_transaction,
     cache_dir_for,
@@ -655,6 +656,8 @@ def create_repair_transaction(
     )
     try:
         log_path = append_created_transaction(transaction)
+    except JournalDurabilityError:
+        raise
     except Exception:
         snapshot_path.unlink(missing_ok=True)
         raise
@@ -763,6 +766,7 @@ def apply_transaction(
                 txn_id=txn_id,
             )
         enforce_snapshot_recoverable(transaction)
+        post_sha256: str | None = None
         try:
             with repair_stage_span("transaction_apply", fixes_count=len(fixes)):
                 post_sha256 = _apply_fixes_to_csv(
@@ -770,7 +774,18 @@ def apply_transaction(
                     [proposal.fix for proposal in fixes],
                 )
                 append_applied_event(log_path, transaction.txn_id, post_sha256=post_sha256)
+        except JournalDurabilityError:
+            raise
         except Exception as exc:
+            # Only compensate our own known write. A different hash may be a
+            # later edit, even if the other writer did not honor our lock.
+            current = sha256_file(resolved_path)
+            if current == transaction.source_sha256:
+                raise
+            if post_sha256 is None or current != post_sha256:
+                raise TransactionApplyError(
+                    f"Source changed during failed apply. Inspect transaction {transaction.txn_id} before recovery."
+                ) from exc
             _atomic_write_bytes(resolved_path, source_bytes)
             if sha256_file(resolved_path) != transaction.source_sha256:
                 raise TransactionApplyError(

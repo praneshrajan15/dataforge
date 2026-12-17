@@ -94,10 +94,16 @@ mutation and every revert must restore the exact original bytes.
 - Acceptance: new v2 events record `event_index`, `previous_event_sha256`,
   and `event_sha256`; `dataforge audit <txn_id>` exits 0 only for verified v2
   logs and reports legacy v1 logs as `legacy_unverified`. A hash-valid v2 log
-  whose event sequence is not a producible lifecycle is reported `tampered`,
-  not `verified`. The invariant lives in the verifier only: `load_transaction`
-  stays permissive, because it is the recovery path and refusing there would
-  strand a user with a modified file and no way back.
+  with an impossible lifecycle is reported as `tampered`. Creation must
+  describe an unapplied transaction. Audit checks the exact records it replays.
+  Duplicate fields, malformed hashes and invalid event types fail verification.
+  Raw replay remains available for inspecting parseable out-of-order records.
+- If an event is visible but syncing fails, report uncertain durability. Keep
+  the snapshot and avoid an automatic reversal that contradicts that record.
+  Before compensating for an append failure, compare the source against the
+  bytes written by this operation. Preserve a subsequent edit and require review.
+  File locking coordinates participating writers. It cannot exclude independent
+  programs that ignore the lock.
 - Depends on: 6.2
 - Estimated complexity: M
 

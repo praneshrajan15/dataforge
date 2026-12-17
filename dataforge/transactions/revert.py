@@ -12,6 +12,7 @@ from dataforge.transactions.files import (
     source_path_lock,
 )
 from dataforge.transactions.log import (
+    JournalDurabilityError,
     TransactionAuditVerdict,
     append_reverted_event,
     find_transaction_log,
@@ -100,7 +101,7 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
         try:
             with source_path_lock(source_path):
                 current_bytes = source_path.read_bytes()
-                current_sha256 = sha256_file(source_path)
+                current_sha256 = hashlib.sha256(current_bytes).hexdigest()
                 if current_sha256 != transaction.post_sha256:
                     raise TransactionRevertError(
                         "Refusing to revert because the current file no longer matches the recorded "
@@ -122,7 +123,13 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
 
                 try:
                     append_reverted_event(log_path, txn_id)
+                except JournalDurabilityError:
+                    raise
                 except Exception:
+                    if sha256_file(source_path) != transaction.source_sha256:
+                        raise TransactionRevertError(
+                            f"Source changed during failed revert. Inspect transaction '{txn_id}'."
+                        ) from None
                     atomic_write_bytes(source_path, current_bytes)
                     raise
         except SourceLockError as exc:

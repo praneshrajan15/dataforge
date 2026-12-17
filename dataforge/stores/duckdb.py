@@ -28,6 +28,7 @@ from dataforge.transactions.files import (
     source_path_lock,
 )
 from dataforge.transactions.log import (
+    JournalDurabilityError,
     append_applied_event,
     append_created_transaction,
     append_reverted_event,
@@ -430,6 +431,8 @@ class DuckDBStore(TableStore):
             )
             try:
                 log_path = append_created_transaction(transaction, log_root=state_dir)
+            except JournalDurabilityError:
+                raise
             except Exception:
                 snapshot_path.unlink(missing_ok=True)
                 raise

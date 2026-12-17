@@ -38,6 +38,10 @@ class TransactionLogError(Exception):
     """Raised when a transaction journal cannot be written or replayed."""
 
 
+class JournalDurabilityError(TransactionLogError):
+    """A complete event was flushed, but its persistence could not be confirmed."""
+
+
 class TransactionAuditVerdict(enum.Enum):
     """Possible outcomes for transaction log audit verification."""
 
@@ -170,6 +174,7 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
     """
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     mode = "x" if create else "a"
+    flushed = False
     try:
         with open(path, mode, encoding="utf-8", newline="\n", opener=private_file_opener) as handle:
             handle.write(
@@ -182,10 +187,17 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
             )
             handle.write("\n")
             handle.flush()
+            flushed = True
             os.fsync(handle.fileno())
         if create:
             fsync_parent_directory(path)
     except OSError as exc:
+        if flushed:
+            # The visible event may survive a crash. Compensating now could leave a
+            # journal claiming the exact opposite of the bytes on disk.
+            raise JournalDurabilityError(
+                f"Journal durability unknown for '{path}'. Inspect the journal and source before retrying."
+            ) from exc
         raise TransactionLogError(f"Could not write transaction log '{path}': {exc}") from exc
 
 
@@ -442,9 +454,6 @@ def load_transaction(log_path: Path) -> RepairTransaction:
 
 def _replay(records: list[dict[str, Any]], log_path: Path) -> RepairTransaction:
     # Audit and replay must use the very same bytes.
-    errors = _lifecycle_errors(records)
-    if errors:
-        raise TransactionLogError(errors[0])
     try:
         return _replay_events(records, log_path)
     except (ValueError, KeyError, TypeError, OverflowError) as exc:
@@ -462,12 +471,6 @@ def _replay_events(records: list[dict[str, Any]], log_path: Path) -> RepairTrans
         event_type = payload.get("event_type")
         if event_type == "created":
             transaction = RepairTransaction.model_validate(payload["transaction"])
-            if payload["schema_version"] == SCHEMA_VERSION and (
-                transaction.applied
-                or transaction.post_sha256 is not None
-                or transaction.reverted_at is not None
-            ):
-                raise TransactionLogError("Created event already claims application or reversal.")
             continue
 
         if transaction is None:
@@ -683,6 +686,12 @@ def verify_transaction_log(
             if not isinstance(raw_transaction, dict):
                 errors.append("Created event is missing a transaction payload.")
             else:
+                if (
+                    raw_transaction.get("applied") is not False
+                    or raw_transaction.get("post_sha256") is not None
+                    or raw_transaction.get("reverted_at") is not None
+                ):
+                    errors.append("Created event must describe an unapplied transaction.")
                 current_txn_id = raw_transaction.get("txn_id")
                 if not isinstance(current_txn_id, str):
                     errors.append("Created transaction payload is missing txn_id.")
