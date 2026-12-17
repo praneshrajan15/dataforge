@@ -1,7 +1,7 @@
 """Primal proofs by enumerating partial assignments to a binary routing tree."""
+import json
 from functools import lru_cache
 from itertools import combinations, product
-import json
 
 
 def prove(depth, rounds):

@@ -1,9 +1,9 @@
 """Independent dual bound over bitsets of histories. No generator imports."""
 import json
 import sys
+from copy import deepcopy
 from functools import lru_cache
 from itertools import combinations
-from copy import deepcopy
 
 
 def audit(d, certificates):

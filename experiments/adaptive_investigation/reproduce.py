@@ -4,20 +4,20 @@ from pathlib import Path
 
 import psycopg
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "outcome_assurance"))
-from native import rebuild  # noqa: E402
-from publisher import DICTIONARIES  # noqa: E402
-
-from dataforge.reports.assurance.analysis import assess  # noqa: E402
-from dataforge.reports.assurance.protocol import sha  # noqa: E402
+from dataforge.reports.assurance.analysis import assess
+from dataforge.reports.assurance.protocol import sha
 
 
 def reproduce(db):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "outcome_assurance"))
+    from native import rebuild
+    from publisher import DICTIONARIES
+
     db.execute("CREATE TEMP TABLE versions(seq int,effective date,known int,item text,"
                "amount int,credit int,flag int,analyst int,targets text[],PRIMARY KEY(seq,item))")
-    policy = dict(successors=["a","b"], dictionaries=DICTIONARIES, formats=["csv"],
-                  definition="allocate", parent="old", effective="2025-07-01",
-                  prior_hash=sha([]), prior="issued")
+    policy = {"successors":["a","b"], "dictionaries":DICTIONARIES, "formats":["csv"],
+              "definition":"allocate", "parent":"old", "effective":"2025-07-01",
+              "prior_hash":sha([]), "prior":"issued"}
     cases = [
         ([60,40],["ab","ab"],"xy",{}, [[100,100],[100,100]], [[0,100],[0,100]]),
         ([54,36,10],["a","b","ab"],"z",{"a":[60,100]},[[54,64],[36,46]],[[64,64],[36,36]]),
