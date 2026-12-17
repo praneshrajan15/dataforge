@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -33,7 +34,7 @@ PUBLIC_HASHES = {
 
 def console_script(name):
     suffix = ".exe" if os.name == "nt" else ""
-    return str(Path(sys.executable).parent / f"{name}{suffix}")
+    return str(Path(sysconfig.get_path("scripts")) / f"{name}{suffix}")
 
 
 def command(name, *args, response=None, success=True, interactive_input=None):
@@ -85,6 +86,12 @@ def csv_plan(target, *, swap=False):
         "source_sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
         "edits": list(reversed(edits)) if swap else edits,
     }
+
+
+def assert_csv(path, expected):
+    with path.open(newline="") as handle:
+        rows = list(csv.reader(handle))
+    assert rows == [["id", "amount"], *map(list, expected.items())], rows
 
 
 def csv_values(path):

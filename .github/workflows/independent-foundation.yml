@@ -41,6 +41,9 @@ jobs:
       - name: Verify installed approval and recovery
         if: success() || failure()
         run: python -I scripts/ci/installed_keyed_correction.py keyed.json
+      - name: Kill and reconcile interrupted apply and undo
+        if: success() || failure()
+        run: python -I scripts/ci/installed_csv_recovery.py --source-state
       - name: Reopen SQLite through the independent reader
         if: success() || failure()
         run: python tests/integration/invoice_close_receiver.py --output receiver.json
@@ -98,3 +101,49 @@ jobs:
             ${{ runner.temp }}/baseline.json
             ${{ runner.temp }}/candidate.json
             ${{ runner.temp }}/historical.json
+  matched:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 6bce3540a4933f0d4015e84735de768130290f87
+          path: baseline
+          sparse-checkout: dataforge
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Draw fresh matched cases after checkout
+        run: |
+          python -m pip install . pytest
+          seed=$(openssl rand -hex 16)
+          echo "Draw $GITHUB_SHA $seed"
+          mkdir results
+          cd results
+          for arm in native baseline candidate; do
+            project="$GITHUB_WORKSPACE"
+            if [ "$arm" = baseline ]; then project="$project/baseline"; fi
+            timeout 120 python -I ../tests/integration/foundation_trial.py "$arm" "$project" "$seed"
+          done
+          python - <<'PY'
+          import json, pathlib
+          rows = [json.loads(p.read_text()) for p in pathlib.Path('.').glob('*.json')]
+          assert {r['arm'] for r in rows} == {'native', 'baseline', 'candidate'}
+          assert len({r['input'] for r in rows}) == 1
+          for row in rows:
+              totals = row['totals']
+              assert totals['cases'] == 28 and totals['appropriate_holds'] == 12
+              assert totals['correct_repairs'] == 12 and totals['clean_confirmed'] == 4
+              assert totals['complete_recoveries'] == totals['reader_correct'] == 8
+              assert totals['human_edits_preserved'] == totals['resumed_imports'] == 4
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-close
+          path: results/*.json
+          if-no-files-found: error
