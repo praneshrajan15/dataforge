@@ -66,10 +66,15 @@ def check_draw(identity, path, totals, by_family):
 
 if __name__=="__main__":
     root = Path(__file__).parent
-    if sys.argv[1:] == ["repeat"]:
-        from second import prose
-        root = root/"repeat"
-        roster = json.loads((root.parents[1]/"rule_discovery"/"regression.json").read_text())
+    if sys.argv[1] in {"repeat","third"}:
+        if sys.argv[1]=="repeat":
+            from second import prose
+            prior = "regression.json"
+        else:
+            from third import prose
+            prior = "third.json"
+        root = root/sys.argv[1]
+        roster = json.loads((root.parents[1]/"rule_discovery"/prior).read_text())
         for identity in ROSTER:
             last = (root/("-".join(identity)+".txt")).read_text().splitlines()[-1]
             require(last.split()[1]==roster[" ".join(identity)],"different repeated draw")
