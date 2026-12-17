@@ -222,7 +222,7 @@ def observations(docs, day, roster):
         require(all(re.fullmatch("0|[1-9][0-9]{0,4}", v) for v in inputs), "integer amounts")
         values[key] = [list(map(int, inputs[:-4])), *map(int, inputs[-4:])]
     require(set(values) == set(roster) == {r["id"] for r in parts}, "complete approved population")
-    return values, scale, [left, right]
+    return values, scale, [left, right], {t["id"]:t["event"] for t in terms}
 
 
 def unpack(text):

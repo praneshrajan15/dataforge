@@ -82,7 +82,7 @@ def sql_input(source, day):
     return issued, binding
 
 
-def sql_result(program, rows, day):
+def sql_result(program, rows, day, events):
     # Data passed to VALUES has already been range checked. Recheck identifiers
     # and typed constants here so no document text becomes SQL.
     require(date.fromisoformat(day).isoformat() == day, "ISO period")
@@ -91,15 +91,17 @@ def sql_result(program, rows, day):
         require(re.fullmatch("[a-z]{1,15}", key)
                 and all(type(v) is int and 0 <= v <= 99999
                         for v in [*values,reserve,credit,used,manual]), "bounded SQL literal")
+        voucher = events[key]
+        require(re.fullmatch("[a-zA-Z0-9_]{1,48}",voucher), "safe event identity")
         for value in values:
-            parts.append(f"('{key}','{day}','{key}',{value})")
-        terms.append(f"('{key}','{day}','{key}',{reserve},{credit},{used},{manual})")
+            parts.append(f"('{key}','{day}','{voucher}',{value})")
+        terms.append(f"('{key}','{day}','{voucher}',{reserve},{credit},{used},{manual})")
     formula = program.formula("SUM(p.amount)::numeric", "t.reserve", "t.credit",
                               "t.event_flag", "t.amendment")
     return (f"WITH parts(id,period,event,amount) AS (VALUES {','.join(parts)}), "
             f"terms(id,period,event,reserve,credit,event_flag,amendment) AS (VALUES {','.join(terms)}) "
             f"SELECT p.id, ({formula})::bigint FROM parts p JOIN terms t USING(id,period,event) "
-            f"WHERE p.period='{day}' GROUP BY p.id,t.reserve,t.credit,t.included,t.amendment")
+            f"WHERE p.period='{day}' GROUP BY p.id,t.reserve,t.credit,t.event_flag,t.amendment")
 
 
 def workbook(body):

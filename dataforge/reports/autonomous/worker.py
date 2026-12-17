@@ -115,6 +115,11 @@ def deliver(db, root, grant, release, records, epoch, recovery, strategy):
                        (day,))
     staged, bundle = investigate(grant, release, records, strategy, render=True)
     require(staged == proof, "identical staged dependencies")
+    # A verified expression alone does not establish that the rendered edition works.
+    with connect(root, True) as preview:
+        for kind, artifact in bundle.items():
+            require(read_result(preview,kind,artifact,day) == proof["after"],
+                    "pre-promotion consumer read for " + kind)
     proof.update(parent=parent, grant=digest(encode(grant)))
     seal = digest(encode([day, rev, proof, bundle]))
     with db.transaction():
@@ -153,7 +158,7 @@ def readback(root, grant, day, revision):
         expected = prove(program, proof["inputs"], proof["rule"], proof["unit"], proof["pending"])
         require(expected == proof["after"], "independent projection")
         if "sql" in package:
-            require(sql_result(program, proof["inputs"], day) == package["sql"],
+            require(sql_result(program, proof["inputs"], day, proof["events"]) == package["sql"],
                     "saved query identity")
         for kind, artifact in package.items():
             require(read_result(session, kind, artifact, day) == expected, "reader " + kind)

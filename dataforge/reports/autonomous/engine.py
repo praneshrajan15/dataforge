@@ -29,7 +29,7 @@ def investigate(grant, release, records, strategy=None, render=False):
     policy = specification(grant, day, info["definition"])
     require(info["state"] == "open", "release withheld by publisher")
     docs = materials(records, release)
-    rows, scale, sources = observations(docs, day, grant["population"])
+    rows, scale, sources, events = observations(docs, day, grant["population"])
     pending = "pending" in sources[1]["used"].split("_")
     dependencies, issued = {}, None
     rights = {"read","retain","calculate","publish","edit"}
@@ -76,14 +76,14 @@ def investigate(grant, release, records, strategy=None, render=False):
             "approved edit population")
     proof = {"rule": policy, "unit": scale, "pending": pending, "fields": sources, "dependencies": dependencies,
                  "program": asdict(program), "release": digest(encode({k:v for k,v in release.items() if k != "epoch"})), "examined": visited,
-                 "inputs": rows, "before": issued, "after": desired, "rights": sorted(rights)}
+                 "events": events, "inputs": rows, "before": issued, "after": desired, "rights": sorted(rights)}
     if not render:
         return proof
     output = {}
     for reader in grant["readers"]:
         raw = docs["report", reader]
         if reader == "sql":
-            output[reader] = sql_result(program, rows, day)
+            output[reader] = sql_result(program, rows, day, events)
         elif reader == "csv":
             output[reader] = csv_result(raw.encode(), day, desired, issued)
         else:
