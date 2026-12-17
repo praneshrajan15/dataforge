@@ -149,8 +149,31 @@ def _caption(fragment: str) -> tuple[str | None, int | None]:
     return next(iter(signals)) if len(signals) == 1 else None, scale
 
 
+def _dictionary(documents, glossary):
+    """Collect unambiguous local event references before classifying dated clauses."""
+    definitions = defaultdict(set)
+    entries = set()
+    for doc in documents:
+        for fragment in _clauses(doc["text"]):
+            line = _expand(fragment, glossary)
+            match = re.fullmatch(
+                r"(?:the |our )?([\w-]+(?: [\w-]+){0,2})\s*(?:means|denotes|stands for|"
+                r"represents|is|refers to|=|:)\s+(.+)", line)
+            if not match or _COMMAND.search(line):
+                continue
+            term, meaning = match.groups()
+            if _ISSUE.search(term) or _PAYMENT.search(term):
+                continue
+            if bool(_ISSUE.search(meaning)) != bool(_PAYMENT.search(meaning)):
+                definitions[term].add("issued" if _ISSUE.search(meaning) else "settled")
+                entries.add(fragment)
+    terms = {t:next(iter(events)) for t,events in definitions.items() if len(events)==1}
+    return {**terms,**glossary},entries
+
+
 def _extract(columns, documents, glossary):
     """Build constraints from active publications, preserving exact citation fragments."""
+    glossary,definitions = _dictionary(documents,glossary)
     hints = defaultdict(set)
     scales = defaultdict(set)
     dates = set()
@@ -159,6 +182,9 @@ def _extract(columns, documents, glossary):
     citations = []
     for doc in sorted(documents, key=lambda d: d["id"]):
         for number, quote in enumerate(_clauses(doc["text"]), 1):
+            if quote in definitions:
+                citations.append({"id":doc["id"], "clause":number, "text":quote})
+                continue
             text = _expand(quote, glossary)
             mentions = [name for name in columns if re.search(_pattern(name), text)]
             days = set(_dates(text))

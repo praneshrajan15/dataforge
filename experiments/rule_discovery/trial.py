@@ -9,12 +9,11 @@ import sys
 import time
 import zlib
 from importlib.resources import files
-from pathlib import Path
 
 import psycopg
 from judge import check, historical, reference, selftest
 from publisher_rules import Publisher
-from reporting_engine.ports import HOME, digest, read, sign, wire
+from reporting_engine.ports import HOME, Installation, digest, read, sign, verify_stored, wire
 from reporting_engine.services import inspect
 
 ROLES = ["engine","incumbent","integrated"]
@@ -206,6 +205,42 @@ class Arm:
         self.db.close()
 
 
+def challenge_archive(workspace):
+    # Only the supervisor may corrupt a copy of an observation. Every fault rolls back.
+    lab = Installation(workspace)
+    db = lab.db
+    try:
+        events = lab.events()
+        proposal = dict(lab.proposals())[9]
+        seen = {(9,"archive"),(9,"dashboard")}
+        verify_stored(db,9,proposal,events[9],seen)
+        tests = [
+            ("UPDATE clock SET revoked=true","authority",lambda: lab.materials(9,audit=True)),
+            ("UPDATE clock SET t=105","authority",lambda: lab.time("recover")),
+            ("UPDATE clock SET t=75","calendar gap",lab.events),
+            ("UPDATE activated SET digest=''","mandate",lab.active),
+            ("UPDATE cells SET hi=hi+1 WHERE rev=9","SQL reader",
+             lambda: verify_stored(db,9,proposal,events[9],seen)),
+            ("UPDATE current_report SET rev=8","dashboard",
+             lambda: verify_stored(db,9,proposal,events[9],seen)),
+            ("UPDATE editions SET files='{}' WHERE rev=9","artifact",
+             lambda: verify_stored(db,9,proposal,events[9],seen)),
+        ]
+        for sql,reason,probe in tests:
+            with db.transaction(force_rollback=True):
+                assert db.execute(sql).rowcount>0
+                try:
+                    probe()
+                except ValueError as error:
+                    assert reason in str(error),error
+                else:
+                    raise AssertionError(reason)
+        assert lab.status("verify")["coverage"]=="complete"
+        print("ROLLED BACK",len(tests),"authority, chronology and reader faults")
+    finally:
+        db.close()
+
+
 def run(mode,group,start,condition):
     selftest()
     if mode=="practice":
@@ -251,6 +286,7 @@ def run(mode,group,start,condition):
         assert arms[0].views==arms[2].views
         for arm,record in zip(arms,records,strict=True):
             arm.grade(record)
+        challenge_archive(arms[0].workspace)
         print("REVEAL",seed,group,start,condition,flush=True)
     finally:
         for arm in arms:

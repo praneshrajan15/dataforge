@@ -135,6 +135,11 @@ class Publisher:
                 reads.append(key)
                 required.append(key)
                 allowed[key] = clause
+            elif kind in ("amended","refresh"):
+                labels = ["u"+format(rng.getrandbits(44),"011x") for _ in range(2)]
+                for pattern,label in zip(content["define"],labels,strict=True):
+                    fragment(pattern.format(label),True)
+                fragment(content["instruction"].format(labels[int(basis=="settled")]),True)
             elif kind=="double":
                 fragment(content["first"],True)
                 fragment(content["second"],True)

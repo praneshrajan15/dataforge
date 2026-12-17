@@ -11,5 +11,7 @@ def prose(index,fields,scales,date):
         "second":"The settlement date governs the adjustment.",
         "special":"The folio milestone controls the adjustment.",
         "glossary":{"folio milestone":"invoice date"},
+        "define":["{} means invoice date.","{} means settlement date."],
+        "instruction":"Use {} for the adjustment.",
         "title":"Effective date amendment",
     }

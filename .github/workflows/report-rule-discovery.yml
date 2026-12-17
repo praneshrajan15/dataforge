@@ -82,7 +82,7 @@ jobs:
           mkdir -m 755 "$base"
           for env in app sql base; do python3 -m venv "$base/$env"; done
           "$base/app/bin/pip" install --disable-pip-version-check '.[standing]' ruff==0.16.10
-          "$base/app/bin/pip" download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography>=50' 'psycopg[binary]>=3.2,<4' openpyxl==3.1.5 'setuptools>=75' wheel
+          "$base/app/bin/pip" download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel
           cp -R packages/reporting-engine "$RUNNER_TEMP/dist-source"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libreoffice-calc python3-uno
@@ -101,6 +101,7 @@ jobs:
           mkdir empty && cd empty
           python -I -c 'from importlib.util import find_spec; assert find_spec("dataforge") is None; import reporting_engine.cli'
           reporting-engine --help
+          python -VV
           pip list
           STOP
       - name: Recheck prior controls
@@ -119,8 +120,6 @@ jobs:
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i HOME="$RUNNER_TEMP" PATH="/tmp/report-lab/app/bin:/usr/bin:/bin" \
             ruff check --isolated --no-cache --select E9,F,B packages/reporting-engine experiments/rule_discovery dataforge/reports/autonomous/__init__.py
-
-
       - name: Investigate and recover
         run: |
           chmod 700 "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/dist-source"
