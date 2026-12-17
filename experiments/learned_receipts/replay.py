@@ -136,6 +136,44 @@ def opportunities(draw):
               "best with hindsight",unrestricted)
 
 
+def check_final_reader(ledger):
+    """Compatibility only. The scoring reference never trusts this admission path."""
+    from judge import due
+    from materials import raw
+    from reporting_engine.understanding.admission import certify
+    from reporting_engine.understanding.review import review
+    grant=ledger["grant"]["body"]
+    books={}
+    editions=[]
+    for task,party,month,rev in due():
+        papers=[p for page in ledger["pages"][:rev] for p in page["body"]["instruments"]]
+        source,_=raw(ledger["wave"],ledger["seed"],month,ledger["condition"])
+        x=dict(source,period=month,papers=source["papers"]+papers,recipient=party,now=0,
+               asof=grant["calendar"][rev-1],answers={},budget=grant["budget"],
+               powers=grant["powers"],registrar=grant["registrar"],horizon=30,due=3,decision_due=2)
+        moves,answers,ticket,_=ledger["history"][task]
+        for request in answers:
+            decision=request["body"]
+            offer,=[o for o in x["menu"] if o["id"]==decision["id"]]
+            x["answers"][decision["id"]]=decision["reply"]
+            x["now"]+=offer["delay"]
+            x["budget"]-=offer["cost"]
+        proof=moves[-1][1]
+        examples=certify(x,proof,books,explain=True)
+        assert examples.keys()=={k for k,v in proof["claims"].items() if len(v)>1}
+        for key,example in examples.items():
+            assert sorted(map(int,example["byValue"]))==sorted(proof["claims"][key])
+            opposing=example["closest"]
+            assert len(set(opposing["results"]))==2
+            assert opposing["differingTransfers"] or opposing["differingOpeningPresence"]
+        editions.append([ticket,proof,{"witnesses":examples}])
+        if grant["retain"] and len(proof["rule"]["masks"])==1:
+            books[proof["learning"]["key"]]=proof["rule"]
+    view=review(dict(editions=editions,papers=papers),"v2-explain")
+    assert {entry["status"] for entry in view}=={"established","superseded","retired","disputed"}
+    assert sum(bool(e["witnesses"]) for e in view)>=1
+
+
 def replay(path,sha,wave):
     from materials import records
     draw,packets=_read(path)
@@ -161,6 +199,7 @@ def replay(path,sha,wave):
         owners.add(grant["owner"])
         shapes.add(_canonical(records(wave,seed,3,"closed")[0]))
         counts=audit(ledger)
+        check_final_reader(ledger)
         value=counts.pop("sources")
         assert commitments.setdefault(job,value)==value
         counts["readers"]=counts["deliveries"]*len(grant["formats"])
@@ -183,6 +222,7 @@ def replay(path,sha,wave):
         totals[arm].update(counts)
         splits[arm,c].update(counts)
     assert not expected and len(owners)==64 and len(seeds)==8
+    print("REVIEW",wave,"final admission checked",len(owners),"installations")
     print("INCIDENTS",wave,len(seeds),"shapes",len(shapes))
     for (arm,c),t in sorted(splits.items()):
         print("SPLIT",wave,arm,c,wire(t).decode())
