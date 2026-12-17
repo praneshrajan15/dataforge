@@ -1,0 +1,48 @@
+name: Invoice branch coverage
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths:
+      - .github/workflows/invoice-coverage.yml
+      - experiments/invoice_boundary/**
+      - packages/reporting-engine/src/reporting_engine/admission.py
+      - packages/reporting-engine/src/reporting_engine/coverage.py
+      - packages/reporting-engine/src/reporting_engine/ports.py
+permissions:
+  contents: read
+jobs:
+  invoice:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packages/reporting-engine
+            experiments/rule_discovery
+            experiments/invoice_boundary
+      - name: Prepare lab
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_SHA $ImageVersion"
+          test "$(git rev-parse HEAD:packages/reporting-engine)" = a4df1e8e3c45c6f5ebd7de65b18ea5bb243e2ce0
+          python3 -m venv /tmp/report-lab/base
+          /tmp/report-lab/base/bin/pip download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel
+          /usr/lib/postgresql/16/bin/postgres --version
+      - name: Install standalone offline
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/wheels" \
+            PATH="/tmp/report-lab/base/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          pip install './packages/reporting-engine[workbook]'
+          python -VV
+          pip list
+          STOP
+      - name: Check first consumer effects
+        run: |
+          chmod 700 "$RUNNER_TEMP/wheels"
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash experiments/invoice_boundary/isolate.sh red
