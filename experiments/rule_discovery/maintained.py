@@ -180,8 +180,10 @@ def _dictionary(documents, glossary):
                 continue
             if _ISSUE.search(term) or _PAYMENT.search(term):
                 continue
-            if bool(_ISSUE.search(meaning)) != bool(_PAYMENT.search(meaning)):
-                definitions[term].add("issued" if _ISSUE.search(meaning) else "settled")
+            # Apply the same modifier and negation rules as the governing clauses.
+            terms = _event_terms(meaning, {})
+            if len(terms)==1:
+                definitions[term].update(terms)
                 entries.add(fragment)
     terms = {t:next(iter(events)) for t,events in definitions.items() if len(events)==1}
     return {**terms,**glossary},entries

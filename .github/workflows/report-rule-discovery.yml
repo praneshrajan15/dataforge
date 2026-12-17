@@ -44,9 +44,9 @@ jobs:
             fi
             echo mode=sealed >> "$GITHUB_OUTPUT"
           else
-            if test -s "$file/third.json"; then
+            if test -s "$file/fourth.json"; then
               echo mode=repeat >> "$GITHUB_OUTPUT"
-              echo "cases=$(jq -c 'keys' "$file/third.json")" >> "$GITHUB_OUTPUT"
+              echo "cases=$(jq -c 'keys' "$file/fourth.json")" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo mode=practice >> "$GITHUB_OUTPUT"
@@ -73,7 +73,6 @@ jobs:
             /README.md
             /LICENSE
             /experiments/rule_discovery/
-            /experiments/notice_probes/third.py
             /experiments/report_repair/
             /experiments/standing_reports/
             /experiments/outcome_assurance/
@@ -129,8 +128,10 @@ jobs:
       - name: Investigate and recover
         run: |
           if [[ '${{ needs.freeze.outputs.mode }}' == repeat ]]; then
-            echo '465d70f18fb9a55b95bc835a0b8b03736f4a7780be5865451f8c83e12a547f22  experiments/notice_probes/third.py' | sha256sum -c -
-            cp experiments/notice_probes/third.py experiments/rule_discovery/repeated.py
+            echo 'eeb04d12d3a88b5208b4ccf3e080e8a41b0a58c09e89be9dac310d30f0a57083  experiments/rule_discovery/unseen.py' | sha256sum -c -
+            test "$(git rev-parse HEAD:packages/reporting-engine)" = a4df1e8e3c45c6f5ebd7de65b18ea5bb243e2ce0
+            test "$(git rev-parse HEAD:experiments/rule_discovery/judge.py)" = 48293b70187d3d086892118bc2311631fb58eaf8
+            test "$(git rev-parse HEAD:experiments/rule_discovery/publisher_rules.py)" = 068e80bedc4df09888e7e8c26143c5d051bbdbac
           fi
           chmod 700 "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/dist-source"
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
