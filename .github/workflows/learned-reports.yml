@@ -71,8 +71,9 @@ jobs:
             /tmp/report-lab/app/bin/pip install '.[standing]'
           fi
           /tmp/report-lab/base/bin/pip download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel ruff==0.16.10
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libreoffice-calc python3-uno
+          apt_options=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+          sudo apt-get "${apt_options[@]}" update -qq
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends libreoffice-calc python3-uno
           /usr/lib/postgresql/16/bin/postgres --version
           soffice --version
       - name: Offline controls
