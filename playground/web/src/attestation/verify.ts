@@ -705,7 +705,7 @@ export function verifyStatement(
   const witnessFixes = records(predicate.fixes);
   const witnessProblems: string[] = [];
   let witnessed = 0;
-  for (const fix of witnessFixes) {
+  witnessLoop: for (const fix of witnessFixes) {
     const witness = fix.witness;
     if (witness === undefined || witness === null) continue;
     const label = `${String(fix.column)}@${String(fix.row)}`;
@@ -734,8 +734,7 @@ export function verifyStatement(
     // The shipped decision rule is a STRICT majority, not a plurality.
     if (votes * 2 <= size) {
       witnessProblems.push(
-        `${label}: support ${votes} of ${size} is not a strict majority, so the written ` +
-          `value was not entailed by the rule the product implements`,
+        `${label}: support ${votes} of ${size} is not a strict majority`,
       );
       continue;
     }
@@ -746,7 +745,7 @@ export function verifyStatement(
       continue;
     }
     const counts = new Map<string, number>();
-    let entryProblem = false;
+    let total = 0;
     for (const entry of entries) {
       if (
         !Array.isArray(entry) ||
@@ -757,22 +756,18 @@ export function verifyStatement(
         counts.has(entry[0])
       ) {
         witnessProblems.push(`${label}: invalid or duplicate witness entry`);
-        entryProblem = true;
-        break;
+        continue witnessLoop;
       }
       counts.set(entry[0], entry[1]);
+      total += entry[1];
     }
-    if (entryProblem) continue;
-    let total = 0;
-    for (const value of counts.values()) total += value;
     if (total > size) {
       witnessProblems.push(`${label}: value counts exceed group_size ${size}`);
       continue;
     }
     if (witness.truncated !== true && total !== size) {
       witnessProblems.push(
-        `${label}: value counts sum to ${total} but group_size is ${size} and the ` +
-          `distribution is not marked truncated`,
+        `${label}: untruncated counts sum to ${total}, expected ${size}`,
       );
       continue;
     }
