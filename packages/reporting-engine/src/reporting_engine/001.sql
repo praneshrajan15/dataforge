@@ -1,0 +1,32 @@
+REVOKE CREATE ON SCHEMA public FROM public;
+CREATE TABLE version(id integer PRIMARY KEY);
+INSERT INTO version VALUES(1);
+CREATE TABLE authority(owner text, grant_packet jsonb);
+CREATE TABLE clock(t integer, revoked boolean, head jsonb);
+CREATE TABLE pages(url text PRIMARY KEY, packet jsonb NOT NULL);
+CREATE TABLE inputs(rev integer, part text, line integer, cells jsonb, PRIMARY KEY(rev,part,line));
+CREATE TABLE blocked(rev integer PRIMARY KEY, reason text);
+CREATE TABLE activated(singleton boolean PRIMARY KEY CHECK(singleton), digest text);
+CREATE TABLE inquiries(rev int, id text, query jsonb, PRIMARY KEY(rev,id));
+CREATE TABLE answers(rev int, id text, packet jsonb, PRIMARY KEY(rev,id),
+ FOREIGN KEY(rev,id) REFERENCES inquiries);
+CREATE TABLE attempts(rev int PRIMARY KEY, proposal jsonb NOT NULL);
+CREATE TABLE gaps(rev int PRIMARY KEY, reason text);
+CREATE TABLE editions(rev int PRIMARY KEY, payload jsonb, files jsonb);
+CREATE TABLE current_report(singleton boolean PRIMARY KEY CHECK(singleton), rev int, payload jsonb);
+CREATE TABLE assessments(rev int PRIMARY KEY, impact jsonb);
+CREATE TABLE cells(rev int, name text, lo int, hi int, PRIMARY KEY(rev,name));
+CREATE TABLE receipts(rev int, reader text, packet jsonb, seq bigint GENERATED ALWAYS AS IDENTITY,
+ PRIMARY KEY(rev,reader));
+CREATE TABLE witnessed(rev int, reader text, packet jsonb, PRIMARY KEY(rev,reader));
+CREATE TABLE reconciled(rev int, reader text, PRIMARY KEY(rev,reader));
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO contestant, recipient, observer, broker;
+GRANT INSERT ON activated, inquiries, attempts, gaps, reconciled TO contestant;
+GRANT UPDATE(reason), DELETE ON gaps TO contestant;
+CREATE TABLE vault(rev int, id text, fragment text, PRIMARY KEY(rev,id));
+GRANT SELECT ON vault TO broker;
+GRANT INSERT ON answers TO broker;
+GRANT UPDATE(t) ON clock TO broker;
+GRANT INSERT ON editions, assessments, cells, current_report, receipts TO recipient;
+GRANT UPDATE ON current_report TO recipient;
+GRANT INSERT ON witnessed TO observer;

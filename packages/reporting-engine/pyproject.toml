@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dataforge-reporting-engine"
+version = "0.1.0.dev0"
+description = "Isolated synthetic reporting worker and reader adapters"
+requires-python = ">=3.11,<3.13"
+dependencies = ["cryptography>=50", "psycopg[binary]>=3.2,<4"]
+
+[project.optional-dependencies]
+workbook = ["openpyxl==3.1.5"]
+proof = ["z3-solver>=4.13"]
+
+[project.scripts]
+reporting-engine = "reporting_engine.cli:main"
+reporting-service = "reporting_engine.services:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+reporting_engine = ["*.sql"]
