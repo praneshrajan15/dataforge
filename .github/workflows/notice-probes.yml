@@ -29,7 +29,7 @@ jobs:
             packages/reporting-engine/src
       - name: Check all notice indexes on separate counterexamples
         run: |
-          for collection in first unseen; do
+          for collection in first second; do
             sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
             PYTHONPATH="$PWD/experiments/rule_discovery:$PWD/packages/reporting-engine/src" \

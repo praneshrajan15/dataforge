@@ -26,6 +26,9 @@ _ANCHOR = re.compile(
     r"\b(?:appl(?:y|ies|icable|icability)|affect\w*|anchor\w*|bas(?:ed|is)|boundar\w*|by|"
     r"count\w*|control\w*|criteri\w*|cut.?off|date of record|decid\w*|decis\w*|"
     r"determin\w*|dictat\w*|driv\w*|effect\w*|eligib\w*|fall\w*|follow\w*|from|"
+    r"depend\w*|attribut\w*|decis\w*|place[sd]?|as of|on or (?:after|before)|"
+    r"according to|bas(?:e|es|ing)|select\w*|choose|choice|compar\w*|check\w*|"
+    r"change(?:over)?|transition|revision|admi(?:t|ss)\w*|categor\w*|classif\w*|"
     r"govern\w*|hinge\w*|keyed|operative|period|prevail\w*|qualif\w*|recogn\w*|"
     r"reference date|rel(?:y|ies)|relevant|rule|since|start\w*|tak\w*|timing|"
     r"trigger\w*|us(?:e|ing|ed)|when|which date|turns on|go by|rather than|instead of|"
@@ -36,7 +39,7 @@ _CLOCK = re.compile(
     rf"\b(?P<settled>{_PAYMENT})\b"
 )
 _HOLDBACK = r"reserv\w*|hold.?back\w*|retain(?:ed|age|er)?|retention\w*|withh[oe]ld\w*|escrow"
-_MONEY = r"gross|face|nominal|principal|charge\w*|amount|sum|price|base (?:amount|value)"
+_MONEY = r"gross|face|nominal|principal|amount|sum|price|base (?:amount|value)"
 _WAIVER = r"exempt\w*|waiv\w*|exception\w*|exclu\w*|relief|immunity"
 _CENTS = r"cents?|minor (?:currency )?units?|pennies|hundredths?"
 _UNITS = r"(?:whole|major|full|currency) (?:currency )?units?|dollars?|pounds?|euros?"
@@ -88,6 +91,9 @@ def _date(token: str) -> str:
 
 def _basis(line: str) -> set[str]:
     """Separate a timing instruction from a field caption or an incidental date mention."""
+    if _has(r"for (?:reference|information) only|illustrative|example|unrelated|"
+            r"superseded example|historical note|draft|obsolete|retired",line):
+        return set()
     if not (_ANCHOR.search(line) or _DATE.search(line)):
         return set()
     choices: set[str] = set()
@@ -179,8 +185,12 @@ def _normalize(text: str) -> str:
 def _learn(phrase: str, columns: dict[str, str]) -> tuple[str, str] | None:
     """Ground a local shorthand in an explicit definition from an admitted fragment."""
     term = r"""["'\u201c\u2018]?([\w-]{2,30}(?:\s+[\w-]{1,30}){0,2})["'\u201d\u2019]?"""
+    # Discourse prefixes belong to the document, never to the term itself.
+    phrase = re.sub(r"^(?:in|for|within|under|throughout) [^,]{1,60},\s*", "", phrase)
+    phrase = re.sub(r"^(?:the |our )?(?:expression|label|shorthand|term|notation|code|word|symbol) +", "", phrase)
+    phrase = re.sub(r"^by (.+?) (?:we|i) mean ", r"\1 means ", phrase)
     forward = re.fullmatch(
-        rf"(?:the |our )?{term}(?:\s+(?:means|denotes|represents|stands for|refers to|is)\s+|\s*[:=]\s*)(.+)",
+        rf"(?:the |our )?{term}(?:\s+(?:means|denotes|represents|stands for|refers to|identifies|names|signifies|designates|is)\s+|\s*[:=]\s*)(.+)",
         phrase,
     )
     reverse = re.fullmatch(
@@ -248,6 +258,27 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
             else:
                 sources.append((item["id"],n,raw,phrase))
 
+    # Identify parallel dictionary entries from contrasting examples. An
+    # unknown local symbol can occupy the same slot in two otherwise equivalent
+    # statements whose referents differ. Avoid treating a policy as a definition.
+    pairs = {}
+    for identity,n,raw,phrase in sources:
+        if field_name.search(phrase) or _DATE.search(phrase) or _ANCHOR.search(phrase):
+            continue
+        events = {m.lastgroup for m in _CLOCK.finditer(phrase)}
+        symbols = re.findall(r"\b(?=\w*[a-z])(?=\w*\d)\w{3,32}\b",phrase)
+        if len(events)!=1 or len(symbols)!=1:
+            continue
+        key = symbols[0]
+        template = _CLOCK.sub("#",phrase.replace(key,"@"))
+        pairs.setdefault(template,[]).append((identity,n,raw,key,next(iter(events))))
+    for group in pairs.values():
+        if len({symbol for *_,symbol,_event in group})!=len(group) or len({r[-1] for r in group})!=2:
+            continue
+        for identity,n,raw,symbol,event in group:
+            definitions.setdefault(symbol,set()).add(event)
+            ev.fragments.append({"id":identity,"fragment":n,"text":raw.strip(),
+                                 "supports":[f"parallel definition:{symbol}"]})
     # Conflicting local definitions stay unbound. Resolve single meanings independent of order.
     if len(definitions) > 256:
         raise ValueError("vocabulary limit")

@@ -156,12 +156,20 @@ def _dictionary(documents, glossary):
     for doc in documents:
         for fragment in _clauses(doc["text"]):
             line = _expand(fragment, glossary)
+            if re.search(r"\b(?:in|for|throughout|within) [^,]+,",line):
+                line = line.partition(",")[2].strip()
+            by = re.match(r"by (.+?) (?:we|i) mean (.+)",line)
+            if by:
+                line = by[1]+" denotes "+by[2]
             match = re.fullmatch(
                 r"(?:the |our )?([\w-]+(?: [\w-]+){0,2})\s*(?:means|denotes|stands for|"
-                r"represents|is|refers to|=|:)\s+(.+)", line)
+                r"represents|identifies|designates|names|signifies|is|refers to|=|:)\s+(.+)", line)
             if not match or _COMMAND.search(line):
                 continue
             term, meaning = match.groups()
+            term = re.sub(r"^(?:label|expression|symbol|term|word|code|shorthand) +","",term)
+            if term in {"it","that","this","there","which"}:
+                continue
             if _ISSUE.search(term) or _PAYMENT.search(term):
                 continue
             if bool(_ISSUE.search(meaning)) != bool(_PAYMENT.search(meaning)):
@@ -222,8 +230,11 @@ def _extract(columns, documents, glossary):
             continue
         if re.search(r"\b(?:withdrawn|retracted|obsolete|former(?:ly)?|unrelated)\b", text):
             continue
+        if re.search(r"\b(?:illustrative|example|reference only|information only|draft|archived)\b", text):
+            continue
         if command or (not mentions and re.search(
-                r"\b(?:dates?|days?|times?|on|when|upon|at|trigger|issued|settled|paid|invoiced)\b",
+                r"\b(?:dates?|days?|times?|on|when|upon|at|trigger|issued|settled|paid|invoiced|"
+                r"choice|depend\w*|places?|assign\w*|according to|change|switch|classif\w*|scheme)\b",
                 text)):
             event_clauses.append(text)
         if not mentions and _ROLES["reserve"].search(text):
