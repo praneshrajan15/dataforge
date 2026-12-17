@@ -1,7 +1,7 @@
 """Recipient-side contract for synthetic invoice proposals.
 
 Re-evaluate the declared branches using physical rows and exact units before
-rendering. The interpretation of prose is separately tested by the supervisor.
+rendering. A closed invoice mandate also requires independent branch coverage.
 """
 from datetime import date
 
@@ -59,3 +59,6 @@ def admit(grant,decision,rows,history,documents):
     require(values==decision["values"] and
             all(type(a) is int for pair in decision["values"].values() for a in pair),
             "inconsistent recipient amounts")
+    if "interpretation" in grant:
+        from .coverage import certify
+        certify(grant, decision, rows, history, documents)

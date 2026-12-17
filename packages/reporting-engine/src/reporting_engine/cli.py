@@ -18,7 +18,11 @@ def operate(action, workspace, once=False):
         view = lab.status(action)
         if action == "verify":
             for rev, proposal in lab.proposals():
-                if infer(*lab.materials(rev, audit=True)) != proposal["decision"]:
+                args = lab.materials(rev, audit=True)
+                if "interpretation" in lab.grant:
+                    from .admission import admit
+                    admit(lab.grant, proposal["decision"], *args[:3])
+                elif infer(*args) != proposal["decision"]:
                     raise ValueError("rule reconstruction failed")
         return view
     while True:

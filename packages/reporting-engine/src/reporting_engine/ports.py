@@ -92,6 +92,8 @@ class Installation:
         owner,packet = self.db.execute("SELECT * FROM authority").fetchone()
         self.grant = read(packet,owner)
         self.pin = digest(self.grant)
+        require("interpretation" not in self.grant or
+                self.grant["interpretation"] == "invoice-closed-v1", "unsupported interpretation")
         require(self.grant["family"]=="dated invoice adjustments with exemption",
                 "new meaning requires owner approval")
         require(self.grant["installation"]==self.db.info.dbname and
@@ -252,6 +254,9 @@ class Installation:
                 self.time("recover")
             require(set(decision["citations"])<={d["id"] for d in docs}
                     and decision["rules"] and decision["proof"],"missing basis")
+            if "interpretation" in self.grant:
+                from .admission import admit
+                admit(self.grant, decision, rows, history, docs)
             proposal = {"grant":self.pin,"at":now,"remaining":remaining,"edition":digest(e),
                         "evidence":self.context[rev],"decision":decision,"previous":e["previous"]}
             self.db.execute("INSERT INTO attempts VALUES(%s,%s)",(rev,Jsonb(proposal)))

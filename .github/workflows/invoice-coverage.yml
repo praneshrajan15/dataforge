@@ -8,6 +8,8 @@ on:
       - packages/reporting-engine/src/reporting_engine/admission.py
       - packages/reporting-engine/src/reporting_engine/coverage.py
       - packages/reporting-engine/src/reporting_engine/ports.py
+      - packages/reporting-engine/src/reporting_engine/cli.py
+      - packages/reporting-engine/tests/**
 permissions:
   contents: read
 jobs:
@@ -27,7 +29,6 @@ jobs:
         run: |
           set -euo pipefail
           echo "$GITHUB_SHA $ImageVersion"
-          test "$(git rev-parse HEAD:packages/reporting-engine)" = a4df1e8e3c45c6f5ebd7de65b18ea5bb243e2ce0
           python3 -m venv /tmp/report-lab/base
           /tmp/report-lab/base/bin/pip download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel
           /usr/lib/postgresql/16/bin/postgres --version
@@ -39,10 +40,12 @@ jobs:
           pip install './packages/reporting-engine[workbook]'
           python -VV
           pip list
+          python -I packages/reporting-engine/tests/contracts.py
+          python -I packages/reporting-engine/tests/coverage_cases.py
           STOP
       - name: Check first consumer effects
         run: |
           chmod 700 "$RUNNER_TEMP/wheels"
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
             PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
-            bash experiments/invoice_boundary/isolate.sh red
+            bash experiments/invoice_boundary/isolate.sh green
