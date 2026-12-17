@@ -1,0 +1,16 @@
+{
+  "scored": "e768bbae34f7e99e0703471426f33e8db886ede4",
+  "run": 49985892214,
+  "formal": 49985506335,
+  "seal": "d887891f0455e3ffb41d86fc8ec285fb7602274d6a8dfafd27daa1c398a4de49",
+  "owners": {
+    "xlsx-catalog": "831c46d653ce8b68d58155b39e900b372686312a6537ec993d521e51d768bc7a",
+    "xlsx-supplied": "95f8df2a448bd2aecd809b25942b9c8b970a76405139f023c7757cb09b5e877f",
+    "csv-catalog": "b00978f6d0843b0c11f9e40026881ba1588b8de7bbfb4f9a34a70c8e6d33c36f",
+    "sql-catalog": "64ab17fa4b5af1cc45d575a6010901b8ff39a228849d65954a640b8e15fe13fe",
+    "csv-supplied": "476d5eb9e8a2dfbdfd53cfb7d1f5ae4de34bc85d064ef36e967bf4e1d0221bbe",
+    "sql-supplied": "e4a546661c79a5be46c272308f0b8752c0bed84999cbcbe96a387b7f490b913f",
+    "linked-supplied": "1ca0df6842445d0d50ec48f63ed718debd84f93aca71f0ea18a1f508d47758f7",
+    "linked-catalog": "2cb1e1cf81b384d888630de3cb7b42f802b922c0b7e8b06549c470d42324d5e3"
+  }
+}
