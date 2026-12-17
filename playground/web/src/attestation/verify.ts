@@ -873,22 +873,20 @@ export async function verifyDsseSignature(
   envelope: unknown,
   publicKeyRaw: Uint8Array | null,
 ): Promise<DsseResult> {
+  const invalid = (message: string): DsseResult => ({
+    check: check("signature", false, message),
+    statement: null,
+  });
   if (!isRecord(envelope)) {
-    return { check: check("signature", false, "envelope is not an object"), statement: null };
+    return invalid("envelope is not an object");
   }
   const payload = envelope.payload;
   const payloadType = envelope.payloadType;
   if (typeof payload !== "string" || typeof payloadType !== "string") {
-    return {
-      check: check("signature", false, "envelope is missing payload fields"),
-      statement: null,
-    };
+    return invalid("envelope is missing payload fields");
   }
   if (payloadType !== PAYLOAD_TYPE) {
-    return {
-      check: check("signature", false, `unexpected payloadType ${payloadType}`),
-      statement: null,
-    };
+    return invalid(`unexpected payloadType ${payloadType}`);
   }
 
   let body: Uint8Array;
@@ -897,7 +895,7 @@ export async function verifyDsseSignature(
     body = base64ToBytes(payload);
     statement = JSON.parse(new TextDecoder().decode(body));
   } catch {
-    return { check: check("signature", false, "payload is not valid base64 JSON"), statement: null };
+    return invalid("payload is not valid base64 JSON");
   }
 
   if (publicKeyRaw === null) {
@@ -914,7 +912,7 @@ export async function verifyDsseSignature(
 
   const signatures = asArray(envelope.signatures).filter(isRecord);
   if (signatures.length === 0) {
-    return { check: check("signature", false, "envelope carries no signatures"), statement: null };
+    return invalid("envelope carries no signatures");
   }
 
   let key: CryptoKey;
@@ -927,10 +925,7 @@ export async function verifyDsseSignature(
       ["verify"],
     );
   } catch {
-    return {
-      check: check("signature", false, "invalid Ed25519 key"),
-      statement: null,
-    };
+    return invalid("invalid Ed25519 key");
   }
   const preauth = pae(PAYLOAD_TYPE, body);
 
@@ -954,10 +949,7 @@ export async function verifyDsseSignature(
     }
   }
 
-  return {
-    check: check("signature", false, "no signature verified against the key"),
-    statement: null,
-  };
+  return invalid("no signature verified against the key");
 }
 
 /**
