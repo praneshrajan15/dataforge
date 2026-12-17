@@ -2,7 +2,10 @@ name: Independent repair foundation
 on:
   push:
     branches: [codex/independent-repair-foundation]
-    paths-ignore: [".github/workflows/historical-repairs.yml", "docs/evidence/foundation/**"]
+    paths-ignore:
+      - ".github/workflows/historical-repairs.yml"
+      - ".github/workflows/ci.yml"
+      - "docs/evidence/foundation/**"
 permissions:
   contents: read
 jobs:
@@ -158,6 +161,7 @@ jobs:
               assert totals['correct_repairs'] == 12 and totals['clean_confirmed'] == 4
               assert totals['complete_recoveries'] == totals['reader_correct'] == 8
               assert totals['human_edits_preserved'] == totals['resumed_imports'] == 4
+              assert totals['review_required'] == 16
           PY
       - uses: actions/upload-artifact@v4
         if: always()

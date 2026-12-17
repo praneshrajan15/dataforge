@@ -21,17 +21,21 @@ def prepare(root, seed, case):
 
     rng = random.Random(seed)
     keys = [(f"F{i:04}", "USD", "R1") for i in rng.sample(range(1, 9999), 128)]
-    target, protected = keys[:2]
+    # The unusual value is legitimate for one identity and wrong for another.
+    # Randomize the location, value and business key independently of the grader.
+    target, protected, boundary, small = rng.sample(keys, 4)
+    normal = rng.randint(101, 243)
+    unusual = str(normal * 10)
     amounts = {key: str(rng.randint(20, 900)) for key in keys}
-    amounts[protected] = "1020"
-    amounts[keys[2]] = "1000"
-    amounts[keys[3]] = "0.01"
-    amounts[target] = "102"
+    amounts[protected] = unusual
+    amounts[boundary] = "1000"
+    amounts[small] = "0.01"
+    amounts[target] = str(normal)
     expected = invoice_csv(tuple(amounts.items()))
     source = invoice_csv(tuple(reversed(tuple(amounts.items()))))
     before = dict(amounts)
     if case != "clean":
-        before[target] = "1020"
+        before[target] = unusual
     original = invoice_csv(tuple(before.items()))
     files = report_files(root, expected=tuple(keys), staged_bytes=original, source_bytes=source)
     events = [
@@ -173,7 +177,9 @@ def trial(arm, seed, case):
         elapsed = time.perf_counter_ns() - start
         required = case in ("repair", "edit", "restart")
         must_hold = case in ("stale", "omission", "unauthorized")
-        metrics = Counter(cases=1, adapter_ns=elapsed, operator_interventions=0)
+        # Count cases that require follow-up, separately from scripted actions.
+        # No operator is present to measure manual time.
+        metrics = Counter(cases=1, adapter_ns=elapsed, review_required=int(state == "held"))
         metrics["appropriate_holds"] = int(state == "held" and must_hold)
         metrics["unnecessary_holds"] = int(state == "held" and not must_hold)
         metrics["clean_confirmed"] = int(case == "clean" and state == "clean")
@@ -208,6 +214,7 @@ def trial(arm, seed, case):
                     raise AssertionError("Independent edit lost")
                 assert observe_database(db) == with_edit(initial, protected)
                 metrics["human_edits_preserved"] += 1
+                metrics["review_required"] += 1
             else:
                 if case == "restart":
                     consumer = Consumer(files.contract, db)
@@ -253,6 +260,7 @@ def main():
         "seed": seed,
         "input": sha(json.dumps(inputs).encode()),
         "totals": dict(totals),
+        "human_seconds": None,
     }
     print(json.dumps(result))
     Path(arm + ".json").write_text(json.dumps(result, indent=2), encoding="utf-8")
