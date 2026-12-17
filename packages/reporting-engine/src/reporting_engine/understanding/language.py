@@ -82,23 +82,29 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
                        and p["at"] < d["at"] for p in texts):
                 return {"hold": "invalid withdrawal"}, {}
             withdrawn.add(target)
-    governing, rejected = [], []
+    governing, findings = [], []
     for d in texts:
         line = d["text"]
         if d["id"] in withdrawn or line.startswith("Withdraw "):
+            continue
+        if line.startswith("Finding "):
+            finding = re.fullmatch(r"Finding under (\w+): opened ([01]) present ([01]) counted ([01])\.", line)
+            if not finding:
+                return {"hold": "unknown finding"}, {}
+            findings.append((finding[1],d,list(map(int,finding.groups()[1:]))))
             continue
         if line.startswith("Waiver "):
             case = re.fullmatch(r"Waiver (\w+) (\d+) for (\w+): (.+)\.", line)
             if not case:
                 return {"hold": "unknown waiver"}, {}
             if case[3] != recipient or int(case[2]) != period:
-                rejected.append(d["id"])
                 continue
             # A one-case instruction is never generalized.
             return {"hold": "case exception"}, {}
         m = re.fullmatch(r"(Policy|Precedent) for (\w+) from (\d+): count (sites|units) where (.+)\.", line)
         if not m:
-            if re.match(r"^(Policy|Precedent) for (\w+) ", line) and line.split()[2] != recipient:
+            scope = re.match(r"^(Policy|Precedent) for (\w+)(?: |:)", line)
+            if scope and scope[2] != recipient:
                 continue
             return {"hold": "unresolved authority"}, {}
         if m[2] == recipient and int(m[3]) <= period:
@@ -107,18 +113,33 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
         return {"hold": "missing authority"}, {}
     since = max(g[0] for g in governing)
     current = [g for g in governing if g[0] == since]
-    key = digest([x["powers"], recipient, current, x["cases"]])
+    examples = list(x["cases"])
+    findings_used = []
+    for name, paper, ruling in findings:
+        for _, policy, _, clause in current:
+            if policy["id"]!=name:
+                continue
+            if (policy["issuer"]!=paper["issuer"] or paper["at"]<policy["at"]
+                    or clause!="decided by opening and presence"):
+                return {"hold":"unscoped finding"}, {}
+            examples.append(ruling)
+            findings_used.append(paper)
+    dependency = [x["powers"], recipient, current, x["cases"]]
+    if findings_used:
+        dependency.append(findings_used)
+    key = digest(dependency)
     if key in cache:
         return cache[key], {"key": key, "hit": True}
     try:
-        semantics = [(unit, _cases(x["cases"]) if text == "decided by opening and presence"
+        semantics = [(unit, _cases(examples) if text == "decided by opening and presence"
                       else [compiler(text)]) for _, _, unit, text in current]
     except ValueError:
         return {"hold": "unsupported clause"}, {}
     grain, masks = semantics[0]
     if not masks or any(t != semantics[0] for t in semantics):
         return {"hold": "conflict"}, {}
-    rule = dict(grain=grain, masks=masks, since=since, citations=sorted(d["id"] for _, d, _, _ in current))
+    citations = [d["id"] for _, d, _, _ in current] + [p["id"] for p in findings_used]
+    rule = dict(grain=grain, masks=masks, since=since, citations=sorted(citations))
     return rule, {"key": key, "hit": False}
 
 

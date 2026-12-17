@@ -83,3 +83,61 @@ scoped transport. Worker processes see one current snapshot at a time.
 The reported deadlines measure simulated time. The two service populations
 and practice cases use a typed format with known roles. They do not establish
 unrestricted interpretation of arbitrary business documents.
+
+## Scoped reporting, version 2
+
+Install the reporting wheel with the workbook extra in the disposable hosted
+lab. The service uses PostgreSQL schema `003.sql` and an isolated observer.
+The earlier protocols and schemas remain separate. No command here contacts
+a live source.
+
+| Standalone action | Input and output |
+| --- | --- |
+| `v2-discover` | Read one JSON line with `input` and installation `memory`. Return advisory query history and a proposal. |
+| `v2-follow` | Process JSON lines supplied by the publication supervisor. Use `--once` for a single proposal. |
+| `v2-rules` | Inspect the status, evidence and application of each edition in the hosted registry. |
+| `v2-explain` | Include possible values, supporting world indexes and closest opposing examples. |
+| `v2-changes` | Show each replacement, its predecessor and the changed outputs. |
+
+Pass the lab directory after each action, for example
+`reporting-engine v2-explain /tmp/report-lab/demoenginekeep`. The embedded
+form is `dataforge report autonomous understand /tmp/report-lab/demoenginekeep explain`.
+The three inspection commands require a peer with reader permissions. Only the
+recipient can issue an edition. The broker and observer sign their own replies.
+The supervisor controls activation, scheduling, retries and delivery of requests.
+
+The owner specifies the recipients, issuers, periods, rights and evidence limits.
+A publisher signs successive inventories, including the source files. The
+registrar certifies the roster and indicates whether dispatch coverage is
+complete. Missing roster coverage stops a report. With a partial dispatch
+journal the engine retains all chronological one-to-one assignments compatible
+with the register and answers. A split can create multiple openings but only
+one successor can continue the original identity. Join paths span at most
+three two-column bridges. Registers use the bounded field vocabulary in
+`understanding.discover`. Use alphabetic identifiers, integer ticks, one calendar,
+at most six units, three predecessors and six evidence offers. CSV integers
+must have canonical decimal spelling. Linked formats must agree.
+
+A policy or binding precedent declares a recipient, effective period, count
+of distinct sites or units and a clause. The latest applicable effective date
+wins. Simultaneous applicable authorities must agree. A withdrawal removes
+a named instrument from future consideration while preserving its receipts.
+A waiver for the same period requires case review. Bare correspondence and
+archived queries cannot authorize effects.
+
+`opened` means beginning at tick 1 through the closing tick, `present` means
+operating on the closing tick, `ordinary` excludes flagged rows, and
+`resumedN` permits up to N intervening ticks after the predecessor's last tick
+for N from 0 to 31. Combine predicates with parentheses, `not`, `and` and
+`or`, in decreasing precedence, within 64 tokens. For an instrument specifying
+`decided by opening and presence`, the published ruling register constrains
+all four Boolean cases. Further findings must name that instrument, come from
+its issuer and specify the opening, presence and counted bits. A single
+possible value is exact within this contract. Inspect the joint proof before
+combining different cells.
+
+A signed history can still omit a real-world fact. The service assumes honest
+issuers, an exhaustive standing inventory and a trusted lab clock. The
+controlled syntax, identifier conventions and explicit scope of the registers
+are part of the contract. A hold requires investigation. An assessment is
+informational and cannot execute or reverse a business decision.

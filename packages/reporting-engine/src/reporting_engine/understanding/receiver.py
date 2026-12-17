@@ -14,6 +14,7 @@ from ..ports import connect, digest, read, require, sign, wire
 from ..service_media import observe, render
 from .admission import certify
 from .grids import intake
+from .evidence import lineage
 
 
 def seal(value):
@@ -27,10 +28,16 @@ def dependencies(papers, party, month, issuers):
         line = d["text"]
         if d["issuer"] not in issuers:
             continue
+        finding=re.fullmatch(r"Finding under (\w+): .+",line)
+        if finding and finding[1] not in selected:
+            continue
         if line.startswith("Withdraw ") and line.endswith("."):
             if line[9:-1] not in selected and any(p["id"]==line[9:-1] for p in papers):
                 continue
         m = re.fullmatch(r"(?:Policy|Precedent) for (\w+) from (\d+): .+",line)
+        scope = re.match(r"^(?:Policy|Precedent) for (\w+)(?: |:)",line)
+        if scope and party!=scope[1]:
+            continue
         if m and (party!=m[1] or int(m[2])>month):
             continue
         w = re.fullmatch(r"Waiver \w+ (\d+) for (\w+): .+",line)
@@ -150,7 +157,25 @@ def transact(db,request):
     if action=="observe":
         return observe_once(db,grant,task,history)
     if action=="review":
-        return {"editions":[[ticket,proof] for ticket,proof,_ in history.values()],"papers":papers}
+        reports=[]
+        memory={}
+        for label,(ticket,proof,files) in history.items():
+            t=ticket["body"]
+            party,period=t["key"].split("/")
+            at=grant["calendar"][t["rev"]-1]
+            applicable=[p for p in papers if p["at"]<=at]
+            x,_=snapshot(db,grant,sources,applicable,at,party,int(period),label)
+            witnesses=certify(x,proof,memory,explain=True)
+            if grant["retain"] and len(proof["rule"]["masks"])==1:
+                memory[proof["learning"]["key"]]=proof["rule"]
+            observed=db.execute("SELECT ticket FROM observed WHERE task=%s",(label,)).fetchone()
+            if observed:
+                require(read(observed[0],grant["observer"])==dict(
+                    task=label,ticket=digest(ticket),formats=grant["formats"],claims=proof["claims"]),
+                    "stale witness")
+            reports.append([ticket,proof,dict(witnesses=witnesses,history=lineage(x),
+                observed=bool(observed),terms=[d for d in x["papers"] if d["id"] in proof["rule"]["citations"]])])
+        return {"editions":reports,"papers":papers}
     pending={}
     for month,(n,item,_) in sources.items():
         for party,issuers in grant["powers"].items():

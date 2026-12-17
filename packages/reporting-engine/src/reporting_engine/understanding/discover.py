@@ -101,6 +101,8 @@ def solve(x: dict, memory: dict) -> dict:
         if coverage(x) not in ("closed", "fragment", "filtered"):
             return {"hold":"missing population"}
         if coverage(x) == "closed":
+            if parents and not bridges:
+                return {"hold":"missing relationship"}
             paths = _joins(parents, units, bridges)
         else:
             paths = [({(p,u) for p,t,_ in parents for u,_,a,_,_ in units if t < a}, [])]

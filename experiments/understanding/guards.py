@@ -36,6 +36,30 @@ def check():
     short["rule"]["masks"] = short["rule"]["masks"][:1]
     refuse(x,short)
     print("GUARDS rejected omitted world and omitted rule before promotion",proof["distinction"])
+    one=paper("X","Finding under P: opened 0 present 1 counted 1.",32)
+    two=paper("Y","Finding under P: opened 1 present 0 counted 0.",33)
+    x["papers"].append(dict(one,issuer="Archive",id="copy"))
+    assert solve(x,{})["claims"]["total"]==[0,1,2]
+    x["papers"].append(one)
+    partial=solve(x,{})
+    explanation=certify(x,partial,{},explain=True)
+    assert partial["claims"]["siteA"]==[1] and partial["claims"]["siteB"]==[0,1]
+    assert explanation["siteB"]["closest"]["differingOpeningPresence"]==[(1,0)]
+    x["papers"].append(two)
+    exact=solve(x,{})
+    certify(x,exact,{})
+    assert exact["claims"]["siteB"]==[0] and exact["claims"]["total"]==[1]
+    cache={exact["learning"]["key"]:exact["rule"]}
+    x["period"]=4
+    transferred=solve(x,cache)
+    certify(x,transferred,cache)
+    assert transferred["learning"]["hit"]
+    x["papers"].append(paper("Z","Withdraw Y.",34))
+    reopened=solve(x,cache)
+    certify(x,reopened,cache)
+    assert not reopened["learning"]["hit"] and reopened["claims"]["total"]==[1,2]
+    print("GUARDS findings",proof["claims"]["total"],partial["claims"]["total"],
+          exact["claims"]["total"],reopened["claims"]["total"],explanation["siteB"])
     x = context(3,"opened")
     p = solve(x,{})
     duplicate = deepcopy(x)
@@ -60,6 +84,12 @@ def check():
     assert recovered["learning"]["hit"] and recovered["claims"]["siteA"]==[0]
     x["papers"][0]["text"]="Roster unsealed."
     assert solve(x,cache)=={"hold":"missing population"}
+    x=context(3,"opened",1)
+    x["tables"]={k:g for k,g in x["tables"].items() if len(g[0])!=2}
+    assert solve(x,{})=={"hold":"missing relationship"}
+    x=context(3,"opened")
+    x["papers"].append(paper("U","Policy for Local: count sites where present.",20))
+    certify(x,solve(x,{}),{})
     x=context(3,"ordinary or resumed2",1,"fragment")
     x["budget"]=0
     q=solve(x,{})

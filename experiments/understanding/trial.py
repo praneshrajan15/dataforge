@@ -220,6 +220,12 @@ def run(arm,wave,seed,medium,start,condition,cache):
             for action in ("v2-rules","v2-explain","v2-changes"):
                 info=call("recipient",[str(HOME/"base/bin/reporting-engine"),action,str(path)],{})
                 assert len(info)==(3 if action=="v2-changes" else len(history)),info
+                if action=="v2-explain":
+                    assert all(e["observed"] for e in info)
+                    disputed,=[e for e in info if e["status"]=="disputed"]
+                    assert disputed["witnesses"]["total"]["byValue"].keys()=={"0","1","2"}
+                    assert any(e["status"]=="retired" for e in info)
+                    print("REVIEW competing totals",disputed["witnesses"]["total"])
                 print("REVIEW",action,len(info))
         heads=sorted(k for k, in db.execute("SELECT task FROM current_report"))
         ledger=dict(grant=grant,pages=pages,history=history,seed=seed,wave=wave,medium=medium,

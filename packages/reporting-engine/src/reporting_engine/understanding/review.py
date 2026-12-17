@@ -10,7 +10,7 @@ def review(view,action):
     last = {}
     entries = []
     withdrawn = {d["text"][9:-1] for d in view["papers"] if d["text"].startswith("Withdraw ")}
-    for packet,proof in view["editions"]:
+    for packet,proof,details in view["editions"]:
         t=packet["body"]
         key=t["key"]
         old=last.get(key)
@@ -19,7 +19,7 @@ def review(view,action):
                  if old and old["claims"].get(k)!=values}
         if old:
             old["status"]="superseded"
-        record=dict(task=t["task"],key=key,edition=digest(packet),previous=t["previous"],
+        record=dict(**details,task=t["task"],key=key,edition=digest(packet),previous=t["previous"],
                     effective=rule["since"],authority=rule["citations"],basis=t["basis"],
                     status="established" if len(rule["masks"])==1 else "disputed",
                     changes=changes,claims=proof["claims"],rule=rule,learning=proof["learning"],

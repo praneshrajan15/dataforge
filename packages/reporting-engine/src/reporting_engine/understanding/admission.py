@@ -41,6 +41,7 @@ def _meaning(sentence: str, cases: list) -> list:
 
 def _scope(x: dict, cases: list) -> tuple:
     applicable = []
+    findings = []
     ids = {}
     revoked = set()
     for paper in sorted(x["papers"],key=lambda p:p["at"]):
@@ -64,6 +65,13 @@ def _scope(x: dict, cases: list) -> tuple:
         title, rest = line.split(": ",1)
         tokens = title.split()
         require(rest.endswith("."), "unclosed instrument")
+        if tokens[0]=="Finding":
+            (opened,a,present,b,counted,c)=rest[:-1].split()
+            require(len(tokens)==3 and tokens[1]=="under" and
+                    (opened,present,counted)==("opened","present","counted") and
+                    {a,b,c}<={"0","1"}, "invalid finding")
+            findings.append((tokens[2],paper,[int(a),int(b),int(c)]))
+            continue
         if tokens[0]=="Waiver":
             require(len(tokens)==5 and tokens[3]=="for" and
                     (tokens[4]!=x["recipient"] or int(tokens[2])!=x["period"]), "case review")
@@ -80,12 +88,25 @@ def _scope(x: dict, cases: list) -> tuple:
     require(applicable, "missing authority")
     since = max(a[0] for a in applicable)
     current = [a for a in applicable if a[0]==since]
-    masks = [_meaning(text,cases) for _,_,_,text in current]
+    selected={p["id"]:p for _,p,_,_ in current}
+    attachments=[]
+    history=cases[:]
+    for target,paper,ruling in findings:
+        if target in selected:
+            binding=selected[target]
+            require(binding["text"].endswith(" where decided by opening and presence.") and
+                    binding["at"]<=paper["at"] and binding["issuer"]==paper["issuer"],"unscoped finding")
+            history.append(ruling)
+            attachments.append(paper)
+    masks = [_meaning(text,history) for _,_,_,text in current]
     require(masks[0] and all(m == masks[0] for m in masks)
             and len({a[2] for a in current})==1, "contradiction")
     rule = dict(grain=current[0][2], masks=masks[0], since=since,
-                citations=sorted(a[1]["id"] for a in current))
-    return rule, digest([x["powers"], x["recipient"], current, cases])
+                citations=sorted([*selected,*(p["id"] for p in attachments)]))
+    key=[x["powers"],x["recipient"],current,cases]
+    if attachments:
+        key.append(attachments)
+    return rule,digest(key)
 
 
 def _inventory(x):
@@ -120,6 +141,7 @@ def _paths(x, units, parents, bridges):
         yield [], [[p,u] for p,t,_ in parents for u,_,a,_,_ in units if t<a]
         return
     require(journal=="Dispatch journal closed.", "incomplete population")
+    require(not parents or bridges, "missing relationship")
     for order in permutations(bridges):
         for dirs in product((0,1),repeat=len(order)):
             plan = [list(item) for item in zip(order,dirs,strict=True)]
@@ -140,7 +162,7 @@ def _paths(x, units, parents, bridges):
                     yield plan, [[p,u] for u,origins in relation.items() for p in origins]
 
 
-def certify(x: dict, proposal: dict, memory: dict) -> None:
+def certify(x: dict, proposal: dict, memory: dict, *, explain=False) -> dict | None:
     """Recompute the available rules and complete feasible set before any promotion."""
     require(set(proposal)=={"rule","worlds","claims","learning","fields","routes","distinction",
                             "unresolved","evidence"} and proposal["evidence"]==digest(x),"wrong basis")
@@ -160,6 +182,7 @@ def certify(x: dict, proposal: dict, memory: dict) -> None:
     else:
         require(not gap,"spurious distinction")
     plans, states, support = [], set(), {}
+    values = {}
     tests = {o["id"]:o["test"] for o in x["menu"]}
     predicates = [(tests[k],a=="yes") for k,a in x["answers"].items() if a!="unknown"]
     for plan, edges in _paths(x,units,parents,bridges):
@@ -185,6 +208,8 @@ def certify(x: dict, proposal: dict, memory: dict) -> None:
                     require("prior"+ident not in row and not metric.startswith("prior")
                             and type(old) is bool and type(threshold) is int,"prior conflict")
                     row["prior"+ident] = int((row[metric]<threshold)==old)
+                if explain:
+                    values[wire([mask,sorted(assignment)])]=row
                 for k,v in row.items():
                     support.setdefault(k,set()).add(v)
     require(states and sorted(plans)==sorted(map(wire,proposal["routes"])),"missing relationship")
@@ -200,3 +225,40 @@ def certify(x: dict, proposal: dict, memory: dict) -> None:
     if any(len(v)>1 for v in support.values()) and tests.keys()-x["answers"].keys():
         causes.append("budget exhausted" if not x["budget"] else "no guaranteed timely gain")
     require(causes==proposal["unresolved"],"unverified explanation")
+    if explain:
+        return examples(proposal,values)
+    return None
+
+
+def examples(proof,values):
+    """Find closest opposing worlds for each unresolved output, preserving correlations."""
+    worlds=proof["worlds"]
+    rows=[values[wire([m,sorted(links)])] for m,links in worlds]
+    identities=[dict(links) for _,links in worlds]
+    out={}
+    for metric,options in proof["claims"].items():
+        if len(options)<2:
+            continue
+        by_value={str(v):next(i for i,r in enumerate(rows) if r[metric]==v) for v in options}
+        best=None
+        witness={}
+        for i,(m,_) in enumerate(worlds):
+            for j in range(i):
+                if rows[i][metric]==rows[j][metric]:
+                    continue
+                left,right=identities[i],identities[j]
+                diff={p:[left.get(p),right.get(p)] for p in sorted(left.keys()|right.keys())
+                      if left.get(p)!=right.get(p)}
+                other=worlds[j][0]
+                # Multiple policies only arise for the four opening/presence combinations.
+                bits=[(a,b) for a,b in product((0,1),repeat=2)
+                      if ((int(m,16)^int(other,16))>>(132*a+66*b))&1]
+                size=len(diff)+len(bits)
+                if best is None or size<best:
+                    best=size
+                    witness=dict(worlds=[i,j],results=[rows[i][metric],rows[j][metric]],
+                                 differingTransfers=diff,differingOpeningPresence=bits)
+            if best==1:
+                break
+        out[metric]=dict(byValue=by_value,closest=witness)
+    return out
