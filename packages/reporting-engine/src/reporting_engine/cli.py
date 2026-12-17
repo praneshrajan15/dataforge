@@ -10,6 +10,10 @@ from .ports import Installation
 
 
 def operate(action, workspace, once=False):
+    if action == "propose":
+        import sys
+        from .continuity import solve
+        return solve(json.load(sys.stdin))
     lab = Installation(str(workspace))
     if action == "activate":
         lab.activate()
@@ -46,7 +50,7 @@ def operate(action, workspace, once=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("activate","discover","follow","status","coverage",
-                                           "explain","impact","verify"))
+                                           "explain","impact","verify","propose"))
     parser.add_argument("workspace")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()

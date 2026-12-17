@@ -26,6 +26,14 @@ def dispatch(action: str, workspace: Path, once: bool = False) -> None:
 
 
 @autonomous_app.command()
+def propose(workspace: Path) -> None:
+    """Propose a service report from a synthetic snapshot on standard input."""
+    if workspace.parent != Path("/tmp/report-lab"):
+        raise typer.BadParameter("Use a synthetic service workspace")
+    dispatch("propose", workspace)
+
+
+@autonomous_app.command()
 def discover(workspace: Path) -> None:
     """Read signed material from the supplied bundle or synthetic catalog."""
     dispatch("discover", workspace)
