@@ -81,7 +81,9 @@
     "direct_tests": [
       "tests/integration/test_approved_batch.py",
       "tests/integration/test_invoice_reconciliation.py",
-      "tests/integration/test_invoice_proof.py"
+      "tests/integration/test_invoice_proof.py",
+      "tests/unit/test_keyed_review.py",
+      "tests/integration/test_invoice_report_repair.py"
     ]
   },
   "dataforge/cli/reconcile_csv.py": {
@@ -101,7 +103,8 @@
     "direct_tests": [
       "tests/integration/test_invoice_reconciliation.py",
       "tests/integration/test_invoice_proof.py",
-      "tests/integration/test_invoice_report.py"
+      "tests/integration/test_invoice_report.py",
+      "tests/integration/test_invoice_report_repair.py"
     ]
   },
   "dataforge/invoice_proof.py": {
@@ -542,7 +545,8 @@
       "tests/unit/test_transactions.py",
       "tests/unit/test_transaction_audit.py",
       "tests/unit/test_journal_durability.py",
-      "tests/unit/test_cli_repair.py"
+      "tests/unit/test_cli_repair.py",
+      "tests/unit/test_repair_foundation.py"
     ],
     "adversarial_tests": [
       "tests/adversarial/test_journal_lifecycle_order.py"
@@ -557,7 +561,8 @@
   "dataforge/transactions/revert.py": {
     "direct_tests": [
       "tests/unit/test_transactions.py",
-      "tests/unit/test_cli_repair.py"
+      "tests/unit/test_cli_repair.py",
+      "tests/unit/test_repair_foundation.py"
     ],
     "property_tests": [
       "tests/property/test_revert_is_bytes_identical.py"
@@ -974,7 +979,8 @@
   "dataforge/attestation/__init__.py": {
     "direct_tests": [
       "tests/unit/test_attestation_vectors.py",
-      "tests/unit/test_attestation_schema.py"
+      "tests/unit/test_attestation_schema.py",
+      "tests/unit/test_repair_foundation.py"
     ],
     "integration_tests": [
       "tests/integration/test_attestation_reaches_consumers.py"
@@ -1041,6 +1047,24 @@
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/keyed_batch.py": {
+    "direct_tests": [
+      "tests/unit/test_keyed_review.py",
+      "tests/integration/test_approved_batch.py"
+    ]
+  },
+  "dataforge/cli/reconcile_invoice_report.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_report_repair.py",
+      "tests/integration/test_invoice_close_consumer.py"
+    ]
+  },
+  "dataforge/invoice_report_repair.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_report_repair.py",
+      "tests/integration/test_invoice_close_consumer.py"
     ]
   }
 }
