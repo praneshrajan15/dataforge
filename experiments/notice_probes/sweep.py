@@ -6,7 +6,10 @@ import judge
 import maintained
 from reporting_engine import discovery
 
-from first import prose
+if sys.argv[1]=="first":
+    from first import prose
+else:
+    from unseen import prose
 
 
 def evaluate(index):
