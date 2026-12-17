@@ -51,30 +51,49 @@ jobs:
             keyed.json
             receiver.json
           if-no-files-found: error
-  inventory:
+  installed:
+    uses: ./.github/workflows/installed-release-gate.yml
+    with:
+      version: '0.1.5'
+  performance:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: historical
+          ref: b5d7e1dca52a7160817e31b1d1097998f7ed8399
+          sparse-checkout: dataforge
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: baseline
+          ref: 6bce3540a4933f0d4015e84735de768130290f87
+          sparse-checkout: dataforge
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-      - name: Install gate dependencies
+      - name: Install shared dependencies
+        run: python -m pip install .
+      - name: Compare dry runs and recovery on one controlled fixture
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-          pip install -e "./dataforge-mcp[dev]"
-          pip install -r docs/requirements.txt
-          pip install -r playground/api/requirements.txt
-      - name: Measure candidate test inventory
-        run: |
-          python scripts/ci/test_map_coverage.py --check
-          python scripts/ci/gate_population.py --emit
+          set -eu
+          cd "$RUNNER_TEMP"
+          for project in baseline . historical; do
+            label="$project"
+            if [ "$label" = . ]; then label=candidate; fi
+            python -I "$GITHUB_WORKSPACE/scripts/perf/foundation.py" "$GITHUB_WORKSPACE/$project" "$label.json"
+          done
+          python -I "$GITHUB_WORKSPACE/scripts/perf/foundation.py" compare baseline.json candidate.json historical.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: measured-population
-          path: eval/results/gate_population.json
-          if-no-files-found: error
+          name: foundation-comparison
+          path: |
+            ${{ runner.temp }}/baseline.json
+            ${{ runner.temp }}/candidate.json
+            ${{ runner.temp }}/historical.json
