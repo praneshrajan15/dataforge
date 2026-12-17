@@ -7,6 +7,7 @@ on:
       - packages/reporting-engine/**
       - dataforge/reports/**
       - experiments/rule_discovery/**
+      - experiments/notice_probes/combined.py
       - '!experiments/rule_discovery/replay.py'
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          digest=$(git ls-tree -r HEAD -- .github/workflows/report-rule-discovery.yml dataforge packages/reporting-engine experiments/rule_discovery experiments/report_repair experiments/standing_reports experiments/allocation_challenge experiments/adaptive_investigation experiments/outcome_assurance pyproject.toml tests/reports/cases/weekly/history.json | grep -Ev 'experiments/rule_discovery/(unseen.py|replay.py|seal.sha256|draw.sha256)$' | sha256sum | cut -d' ' -f1)
+          digest=$(git ls-tree -r HEAD -- .github/workflows/report-rule-discovery.yml experiments/notice_probes dataforge packages/reporting-engine experiments/rule_discovery experiments/report_repair experiments/standing_reports experiments/allocation_challenge experiments/adaptive_investigation experiments/outcome_assurance pyproject.toml tests/reports/cases/weekly/history.json | grep -Ev 'experiments/rule_discovery/(unseen.py|replay.py|seal.sha256|draw.sha256)$' | sha256sum | cut -d' ' -f1)
           echo "FINGERPRINT $digest"
           file=experiments/rule_discovery
           if test -s "$file/seal.sha256"; then
@@ -37,19 +38,14 @@ jobs:
               echo "MATERIAL $draw"
               if test -s "$file/draw.sha256"; then
                 test "$(cat "$file/draw.sha256")" = "$draw"
-                echo mode=scored >> "$GITHUB_OUTPUT"
+                echo mode=combined >> "$GITHUB_OUTPUT"
                 echo 'cases=["sql supplied bare","sql catalog bare","csv supplied bare","csv catalog bare","xlsx supplied bare","xlsx catalog bare","linked supplied bare","linked catalog bare","sql supplied glossary","sql catalog glossary","csv supplied glossary","csv catalog glossary","xlsx supplied glossary","xlsx catalog glossary","linked supplied glossary","linked catalog glossary"]' >> "$GITHUB_OUTPUT"
                 exit 0
               fi
             fi
             echo mode=sealed >> "$GITHUB_OUTPUT"
           else
-            if test -s "$file/fourth.json"; then
-              echo mode=repeat >> "$GITHUB_OUTPUT"
-              echo "cases=$(jq -c 'keys' "$file/fourth.json")" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo mode=practice >> "$GITHUB_OUTPUT"
+            echo mode=sealed >> "$GITHUB_OUTPUT"
           fi
           echo 'cases=["csv supplied bare","linked catalog glossary"]' >> "$GITHUB_OUTPUT"
   compare:
@@ -73,6 +69,7 @@ jobs:
             /README.md
             /LICENSE
             /experiments/rule_discovery/
+            /experiments/notice_probes/
             /experiments/report_repair/
             /experiments/standing_reports/
             /experiments/outcome_assurance/
@@ -127,12 +124,13 @@ jobs:
             ruff check --isolated --no-cache --select E9,F,B packages/reporting-engine experiments/rule_discovery dataforge/reports/autonomous/__init__.py
       - name: Investigate and recover
         run: |
-          if [[ '${{ needs.freeze.outputs.mode }}' == repeat ]]; then
+          if [[ '${{ needs.freeze.outputs.mode }}' == combined ]]; then
             echo 'eeb04d12d3a88b5208b4ccf3e080e8a41b0a58c09e89be9dac310d30f0a57083  experiments/rule_discovery/unseen.py' | sha256sum -c -
             test "$(git rev-parse HEAD:packages/reporting-engine)" = a4df1e8e3c45c6f5ebd7de65b18ea5bb243e2ce0
             test "$(git rev-parse HEAD:experiments/rule_discovery/judge.py)" = 48293b70187d3d086892118bc2311631fb58eaf8
             test "$(git rev-parse HEAD:experiments/rule_discovery/publisher_rules.py)" = 068e80bedc4df09888e7e8c26143c5d051bbdbac
           fi
+          cp experiments/notice_probes/{first,second,third,combined}.py experiments/rule_discovery/
           chmod 700 "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/dist-source"
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
             PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \

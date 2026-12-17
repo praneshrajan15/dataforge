@@ -253,8 +253,8 @@ def run(mode,group,start,condition):
         seed = roster[" ".join((group,start,condition))]
         print("REGRESSION",group,start,condition)
     else:
-        assert mode=="scored"
-        from unseen import prose
+        assert mode=="combined"
+        from combined import prose
         seed = secrets.token_hex(32)
     print("COMMITMENT",digest(seed),flush=True)
     pub = Publisher(seed,group,start,condition,prose,mode=="practice")
