@@ -96,12 +96,12 @@ def cache_dir_for(source_path: Path) -> Path:
 
 def snapshot_path_for(source_path: Path, txn_id: str) -> Path:
     """Return the immutable snapshot path for a transaction."""
-    return snapshots_dir_for(source_path) / f"{txn_id}.bin"
+    return snapshots_dir_for(source_path) / f"{_validate_txn_id(txn_id)}.bin"
 
 
 def transaction_log_path_for(source_path: Path, txn_id: str) -> Path:
     """Return the JSONL log path for a transaction."""
-    return transactions_dir_for(source_path) / f"{txn_id}.jsonl"
+    return transactions_dir_for(source_path) / f"{_validate_txn_id(txn_id)}.jsonl"
 
 
 def _utc_now() -> datetime:
@@ -189,19 +189,33 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
         raise TransactionLogError(f"Could not write transaction log '{path}': {exc}") from exc
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    record = dict(pairs)
+    if len(record) != len(pairs):
+        raise TransactionLogError("Duplicate JSON field in transaction event.")
+    return record
+
+
 def _read_records(log_path: Path) -> list[dict[str, Any]]:
     """Read non-empty JSONL records from a transaction log."""
     records: list[dict[str, Any]] = []
-    for line_number, raw_line in enumerate(log_path.read_text(encoding="utf-8").splitlines(), 1):
+    try:
+        content = log_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise TransactionLogError(f"Unreadable transaction log: {log_path}") from exc
+    # Unicode line and paragraph separators are legal *inside* a JSON string.
+    for line_number, raw_line in enumerate(content.split("\n"), 1):
         if not raw_line.strip():
             continue
         try:
-            payload = json.loads(raw_line)
-        except json.JSONDecodeError as exc:
-            raise TransactionLogError(
-                f"Malformed JSON at {log_path}:{line_number}: {exc.msg}"
-            ) from exc
-        if not isinstance(payload, dict):
+            payload = json.loads(raw_line, object_pairs_hook=_unique_fields)
+        except (ValueError, RecursionError) as exc:
+            raise TransactionLogError(f"Malformed JSON at {log_path}:{line_number}: {exc}") from exc
+        if (
+            not isinstance(payload, dict)
+            or type(payload.get("schema_version")) is not int
+            or not isinstance(payload.get("event_type"), str)
+        ):
             raise TransactionLogError(f"Malformed transaction event at {log_path}:{line_number}.")
         records.append(payload)
     return records
@@ -364,6 +378,7 @@ def append_created_transaction(
     Returns:
         The created JSONL log path.
     """
+    _validate_txn_id(transaction.txn_id)
     source_path = Path(transaction.source_path)
     log_path = (
         transaction_log_path_for(source_path, transaction.txn_id)
@@ -422,8 +437,23 @@ def load_transaction(log_path: Path) -> RepairTransaction:
     if not log_path.exists():
         raise TransactionLogError(f"Transaction log not found: {log_path}")
 
+    return _replay(_read_records(log_path), log_path)
+
+
+def _replay(records: list[dict[str, Any]], log_path: Path) -> RepairTransaction:
+    # Audit and replay must use the very same bytes.
+    errors = _lifecycle_errors(records)
+    if errors:
+        raise TransactionLogError(errors[0])
+    try:
+        return _replay_events(records, log_path)
+    except (ValueError, KeyError, TypeError, OverflowError) as exc:
+        raise TransactionLogError(f"Invalid transaction payload in '{log_path}'.") from exc
+
+
+def _replay_events(records: list[dict[str, Any]], log_path: Path) -> RepairTransaction:
     transaction: RepairTransaction | None = None
-    for payload in _read_records(log_path):
+    for payload in records:
         if payload.get("schema_version") not in {LEGACY_SCHEMA_VERSION, SCHEMA_VERSION}:
             raise TransactionLogError(
                 f"Unsupported transaction log schema version in '{log_path}'."
@@ -432,6 +462,12 @@ def load_transaction(log_path: Path) -> RepairTransaction:
         event_type = payload.get("event_type")
         if event_type == "created":
             transaction = RepairTransaction.model_validate(payload["transaction"])
+            if payload["schema_version"] == SCHEMA_VERSION and (
+                transaction.applied
+                or transaction.post_sha256 is not None
+                or transaction.reverted_at is not None
+            ):
+                raise TransactionLogError("Created event already claims application or reversal.")
             continue
 
         if transaction is None:
@@ -445,6 +481,8 @@ def load_transaction(log_path: Path) -> RepairTransaction:
             )
 
         if event_type == "applied":
+            if not _SHA256_RE.fullmatch(payload["post_sha256"]):
+                raise TransactionLogError("Applied event is missing a valid post-state hash.")
             transaction = transaction.model_copy(
                 update={
                     "applied": True,
@@ -452,8 +490,9 @@ def load_transaction(log_path: Path) -> RepairTransaction:
                 }
             )
         elif event_type == "reverted":
-            transaction = transaction.model_copy(
-                update={
+            transaction = RepairTransaction.model_validate(
+                {
+                    **transaction.model_dump(),
                     "reverted_at": datetime.fromisoformat(payload["occurred_at"]),
                 }
             )
@@ -570,7 +609,7 @@ def verify_transaction_log(
     versions = {record.get("schema_version") for record in records}
     if versions == {LEGACY_SCHEMA_VERSION}:
         try:
-            transaction = load_transaction(resolved_log_path)
+            transaction = _replay(records, resolved_log_path)
         except TransactionLogError as exc:
             return TransactionAuditReport(
                 verdict=TransactionAuditVerdict.MALFORMED,
@@ -614,7 +653,12 @@ def verify_transaction_log(
     resolved_txn_id: str | None = None
     head_sha256: str | None = None
     for expected_index, record in enumerate(records):
-        if record.get("event_index") != expected_index:
+        if record.get("schema_name") != SCHEMA_NAME:
+            errors.append(f"Event {expected_index} has an invalid schema name.")
+        if (
+            type(record.get("event_index")) is not int
+            or record.get("event_index") != expected_index
+        ):
             errors.append(f"Event {expected_index} has event_index {record.get('event_index')!r}.")
         if record.get("previous_event_sha256") != previous_hash:
             errors.append(f"Event {expected_index} previous hash does not match.")
@@ -623,7 +667,11 @@ def verify_transaction_log(
         if not isinstance(recorded_hash, str) or not _SHA256_RE.fullmatch(recorded_hash):
             errors.append(f"Event {expected_index} is missing a valid event hash.")
         else:
-            calculated_hash = _event_sha256(record)
+            try:
+                calculated_hash = _event_sha256(record)
+            except (ValueError, RecursionError):
+                errors.append(f"Event {expected_index} cannot be encoded as canonical JSON.")
+                continue
             if calculated_hash != recorded_hash:
                 errors.append(f"Event {expected_index} hash does not match its payload.")
             previous_hash = recorded_hash
@@ -655,7 +703,7 @@ def verify_transaction_log(
         errors.append(f"Expected txn_id '{txn_id}', found '{resolved_txn_id}'.")
 
     try:
-        transaction = load_transaction(resolved_log_path)
+        transaction = _replay(records, resolved_log_path)
     except TransactionLogError as exc:
         errors.append(str(exc))
 
