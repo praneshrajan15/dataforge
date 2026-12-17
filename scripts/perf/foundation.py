@@ -1,6 +1,6 @@
 """Compare the historical optimization bundle with the candidate on the same CSV.
 
-Only the host runs this probe. The two interpreters share inputs, dependencies and
+Only the host runs this probe. The isolated interpreters share inputs, dependencies and
 working paths. Timing excludes receipt capture, attribute tracing and recovery.
 """
 
@@ -74,9 +74,11 @@ def _run(request: Any, *, trace: bool) -> tuple[Any, dict[str, Any]]:
 
 def measure(project: Path, root: Path) -> dict:
     sys.path.insert(0, str(project.resolve()))
+    import dataforge
     from dataforge import RepairPipelineRequest, Schema, revert_transaction, run_repair_pipeline
     from dataforge.verifier.schema import FunctionalDependency
 
+    assert Path(dataforge.__file__).resolve().is_relative_to(project.resolve())
     path = root.resolve() / "premise.csv"
     records = ["id,region,city"]
     for group in range(32):
@@ -121,7 +123,7 @@ def measure(project: Path, root: Path) -> dict:
 if __name__ == "__main__":
     if sys.argv[1] == "compare":
         rows = [json.loads(Path(p).read_bytes()) for p in sys.argv[2:]]
-        assert len(rows) == 3
+        assert len(rows) >= 3
         for k in ("receipt", "trace", "input_sha", "output_sha", "recovered"):
             if len({r[k] for r in rows}) != 1:
                 raise SystemExit(f"Do not promote the optimization bundle: {k} differs")

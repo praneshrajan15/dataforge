@@ -72,7 +72,10 @@ jobs:
           persist-credentials: false
           path: historical
           ref: b5d7e1dca52a7160817e31b1d1097998f7ed8399
-          sparse-checkout: dataforge
+          fetch-depth: 15
+          sparse-checkout: |
+            dataforge
+            tests/unit
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -83,7 +86,13 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install shared dependencies
-        run: python -m pip install .
+        run: python -m pip install . pytest pandas
+      - name: Check vote invalidation, solver locality and missing columns in isolation
+        working-directory: historical
+        run: >-
+          python -m pytest --noconftest -o addopts="" -q
+          tests/unit/test_fd_vote_memo.py tests/unit/test_verifier_locality.py
+          tests/unit/test_verifier_missing_column_guard.py
       - name: Compare dry runs and recovery on one controlled fixture
         run: |
           set -eu
@@ -93,7 +102,14 @@ jobs:
             if [ "$label" = . ]; then label=candidate; fi
             python -I "$GITHUB_WORKSPACE/scripts/perf/foundation.py" "$GITHUB_WORKSPACE/$project" "$label.json"
           done
-          python -I "$GITHUB_WORKSPACE/scripts/perf/foundation.py" compare baseline.json candidate.json historical.json
+          harness="$GITHUB_WORKSPACE/scripts/perf/foundation.py"
+          python -I "$harness" compare baseline.json candidate.json historical.json
+          # Adjacent historical revisions isolate each optimization from the rest of the bundle.
+          for revision in 6a50f35 53180ed 8621a60 ce11fe9 bc933f8 9da3f8e 134fbc3 6f77582; do
+            git -C "$GITHUB_WORKSPACE/historical" checkout --detach "$revision"
+            python -I "$harness" "$GITHUB_WORKSPACE/historical" "probe-$revision.json"
+          done
+          python -I "$harness" compare baseline.json candidate.json probe-*.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -102,6 +118,7 @@ jobs:
             ${{ runner.temp }}/baseline.json
             ${{ runner.temp }}/candidate.json
             ${{ runner.temp }}/historical.json
+            ${{ runner.temp }}/probe-*.json
   matched:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
