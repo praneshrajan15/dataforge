@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from itertools import combinations, product
 from pathlib import Path
 
-from evaluate import execute, raw_snapshot
+from evaluate import execute, raw_snapshot, oracle, check_tree
 from forensics import ledgers, due, expected, exact
 from materials import records
 from reference import _positive
@@ -19,11 +19,15 @@ def split(rows,test):
     return [[(w,r) for w,r in rows if _positive(w,test)==v] for v in (True,False)]
 
 
-def greedy(ledger,task,party,month,rev):
+def greedy(ledger,task,party,month,rev,*,branch=None):
     # Add a one-step useful test to the ordinary path when there is spare budget.
-    replies=alternative_replies(ledger,month)
     rows,offers,_=expected(ledger,party,month,rev)
-    prior=[m[1]["ask"] for m in ledger["history"][task][0][:-1]]
+    if branch is None:
+        replies=alternative_replies(ledger,month)
+        prior=[m[1]["ask"] for m in ledger["history"][task][0][:-1]]
+    else:
+        replies,baseline=branch
+        prior=list(baseline)
     cost=at=0
     while True:
         known=exact(rows)
@@ -158,15 +162,132 @@ def detached(path,sha):
     for (mode,arm),stats in sorted(totals.items()):
         print("BENCH",mode,arm,wire(stats).decode())
     print("PROSPECTIVE",len(owners),"installations",changed,"reports with differing answers")
+    compare_branches(matched)
+
+
+def compare_branches(matched):
+    streams=defaultdict(dict)
+    for arms in matched.values():
+        ledger=arms["engine"]
+        streams[ledger["seed"]][ledger["mode"]]=ledger
+    assert len(streams)==8
+    counts=Counter()
+    for versions in streams.values():
+        reference=versions["original"]
+        for task,party,month,rev in due():
+            if party!="Group" or rev not in (5,6):
+                continue
+            rows,offers,_=expected(reference,party,month,rev)
+            legal,base,bounds,protected,best=oracle(rows,offers)
+            inputs=raw_snapshot(reference,party,month,rev)
+            assert inputs==raw_snapshot(versions["redrawn"],party,month,rev)
+            result=check_tree(solve,dict(inputs,objective="protected-v1"),legal,best)
+            ids=[o["id"] for o in legal]
+            vectors=[]
+            for ledger in versions.values():
+                bank=alternative_replies(ledger,month)
+                vector=tuple(bank[k] for k in ids)
+                vectors.append(vector)
+                trace=ledger["history"][task][0]
+                assert result[vector][3]==tuple(p[1]["ask"] for p in trace[:-1])
+            def paired(t):
+                return sum(len(t[v][0])-len(base[v][0]) for v in vectors)
+            maximum=sum(bounds[v]-len(base[v][0]) for v in vectors)
+            counts["actual"]+=paired(result)
+            counts["joint"]+=max(map(paired,protected))
+            counts["optimalJoint"]+=max(map(paired,best))
+            counts["hindsight"]+=maximum
+            counts["patterns"]+=len(base)
+            benchmark=[]
+            optimized=[]
+            for v in base:
+                n,cost=greedy(reference,task,party,month,rev,branch=(dict(zip(ids,v,strict=True)),base[v][3]))
+                benchmark.append(bounds[v]-n)
+                optimized.append(bounds[v]-len(result[v][0]))
+                counts["fewer"]+=int(n>len(result[v][0]))
+                counts["more"]+=int(n<len(result[v][0]))
+                counts["plannerCost"]+=result[v][2]
+                counts["myopicCost"]+=cost
+            counts["worstMyopic"]+=max(benchmark)
+            counts["worstPlanner"]+=max(optimized)
+            assert sorted(optimized,reverse=True)<=sorted(benchmark,reverse=True)
+            if paired(result)<maximum:
+                example=max(protected,key=paired)
+                print("COUNTER",task,wire(dict(stream=reference["seed"],ids=ids,observations=vectors,
+                    chosen=[result[v][3] for v in vectors],alternative=[example[v][3] for v in vectors],
+                    joint=paired(example),hindsight=maximum,optimal=max(map(paired,best)),
+                    maxima=[sorted({p[v][3] for p in protected if len(p[v][0])==bounds[v]})
+                            for v in vectors])).decode())
+    print("PRICE",wire(counts).decode())
+
+
+def replacement(ledger,counter):
+    for task,party,month,rev in due():
+        if party!="Group" or rev not in (5,6,7):
+            continue
+        rows,offers,_=expected(ledger,party,month,rev)
+        legal,base,_,_,_=oracle(rows,offers)
+        # Convert the original adaptive policy into a named guarantee per possible world.
+        required=[]
+        for world,_ in rows:
+            compatible=[b for v,b in base.items() if all(
+                a=="unknown" or _positive(world,o["test"])==(a=="yes")
+                for o,a in zip(legal,v,strict=True))]
+            assert compatible
+            required.append(set.union(*(set(b[0]|b[1]) for b in compatible)))
+        outcomes=[r for _,r in rows]
+        data,_,_=records(ledger["wave"],ledger["seed"],month,ledger["condition"])
+        ends={p:t for p,t,_ in data["parents"]}
+        tests=defaultdict(dict)
+        for u,_,a,_,_ in data["units"]:
+            for p in ends:
+                tests["pair"][p,u]=tuple([p,u] in w[1] for w,_ in rows)
+            for gap in range(32):
+                tests["interval"][u,gap]=tuple(any(child==u and a-ends[p]-1<=gap
+                                                  for p,child in w[1]) for w,_ in rows)
+        if rev==7:
+            for bit in (1,2):
+                tests["ruling"][bit]=tuple(bool(w[0]&bit) for w,_ in rows)
+        # Evaluate every named protection under each answer block.
+        def rating(batch):
+            blocks=defaultdict(list)
+            for i in range(len(rows)):
+                blocks[tuple(v[i] for v in batch)].append(i)
+            minimum=7
+            for indices in blocks.values():
+                settled=exact([rows[i] for i in indices])
+                if not all(required[i]<=settled for i in indices):
+                    return -1
+                minimum=min(minimum,sum(k.startswith("prior") for k in settled))
+            return minimum
+
+        ordinary=min(len(b[0]) for b in base.values())
+        counter["ordinary"]+=ordinary
+        counter["tasks"]+=1
+        for kind,table in tests.items():
+            distinct={v for v in table.values() if len(set(v))>1}
+            ceiling=max(rating(batch) for n in range(3) for batch in combinations(distinct,n))
+            counter[kind+"Gain"]+=max(0,ceiling-ordinary)
+            counter[kind+"Risk"]+=int(ceiling<0)
+            # Simpler challenger tests the two observations settling the most
+            # individual keys alone, then falls back if that batch loses protection.
+            def priority(v):
+                return -sum(len({(bit,r[k]) for bit,r in zip(v,outcomes,strict=True)})==2
+                            for k in outcomes[0] if k.startswith("prior"))
+            cheap=sorted(distinct,key=lambda v:(priority(v),v))[:2]
+            counter[kind+"Simple"]+=max(0,rating(cheap)-ordinary)
 
 
 if __name__=="__main__":
     detached(sys.argv[1],sys.argv[2])
     for wave,path in enumerate(sys.argv[3:],1):
         report=Counter()
+        tests=Counter()
         for _,ledger in ledgers(path,wave):
+            replacement(ledger,tests)
             for task,party,month,rev in due():
                 values=ledger["history"][task][-1]["body"]["claims"]
                 if any(k.startswith("prior") and len(v)>1 for k,v in values.items()):
                     coverage(ledger,task,party,month,rev,report)
         print("COVER",wave,wire(report).decode())
+        print("PRICE",wave,wire(tests).decode())
