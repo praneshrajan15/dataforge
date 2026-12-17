@@ -26,6 +26,16 @@ def dispatch(action: str, workspace: Path, once: bool = False) -> None:
 
 
 @autonomous_app.command()
+def understand(workspace: Path, action: str, once: bool = False) -> None:
+    """Discover, follow, inspect rules, explain or review changes in a v2 lab."""
+    if workspace.parent != Path("/tmp/report-lab") or action not in (
+        "discover", "follow", "rules", "explain", "changes"
+    ):
+        raise typer.BadParameter("Use a supported v2 lab action")
+    dispatch("v2-" + action, workspace, once)
+
+
+@autonomous_app.command()
 def propose(workspace: Path) -> None:
     """Propose a service report from a synthetic snapshot on standard input."""
     if workspace.parent != Path("/tmp/report-lab"):

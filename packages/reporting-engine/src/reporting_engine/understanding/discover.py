@@ -86,27 +86,22 @@ def _row(rule, mask, data, links):
     return row
 
 
-def solve(x: dict, memory: dict, backend=None) -> dict:
+def solve(x: dict, memory: dict) -> dict:
     """Return a request, a precise hold or a checkable proof for one obligation."""
     try:
         if len(x["menu"])>6 or len(x["tables"])>6:
             return {"hold":"computational limit"}
-        units, parents, cases, bridges, fields = (_decode(x["tables"]) if backend is None
-                                                  else backend.decode(x["tables"]))
+        units, parents, cases, bridges, fields = _decode(x["tables"])
         if len(units)>6 or len(parents)>3:
             return {"hold":"computational limit"}
         x = dict(x, cases=cases)
-        if backend is None:
-            rule, use = resolve(x, memory)
-        else:
-            rule, use = backend.resolve(x, memory)
+        rule, use = resolve(x, memory)
         if "hold" in rule:
             return rule
         if coverage(x) not in ("closed", "fragment", "filtered"):
             return {"hold":"missing population"}
         if coverage(x) == "closed":
-            paths = (_joins(parents, units, bridges) if backend is None else
-                     backend.joins(parents, units, bridges))
+            paths = _joins(parents, units, bridges)
         else:
             paths = [({(p,u) for p,t,_ in parents for u,_,a,_,_ in units if t < a}, [])]
         if not paths:
@@ -116,15 +111,14 @@ def solve(x: dict, memory: dict, backend=None) -> dict:
         for edges, route in paths:
             routes.append(route)
             data = dict(units=units, parents=parents, edges=[list(e) for e in sorted(edges)], end=x["end"])
-            matches = (_assignments(data) if backend is None else backend.links(data))
+            matches = _assignments(data)
             for links in matches:
                 tests = {o["id"]:any(p == o["test"][0] and o["test"][1] in (u,"*")
                                      for p,u in links) for o in x["menu"]}
                 if any(v != "unknown" and tests[k] != (v == "yes") for k,v in x["answers"].items()):
                     continue
                 for mask in rule["masks"]:
-                    row = (_row(rule,mask,data,links) if backend is None else
-                           backend.row(rule,mask,data,links))
+                    row = _row(rule,mask,data,links)
                     for ident, metric, threshold, earlier in x["prior"]:
                         row["prior"+ident] = int((row[metric] >= threshold) != earlier)
                     w = [mask, sorted([list(pair) for pair in links])]
@@ -133,10 +127,7 @@ def solve(x: dict, memory: dict, backend=None) -> dict:
             return {"hold":"conflict"}
         states = list(worlds.values())
         choices = sorted((o for o in x["menu"] if o["id"] not in x["answers"]),key=lambda o:o["id"])
-        if backend is None:
-            _, ask = _strategy(x, states, choices, x["now"], x["budget"])
-        else:
-            ask = backend.choose(x, states)
+        _, ask = _strategy(x, states, choices, x["now"], x["budget"])
         if ask:
             return {"ask":ask}
         values = _claims(states)

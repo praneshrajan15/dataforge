@@ -1,0 +1,97 @@
+name: Learned reports
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths:
+      - .github/workflows/learned-reports.yml
+      - experiments/understanding/**
+      - packages/reporting-engine/**
+      - dataforge/reports/autonomous/__init__.py
+permissions:
+  contents: read
+jobs:
+  freeze:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      seed: ${{ steps.draw.outputs.seed }}
+      wave: ${{ steps.draw.outputs.wave }}
+      cases: ${{ steps.draw.outputs.cases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: experiments/understanding
+      - id: draw
+        run: |
+          set -euo pipefail
+          git ls-tree HEAD packages/reporting-engine experiments/understanding experiments/continuity dataforge .github/workflows/learned-reports.yml
+          wave=$(cat experiments/understanding/wave)
+          seed=$(openssl rand -hex 8)
+          echo "DRAW $GITHUB_SHA $wave $seed"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          echo "wave=$wave" >> "$GITHUB_OUTPUT"
+          if [[ $wave == 0 ]]; then
+            echo 'cases=["csv catalog closed","linked supplied fragment"]' >> "$GITHUB_OUTPUT"
+          else
+            [[ $wave == 1 || $wave == 2 ]]
+            echo 'cases=["csv catalog closed","csv catalog fragment","csv supplied closed","csv supplied fragment","sql catalog closed","sql catalog fragment","sql supplied closed","sql supplied fragment","xlsx catalog closed","xlsx catalog fragment","xlsx supplied closed","xlsx supplied fragment","linked catalog closed","linked catalog fragment","linked supplied closed","linked supplied fragment"]' >> "$GITHUB_OUTPUT"
+          fi
+  compare:
+    needs: freeze
+    strategy:
+      fail-fast: false
+      matrix:
+        installation: ${{ fromJSON(needs.freeze.outputs.cases) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packages/reporting-engine
+            experiments/understanding
+            experiments/continuity
+            dataforge
+      - name: Prepare dependencies
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_SHA $ImageVersion"
+          mkdir -m 755 /tmp/report-lab
+          python3 -m venv /tmp/report-lab/base
+          python3 -m venv /tmp/report-lab/app
+          if [[ '${{ needs.freeze.outputs.wave }}' == 0 ]]; then
+            /tmp/report-lab/app/bin/pip install '.[standing]'
+          fi
+          /tmp/report-lab/base/bin/pip download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel ruff==0.16.10
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-calc python3-uno
+          /usr/lib/postgresql/16/bin/postgres --version
+          soffice --version
+      - name: Offline controls
+        env:
+          WAVE: ${{ needs.freeze.outputs.wave }}
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" WAVE="$WAVE" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/wheels" \
+            PATH="/tmp/report-lab/base/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          pip wheel --no-deps -w "$PIP_FIND_LINKS" ./packages/reporting-engine
+          pip install 'dataforge-reporting-engine[workbook]' ruff
+          if [[ "$WAVE" == 0 ]]; then /tmp/report-lab/app/bin/pip install dataforge-reporting-engine; fi
+          python -VV
+          pip list
+          python -I -c 'from importlib.util import find_spec; assert find_spec("dataforge") is None'
+          ruff check --isolated --no-cache --select E9,F experiments/understanding packages/reporting-engine/src
+          PYTHONPATH=experiments/continuity python -B experiments/understanding/guards.py
+          STOP
+      - name: Compare installations
+        env:
+          WAVE: ${{ needs.freeze.outputs.wave }}
+          SEED: ${{ needs.freeze.outputs.seed }}
+        run: |
+          chmod 700 "$RUNNER_TEMP/wheels"
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash experiments/understanding/isolate.sh "$WAVE" "$SEED" ${{ matrix.installation }}
