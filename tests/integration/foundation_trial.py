@@ -104,6 +104,8 @@ def run_adapter(arm, files, auth, change_evidence):
                     phase="delivered" if token else "staged",
                     expected_stage_token=token,
                 ).model_dump(mode="json")
+            # A fresh observation has a new clock reading even for identical evidence.
+            result.pop("observed_at", None)
             permitted = {
                 tuple(x[col] for col in ("invoice_id", "currency", "revision"))
                 for x in grant["allowed_keys"]

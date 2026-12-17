@@ -20,6 +20,8 @@ jobs:
             scripts/ci/energy
             scripts/ci/actual
             scripts/ci/payment_schedule
+            playground/api/samples
+            playground/web/public/recovery
             tests/support
             tests/integration
             tests/regression
