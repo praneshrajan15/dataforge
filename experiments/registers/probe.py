@@ -1,0 +1,36 @@
+"""Bound the legacy assumption that a publisher can vouch for every embedded issuer."""
+from reporting_engine.ports import HOME, digest, read
+from materials import issues, paper, raw
+from paired import install
+from trial import call, emit, issue, service
+
+
+def probe():
+    db,path,grant,publisher=install("ordinary",["csv"],"catalog")
+    pages=[]
+    for rev,(month,docs) in enumerate(issues(1,11),1):
+        data=raw(0,11,month,"closed")[0] if month else {}
+        if rev==7:
+            data["papers"].append(paper("Copy","Finding under D: opened 0 present 1 counted 1.",70))
+        pages.append(issue(db,publisher,grant,digest(pages[-1]) if pages else "",
+                           rev,(month,docs,data),{}))
+    task="Group/5/7"
+    snap=service(path,"snapshot",task)
+    emit("probe","source",dict(grant=grant,pages=pages,materials=data))
+    if "refused" in snap:
+        assert not db.execute("SELECT 1 FROM archive").fetchone()
+        print("BOUNDARY refused",snap)
+        return
+    cmd=[str(HOME/"base/bin/reporting-engine"),"v2-follow",str(path),"--once"]
+    proposal=call("engine",cmd,snap)
+    ticket=service(path,"publish",task,proof=proposal,context=snap["context"])
+    assert "refused" not in ticket,ticket
+    seen=service(path,"observe",task)
+    claims=read(seen,grant["body"]["observer"])["claims"]
+    emit("probe","exposure",dict(ticket=ticket,observed=seen,proposal=proposal))
+    print("BOUNDARY raw label",claims["membera"],claims["memberb"],proposal["rule"]["citations"])
+    assert claims["membera"]==[0,1],"raw label changed reader certainty"
+
+
+if __name__=="__main__":
+    probe()
