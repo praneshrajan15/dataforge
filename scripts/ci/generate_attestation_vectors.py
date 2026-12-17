@@ -167,6 +167,7 @@ def build_vectors() -> dict[str, dict[str, Any]]:
         expect_failures: list[str],
         data_b64: str | None = None,
         description: str | None = None,
+        supply_pubkey: bool = False,
     ) -> None:
         case: dict[str, Any] = {
             "description": description or name.replace("-", " "),
@@ -180,6 +181,8 @@ def build_vectors() -> dict[str, dict[str, Any]]:
             # backward-compatible -- but it will report `data_identity` skipped on these two and
             # disagree, which is the point of adding them.
             case["data_b64"] = data_b64
+        if supply_pubkey:
+            case["supply_pubkey"] = True
         vectors[name] = case
 
     add(
@@ -667,6 +670,14 @@ def build_vectors() -> dict[str, dict[str, Any]]:
         sign_attestation(_statement(_base_predicate()), private_key=wrong_key),
         expect_ok=False,
         expect_failures=["signature"],
+    )
+
+    add(
+        "reject-unsigned-statement-when-pubkey-supplied",
+        _statement(_base_predicate()),
+        expect_ok=False,
+        expect_failures=["signature"],
+        supply_pubkey=True,
     )
 
     # `journal.head_sha256` -- optional in `reversibility_complete` (so a repair without a journal

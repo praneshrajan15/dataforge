@@ -1,0 +1,33 @@
+name: Independent repair foundation
+on:
+  push:
+    branches: [codex/independent-repair-foundation]
+permissions:
+  contents: read
+jobs:
+  safety:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: '3.12'
+          - os: windows-2025
+            python: '3.11'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the candidate
+        run: python -m pip install . ./packages/dataforge-dbt pytest pytest-xdist duckdb "cryptography>=50"
+      - name: Check recovery and verification boundaries
+        run: >-
+          python -m pytest -o addopts="" -q --tb=short
+          tests/adversarial/test_journal_lifecycle_order.py
+          tests/unit/test_journal_durability.py tests/unit/test_repair_foundation.py
+          tests/unit/test_attestation_vectors.py
