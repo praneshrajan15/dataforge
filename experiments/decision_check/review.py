@@ -10,6 +10,7 @@ from forensics import ledgers, due, expected, exact
 from materials import records
 from reference import _positive
 from replay import _read, validate
+from rival import solve as competing
 from reporting_engine.ports import digest, wire
 from reporting_engine.understanding.discover import solve
 from scoring import alternative_replies, score
@@ -221,6 +222,30 @@ def compare_branches(matched):
     print("PRICE",wire(counts).decode())
 
 
+def historical(ledger,counter):
+    """Price complete cold replay, including reports already settled on the signed path."""
+    for task,party,month,rev in due():
+        rows,offers,vault=expected(ledger,party,month,rev)
+        legal,base,_,_,options=oracle(rows,offers)
+        v=tuple(vault[o["id"]] for o in legal)
+        moves=ledger["history"][task][0]
+        assert base[v][3]==tuple(q[1]["ask"] for q in moves[:-1])
+        counter["tasks"]+=1
+        counter["ordinary"]+=len(base[v][0])
+        counter["ordinaryCost"]+=base[v][2]
+        count,cost=greedy(ledger,task,party,month,rev,branch=(vault,base[v][3]))
+        counter["greedy"]+=count
+        counter["greedyCost"]+=cost
+        x=dict(raw_snapshot(ledger,party,month,rev),objective="protected-v1")
+        for name,worker in (("planner",solve),("rival",competing)):
+            path=execute(worker,x,vault)
+            leaf=next(p[v] for p in options if p[v][3]==path)
+            assert base[v][0]<=leaf[0] and base[v][1]<=leaf[1]
+            counter[name]+=len(leaf[0])
+            counter[name+"Cost"]+=leaf[2]
+            counter[name+"Waste"]+=int(leaf[2]>base[v][2] and leaf[0]==base[v][0])
+
+
 def replacement(ledger,counter):
     for task,party,month,rev in due():
         if party!="Group" or rev not in (5,6,7):
@@ -264,11 +289,26 @@ def replacement(ledger,counter):
         ordinary=min(len(b[0]) for b in base.values())
         counter["ordinary"]+=ordinary
         counter["tasks"]+=1
+        # An information bound, relaxing time, cost and missing responses together.
+        listed={o["id"]:tuple(_positive(w,o["test"]) for w,_ in rows)
+                for o in offers if o["purpose"]=="report"}
+        complete=rating(tuple(listed.values()))
+        assert complete>=ordinary
+        counter["allPerfectGain"]+=complete-ordinary
+        # The existing test must be reliable and fit first, leaving one tick and unit.
+        first={listed[o["id"]] for o in legal if not o.get("uncertain")
+               and o["cost"]==o["delay"]==1}
         for kind,table in tests.items():
             distinct={v for v in table.values() if len(set(v))>1}
             ceiling=max(rating(batch) for n in range(3) for batch in combinations(distinct,n))
             counter[kind+"Gain"]+=max(0,ceiling-ordinary)
             counter[kind+"Risk"]+=int(ceiling<0)
+            single={v:rating([v]) for v in distinct}
+            hybrid=max([ordinary,*single.values(),*(rating([v,q]) for v in first for q in distinct)])
+            counter[kind+"Hybrid"]+=hybrid-ordinary
+            # Either question may fail. Dropping a column cannot improve the guarantee.
+            robust=max([ordinary,*(min(single[a],single[b]) for a,b in combinations(distinct,2))])
+            counter[kind+"Robust"]+=robust-ordinary
             # Simpler challenger tests the two observations settling the most
             # individual keys alone, then falls back if that batch loses protection.
             def priority(v):
@@ -283,7 +323,9 @@ if __name__=="__main__":
     for wave,path in enumerate(sys.argv[3:],1):
         report=Counter()
         tests=Counter()
+        full=Counter()
         for _,ledger in ledgers(path,wave):
+            historical(ledger,full)
             replacement(ledger,tests)
             for task,party,month,rev in due():
                 values=ledger["history"][task][-1]["body"]["claims"]
@@ -291,3 +333,4 @@ if __name__=="__main__":
                     coverage(ledger,task,party,month,rev,report)
         print("COVER",wave,wire(report).decode())
         print("PRICE",wave,wire(tests).decode())
+        print("PRICE historical",wave,wire(full).decode())
