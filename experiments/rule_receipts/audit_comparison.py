@@ -22,6 +22,19 @@ def compare(root):
             "8f48f04bc226783f71ac53d9707697e8165f3127","unrecognized exposure")
     rejected = manifest["rejected"]
     require(rejected==["csv-catalog-glossary"],"unexpected first-run disposition")
+    combined = root/"combined"
+    additional = json.loads((combined/"manifest.json").read_text())
+    require(additional["run"]==50046547892 and additional["revision"]==
+            "c8543a0ea377bb374714b5691e4b9ede9a0c374d","wrong combined draw")
+    prior = [root,root/"third",root/"repeat",original]
+    previous_owners = {o for folder in prior for o in
+                       json.loads((folder/"manifest.json").read_text())["owners"].values()}
+    previous_seeds = {(folder/("-".join(i)+".txt")).read_text().splitlines()[-1].split()[1]
+                      for folder in prior for i in ROSTER}
+    for identity in ROSTER:
+        line = (combined/("-".join(identity)+".txt")).read_text().splitlines()[-1]
+        require(line.split()[1] not in previous_seeds,"reused evaluation draw")
+    require(previous_owners.isdisjoint(additional["owners"].values()),"reused trust root")
     revised = json.loads((root/"manifest.json").read_text())
     require(revised["run"]==50045112731 and revised["revision"]==
             "657cef63eec3186eb5e7725b93d93045b11f6611","wrong repetition")

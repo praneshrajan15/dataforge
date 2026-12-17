@@ -40,6 +40,16 @@ def check_draw(identity, path, totals, by_family):
             family = generated.families[n-1]
             count = by_family[group][family]
             decision = attempts[n]["decision"]
+            if arm=="engine" and path.parent.name=="combined":
+                readers = {k:t for (r,k),t in observations.items() if r==n}
+                due = case["at"]+8
+                print("MIXED_READER",json.dumps({
+                    "installation":"-".join(identity),"revision":n,"family":family,
+                    "edition":case["edition"],"observed":readers,"deadline":due,
+                    "recovered_late":[k for k,t in readers.items() if t>due],
+                    "impact":decisions[n],"amounts":decision["values"],
+                    "missing":decision["missing"],"reads":len(case["reads"])
+                },sort_keys=True))
             exact = not decision["missing"]
             timely = all(t<=case["at"]+8 for (r,_),t in observations.items() if r==n)
             for c in (scores,count):
@@ -78,6 +88,9 @@ if __name__=="__main__":
         for identity in ROSTER:
             last = (root/("-".join(identity)+".txt")).read_text().splitlines()[-1]
             require(last.split()[1]==roster[" ".join(identity)],"different repeated draw")
+    elif sys.argv[1]=="combined":
+        from combined import prose
+        root = root/"combined"
     else:
         from unseen import prose
     totals = defaultdict(Counter)

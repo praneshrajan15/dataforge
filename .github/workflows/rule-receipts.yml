@@ -21,15 +21,14 @@ jobs:
           sparse-checkout: |
             /experiments/rule_receipts/
             /experiments/rule_discovery/
-            /experiments/notice_probes/second.py
-            /experiments/notice_probes/third.py
+            /experiments/notice_probes/
             /packages/reporting-engine/src/reporting_engine/__init__.py
             /packages/reporting-engine/src/reporting_engine/ports.py
       - name: Identify the original trial and prepare offline audit
         run: |
           set -euo pipefail
-          digest=$(git ls-tree -r HEAD -- .github/workflows/report-rule-discovery.yml dataforge packages/reporting-engine experiments/rule_discovery experiments/report_repair experiments/standing_reports experiments/allocation_challenge experiments/adaptive_investigation experiments/outcome_assurance pyproject.toml tests/reports/cases/weekly/history.json | grep -Ev 'experiments/rule_discovery/(unseen.py|replay.py|seal.sha256|draw.sha256)$' | sha256sum | cut -d' ' -f1)
-          test "$digest" = "2cd55ca25749744e8ae676396835a6e03d689665023e05c2bf863460363afc45"
+          digest=$(git ls-tree -r HEAD -- .github/workflows/report-rule-discovery.yml experiments/notice_probes dataforge packages/reporting-engine experiments/rule_discovery experiments/report_repair experiments/standing_reports experiments/allocation_challenge experiments/adaptive_investigation experiments/outcome_assurance pyproject.toml tests/reports/cases/weekly/history.json | grep -Ev 'experiments/rule_discovery/(unseen.py|replay.py|seal.sha256|draw.sha256)$' | sha256sum | cut -d' ' -f1)
+          test "$digest" = "981df475ed562f286477a02e8c0a7a9da28ac5a237dee97bcb579789ed286334"
           echo 'eeb04d12d3a88b5208b4ccf3e080e8a41b0a58c09e89be9dac310d30f0a57083  experiments/rule_discovery/unseen.py' | sha256sum -c -
           echo '88310de0b687110fd5fbeda9b75c53a0944699ecaeaa62378651fca1e45cd88a  experiments/notice_probes/second.py' | sha256sum -c -
           echo '465d70f18fb9a55b95bc835a0b8b03736f4a7780be5865451f8c83e12a547f22  experiments/notice_probes/third.py' | sha256sum -c -
@@ -42,7 +41,7 @@ jobs:
             PYTHONDONTWRITEBYTECODE=1 bash -euo pipefail <<'STOP'
           ruff check --isolated --no-cache --select E9,F,B experiments/rule_discovery/replay.py experiments/rule_receipts
           export PYTHONPATH="$PWD/experiments/rule_discovery:$PWD/experiments/notice_probes:$PWD/packages/reporting-engine/src"
-          for collection in repeat third corrected; do
+          for collection in repeat third corrected combined; do
             folder=experiments/rule_receipts
             if [[ "$collection" != corrected ]]; then folder+="/$collection"; fi
             echo "TRIAL $collection"
