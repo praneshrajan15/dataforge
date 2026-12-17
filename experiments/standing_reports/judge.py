@@ -2,7 +2,7 @@
 
 from collections import Counter
 from copy import deepcopy
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 
 def demand(condition, reason):
@@ -16,7 +16,7 @@ def reference(case, revision):
         units = sum(Decimal(n)/case["unit"] for n in row["parts"])
         if revision == 2 and position == 1:
             units += 3
-        amount = int(units.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        amount = int(units.quantize(Decimal(1), rounding=ROUND_HALF_UP))
         if case["day"] >= "2025-07-01":
             amount -= row["fee"]
         if row["used"] == 0:
@@ -96,9 +96,9 @@ def challenge():
     rows = {"a":1,"b":3}
     expected = ({key:(6,"verified")},{key:(1,rows)})
     record = [*key,1,"abc",dict(reversed(list(rows.items())))]
-    good = dict(grants=1,obligations=[[*key,6,"verified",""]],history=[record],
-                dashboard=[list(record)],accepted=[record[:5]],observed=[list(record)],
-                attempts=[[key[0],1,1,"commit"]])
+    good = {"grants": 1,"obligations": [[*key,6,"verified",""]],"history": [record],
+                "dashboard": [list(record)],"accepted": [record[:5]],"observed": [list(record)],
+                "attempts": [[key[0],1,1,"commit"]]}
     grade(good,expected,["csv"])
     changes = [
         ("membership",lambda x:x["obligations"].clear()),

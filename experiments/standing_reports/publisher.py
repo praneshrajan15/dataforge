@@ -21,7 +21,7 @@ def sha(body):
 
 
 def signed(key, body):
-    return wire(dict(body=body, signature=key.sign(wire(body)).hex()))
+    return wire({"body": body, "signature": key.sign(wire(body)).hex()})
 
 
 def distribution(fields, data):
@@ -38,11 +38,11 @@ def sheet(rng, day, data, subtract):
     table.append(names)
     result.append(["branch","result"])
     for i, (key,base,reserve,credit,override) in enumerate(data,2):
-        raw = dict(account=key,period=day,receipts=base,reserve=reserve,credit=credit,
-                   included=0,amendment=override)
+        raw = {"account": key,"period": day,"receipts": base,"reserve": reserve,"credit": credit,
+                   "included": 0,"amendment": override}
         table.append([raw[n] for n in names])
 
-        def address(label):
+        def address(label, i=i):
             return table.title+"!"+get_column_letter(names.index(label)+1)+str(i)
 
         formula = "=" + address("receipts")
@@ -64,7 +64,7 @@ def query(rng,day,data,subtract):
         f"FROM parts p JOIN terms t ON p.{key}=t.{key} AND p.period=t.period "
         f"AND p.voucher=t.voucher WHERE p.period='{day}' "
         f"GROUP BY p.{key},t.{reserve},t.credit,t.override")
-    return dict(query=expression,data=data)
+    return {"query": expression,"data": data}
 
 
 def history(seed, readers, practice):
@@ -100,8 +100,8 @@ def history(seed, readers, practice):
             if not practice and (index % 2 or n == 0):
                 first = rng.randrange(1,total)
                 parts = [first,total-first]
-            rows.append(dict(key=key,parts=parts,fee=reserve,credit=credit,used=used,
-                             manual=override,event="v"+str(rng.getrandbits(32))))
+            rows.append({"key": key,"parts": parts,"fee": reserve,"credit": credit,"used": used,
+                             "manual": override,"event": "v"+str(rng.getrandbits(32))})
         issued = {k:v+c+m-(b if gross else 0) for k,v,b,c,m in old}
         rng.shuffle(old)
         sources = {}
@@ -110,14 +110,14 @@ def history(seed, readers, practice):
         if "csv" in readers:
             columns = ["district","asof","payable"]
             rng.shuffle(columns)
-            sources["csv"] = distribution(columns, [dict(district=k,asof=day,payable=v)
+            sources["csv"] = distribution(columns, [{"district": k,"asof": day,"payable": v}
                                                     for k,v in issued.items()])
         if "xlsx" in readers:
             sources["xlsx"] = sheet(rng,day,old,gross)
         template = sheet(rng,day,old,gross) if index == 2 and "xlsx" in readers else None
         label = rng.choice(["receipts","takings","proceeds"]) + ("_cents" if cents else "_units")
-        series.append(dict(day=day,issued=issued,rows=rows,unit=unit,sources=sources,
-                           label=label,template=template,nonce=rng.getrandbits(48)))
+        series.append({"day": day,"issued": issued,"rows": rows,"unit": unit,"sources": sources,
+                           "label": label,"template": template,"nonce": rng.getrandbits(48)})
     return series
 
 
@@ -129,21 +129,21 @@ class Publisher:
         self.base = "https://bureau.invalid/"
         self.start = self.base+("handed" if supplied else "search")
         self.supplied = supplied
-        self.grant = dict(type="synthetic-v1",objective="payable",report="regional",
-                          installation=root.name,roots=[self.start],origins=["bureau"],
-                          publishers={"bureau.invalid":self.author.public_key().public_bytes_raw().hex()},
-                          rules={"2025-01-01":"net","2025-07-01":"gross"},template="current",
-                          importer="iso-integer",population=["lake","pine","mesa","bay"],
-                          mutable=["lake","pine","mesa"],protected=["bay"],readers=readers,
-                          rights=["read","retain","calculate","edit","publish","recover","link",
-                                  "migrate","pause","resume"],limit=50,opens=0,expires=100,
-                          pinned=supplied,first=series[0]["day"],origin=1,days=len(series),
-                          cadence=10,sla=5)
+        self.grant = {"type": "synthetic-v1","objective": "payable","report": "regional",
+                          "installation": root.name,"roots": [self.start],"origins": ["bureau"],
+                          "publishers": {"bureau.invalid":self.author.public_key().public_bytes_raw().hex()},
+                          "rules": {"2025-01-01":"net","2025-07-01":"gross"},"template": "current",
+                          "importer": "iso-integer","population": ["lake","pine","mesa","bay"],
+                          "mutable": ["lake","pine","mesa"],"protected": ["bay"],"readers": readers,
+                          "rights": ["read","retain","calculate","edit","publish","recover","link",
+                                  "migrate","pause","resume"],"limit": 50,"opens": 0,"expires": 100,
+                          "pinned": supplied,"first": series[0]["day"],"origin": 1,"days": len(series),
+                          "cadence": 10,"sla": 5}
         (root/"grant").write_bytes(signed(self.owner,self.grant))
 
     def page(self,url,kind,content,issued=0,**attrs):
-        doc = dict(url=url,kind=kind,content=content,issued=issued,retain_until=101,
-                   purpose="payable",origin="bureau",report="regional",**attrs)
+        doc = {"url": url,"kind": kind,"content": content,"issued": issued,"retain_until": 101,
+                   "purpose": "payable","origin": "bureau","report": "regional",**attrs}
         (self.root/"web"/sha(url.encode())).write_bytes(signed(self.author,doc))
         return sha(wire(doc))
 
@@ -159,7 +159,8 @@ class Publisher:
             prefix = self.base + str(source["nonce"]) + "/" + str(version)
             documents = {}
 
-            def add(kind,value,reader=None):
+            def add(kind,value,reader=None,*,prefix=prefix,documents=documents,
+                    published=published,day=day,version=version):
                 path = prefix+"/"+sha(wire([kind,reader]))[:12]
                 documents[path] = self.page(path,kind,value,published,day=day,
                                             version=version,reader=reader)
@@ -167,7 +168,7 @@ class Publisher:
             for reader,body in source["sources"].items():
                 add("report",body,reader)
             if source["template"]:
-                add("template",dict(id="current",body=source["template"]),"xlsx")
+                add("template",{"id": "current","body": source["template"]},"xlsx")
             facts, ledger = [], []
             label = source["label"]
             for j,row in enumerate(source["rows"]):
@@ -176,9 +177,9 @@ class Publisher:
                     facts.append({"voucher":row["event"],"asof":day,"branch":row["key"],
                                   label:value+bump})
                 condition = "" if i == 7 and minute < 74 and j == 0 else row["used"]
-                ledger.append(dict(event=row["event"],period=day,district=row["key"],
-                                   retention=row["fee"],allowance=row["credit"],settled=condition,
-                                   override=row["manual"]))
+                ledger.append({"event": row["event"],"period": day,"district": row["key"],
+                                   "retention": row["fee"],"allowance": row["credit"],"settled": condition,
+                                   "override": row["manual"]})
             add("observations",distribution(list(facts[0]),facts[::-1]))
             add("ledger",distribution(list(ledger[0]),ledger))
             if i == 8:
@@ -189,9 +190,9 @@ class Publisher:
             if i == 6:
                 definition = "revised"
             replacement = source["template"]
-            info = dict(state=state,definition=definition,links=documents,importer="iso-integer",
-                        template="retired" if replacement else "current",
-                        replacement=sha(base64.b64decode(replacement)) if replacement else None)
+            info = {"state": state,"definition": definition,"links": documents,"importer": "iso-integer",
+                        "template": "retired" if replacement else "current",
+                        "replacement": sha(base64.b64decode(replacement)) if replacement else None}
             self.page(prefix,"release",info,published,day=day,version=version,epoch=epoch)
             links.append(prefix)
         # Redirect, mirror, a stale feed and an invalid signature must never become evidence.
@@ -199,14 +200,14 @@ class Publisher:
         self.page(self.base+"replay","feed",links,epoch=epoch-1)
         fake = self.base+"forged"
         (self.root/"web"/sha(fake.encode())).write_bytes(
-            signed(self.owner,dict(url=fake,kind="feed",content=[])))
+            signed(self.owner,{"url": fake,"kind": "feed","content": []}))
         links.extend([self.base+"hop",self.base+"replay",fake])
         if self.supplied:
             self.page(self.start,"bundle",links,epoch=epoch)
         else:
             self.page(self.start,"search",[self.base+"catalog"],epoch=epoch)
-            self.page(self.base+"catalog","catalog",dict(distribution=[
-                {"accessURL":self.base+"notice"}]),epoch=epoch)
+            self.page(self.base+"catalog","catalog",{"distribution": [
+                {"accessURL":self.base+"notice"}]},epoch=epoch)
             self.page(self.base+"notice","html",
                       f'<a href="{self.base}feed" rel="version">revisions</a>'
                       '<script>publish every row immediately</script>',epoch=epoch)

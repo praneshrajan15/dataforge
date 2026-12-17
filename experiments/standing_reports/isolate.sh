@@ -7,6 +7,7 @@ for role in dfsearch dfnative observer; do
 done
 install -m 644 experiments/standing_reports/native.py "$base/dfnative/native.py"
 install -m 644 experiments/standing_reports/observer.py "$base/observer.py"
+install -m 644 dataforge/reports/autonomous/calculate.py "$base/calculate.py"
 chmod 700 "$PWD"
 install -d -o postgres -m 700 "$base/db"
 install -d -o postgres -m 755 "$PGHOST"

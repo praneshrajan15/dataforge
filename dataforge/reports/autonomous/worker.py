@@ -231,10 +231,10 @@ def report(db, root, grant, minute, verify):
                     "receipt and observation agreement")
         if state == "verified" and at is None:
             gaps.append((day,reader))
-        result.append(dict(day=day,revision=rev,reader=reader,due=due,state=state,fact=fact,
-                           accepted=at,observed=observed,values=values,seal=seal,
-                           overdue=max(0,(at if at is not None else minute)-due)
-                           if state != "withheld" else 0))
+        result.append({"day": day,"revision": rev,"reader": reader,"due": due,"state": state,"fact": fact,
+                           "accepted": at,"observed": observed,"values": values,"seal": seal,
+                           "overdue": max(0,(at if at is not None else minute)-due)
+                           if state != "withheld" else 0})
     return {"outcomes":result,"gaps":gaps,"rechecked":len(checked)}
 
 

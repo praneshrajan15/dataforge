@@ -5,7 +5,13 @@ from dataclasses import asdict
 from .catalog import authorize, encode, materials, observations, require, specification, unpack
 from .proof import counterexample, prove
 from .surfaces import (
-    book_input, book_result, csv_input, csv_result, digest, sql_input, sql_result,
+    book_input,
+    book_result,
+    csv_input,
+    csv_result,
+    digest,
+    sql_input,
+    sql_result,
 )
 
 
@@ -58,9 +64,9 @@ def investigate(grant, release, records, strategy=None, render=False):
     require(all(issued[k] == desired[k] for k in grant["protected"]), "protected result")
     require(all(v == issued[k] or k in grant["mutable"] for k,v in desired.items()),
             "approved edit population")
-    proof = dict(rule=policy, unit=scale, fields=sources, dependencies=dependencies,
-                 program=asdict(program), release=digest(encode({k:v for k,v in release.items() if k != "epoch"})), examined=visited,
-                 inputs=rows, before=issued, after=desired, rights=sorted(rights))
+    proof = {"rule": policy, "unit": scale, "fields": sources, "dependencies": dependencies,
+                 "program": asdict(program), "release": digest(encode({k:v for k,v in release.items() if k != "epoch"})), "examined": visited,
+                 "inputs": rows, "before": issued, "after": desired, "rights": sorted(rights)}
     if not render:
         return proof
     output = {}

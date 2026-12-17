@@ -1,5 +1,4 @@
 set -eu
-ruff check --isolated dataforge/reports/autonomous experiments/standing_reports
 python -u experiments/standing_reports/controls.py
 if test "$1" = linked; then
   export PYTHONPATH="$PWD:$PWD/experiments/report_repair"

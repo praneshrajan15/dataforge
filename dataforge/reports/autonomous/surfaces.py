@@ -160,8 +160,8 @@ def book_result(raw, program, rows, approved, day):
         key = old.worksheets[1].cell(i,1).value
         amounts, reserve, credit, used, manual = rows[key]
         require(manual == graph["manual"][key], "preserve analyst override")
-        values = dict(id=key, period=day, base=sum(amounts), reserve=reserve,
-                      credit=credit, used=used, manual=manual)
+        values = {"id": key, "period": day, "base": sum(amounts), "reserve": reserve,
+                      "credit": credit, "used": used, "manual": manual}
         for role, j in index.items():
             source.cell(i, j, values[role])
         refs = [source.title + "!" + get_column_letter(index[k]) + str(i)

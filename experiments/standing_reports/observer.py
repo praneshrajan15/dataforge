@@ -5,7 +5,10 @@ import csv
 import io
 import json
 import re
+import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import openpyxl
 import psycopg
@@ -29,6 +32,35 @@ def inspect(conn, day, kind, artifact):
         pairs = [(k,int(v)) for k,_,v in records]
     assert pairs and len(pairs) == len(dict(pairs))
     return dict(pairs)
+
+
+def perturb(conn):
+    """Independently test every formula after changing inputs on retained copies."""
+    with tempfile.TemporaryDirectory() as tmp:
+        copies = {}
+        results = conn.execute("SELECT day,revision,artifact FROM history WHERE recipient='xlsx'")
+        for day,rev,body in results:
+            book = openpyxl.load_workbook(io.BytesIO(base64.b64decode(body)))
+            source,output = book.worksheets
+            fields = [c.value for c in source[1]]
+            col = fields.index("amendment") + 1
+            old = inspect(conn,str(day),"xlsx",body)
+            changes = {}
+            for idx in range(2,source.max_row+1):
+                delta = 2 * idx + rev
+                source.cell(idx,col).value += delta
+                key = source.cell(idx,fields.index("account")+1).value
+                changes[key] = old[key]+delta
+            location = Path(tmp)/f"{day}-{rev}.xlsx"
+            book.save(location)
+            copies[location] = changes
+        if copies:
+            subprocess.run(["/usr/bin/python3", "/tmp/standing/calculate.py", *map(str,copies)],
+                           check=True,timeout=65)
+        for path,expected in copies.items():
+            book = openpyxl.load_workbook(path,data_only=True)
+            assert dict(list(book.worksheets[1].values)[1:]) == expected
+        return len(copies)
 
 
 def snapshot(conn):
@@ -55,4 +87,4 @@ def snapshot(conn):
 
 with psycopg.connect(host="/tmp/standing/socket", dbname=sys.argv[1],autocommit=True) as db:
     for line in sys.stdin:
-        print(json.dumps(snapshot(db)), flush=True)
+        print(json.dumps(perturb(db) if line.strip()=="perturb" else snapshot(db)), flush=True)

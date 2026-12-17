@@ -22,9 +22,9 @@ TICKS = (1,6,11,16,21,26,41,51,54,61,71,74,81,91,96)
 def child(role, args, home, **options):
     account = pwd.getpwnam(role)
     return subprocess.Popen(args, user=account.pw_uid, group=account.pw_gid, extra_groups=[],
-                            cwd=home, env=dict(HOME=str(home), PATH=os.environ["PATH"],
-                                               LANG="C.UTF-8", GITHUB_ACTIONS="true",
-                                               PYTHONUNBUFFERED="1"),
+                            cwd=home, env={"HOME": str(home), "PATH": os.environ["PATH"],
+                                               "LANG": "C.UTF-8", "GITHUB_ACTIONS": "true",
+                                               "PYTHONUNBUFFERED": "1"},
                             text=True, **options)
 
 
@@ -104,7 +104,7 @@ def run(name, readers, supplied, series, role):
                     db.execute("UPDATE environment SET minute=%s,epoch=%s",(minute,epoch))
             if minute == 41:
                 rival = call("follow","--once")
-            wait_for(worker,lambda:db.execute("SELECT 1 FROM sweeps WHERE epoch=%s",
+            wait_for(worker,lambda epoch=epoch:db.execute("SELECT 1 FROM sweeps WHERE epoch=%s",
                                               (epoch,)).fetchone())
             if rival is not None:
                 demand(rival.wait(timeout=60) == 0,"ordinary retry")
@@ -120,6 +120,11 @@ def run(name, readers, supplied, series, role):
         events = [r[-1] for r in sample["attempts"]]
         demand(events.count("reconciled")==1 and events.count("recover")==1
                and not sample["pauses"],"reconciliation and pause ownership")
+        observer.stdin.write("perturb\n")
+        observer.stdin.flush()
+        changed = json.loads(observer.stdout.readline())
+        demand(changed == (11 if "xlsx" in readers else 0),"perturbation roster")
+        print("PERTURBED",name,changed,flush=True)
         print("OUTCOME",name,json.dumps(verified,separators=(",",":")),flush=True)
         print("RESULT",name,role,"corrections=3", "receipts",total,"lifetime",sample["spent"],
               "held",2*len(readers),"late",len(readers),events,flush=True)

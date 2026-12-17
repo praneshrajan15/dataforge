@@ -1,8 +1,10 @@
 """Fast offline admission checks before creating the receiver."""
 
 from dataclasses import replace
-from tempfile import TemporaryDirectory
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from publisher import Publisher, history
 
 from dataforge.reports.autonomous.catalog import Disk, authorize, crawl, roles, select
 from dataforge.reports.autonomous.engine import investigate
@@ -10,7 +12,6 @@ from dataforge.reports.autonomous.language import Program
 from dataforge.reports.autonomous.proof import counterexample
 from dataforge.reports.autonomous.search import propose
 from dataforge.reports.contract import Hold
-from publisher import Publisher, history
 
 
 def refuses(label, operation):
@@ -26,11 +27,11 @@ for rule in ("net","gross"):
     for scale in (1,100):
         reference = Program("base",("id","period","event"),"sum",scale,int(rule=="gross"),
                             "open",1,"nearest")
-        valid, count = propose(lambda p:counterexample(p,rule,scale))
+        valid, count = propose(lambda p,rule=rule,scale=scale:counterexample(p,rule,scale))
         assert valid == reference and count > 1
-        for mutation in (dict(join=("id","period")),dict(deduction=1-reference.deduction),
-                         dict(reduce="first"),dict(source="reserve"),dict(adjust="all"),
-                         dict(adjust="none"),dict(manual=0),dict(rounding="truncate")):
+        for mutation in ({"join": ("id","period")},{"deduction": 1-reference.deduction},
+                         {"reduce": "first"},{"source": "reserve"},{"adjust": "all"},
+                         {"adjust": "none"},{"manual": 0},{"rounding": "truncate"}):
             assert counterexample(replace(valid,**mutation),rule,scale) is not None
         print("PROOF",rule,scale,count)
 with TemporaryDirectory() as directory:

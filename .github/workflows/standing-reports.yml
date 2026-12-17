@@ -79,3 +79,6 @@ jobs:
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/standing GITHUB_ACTIONS=true \
             PATH="/tmp/standing/env/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
             bash experiments/standing_reports/isolate.sh ${{ needs.freeze.outputs.mode }} ${{ matrix.group }}
+      - name: Check sources
+        if: always()
+        run: /tmp/standing/env/bin/ruff check --isolated dataforge/reports/autonomous experiments/standing_reports
