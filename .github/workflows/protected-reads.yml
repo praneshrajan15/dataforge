@@ -1,0 +1,78 @@
+name: Protected investigation trials
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths:
+      - .github/workflows/protected-reads.yml
+      - experiments/decision_frontier/trial-version
+permissions:
+  contents: read
+jobs:
+  freeze:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      seed: ${{ steps.draw.outputs.seed }}
+      cases: ${{ steps.draw.outputs.cases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: experiments/decision_frontier
+      - id: draw
+        run: |
+          set -euo pipefail
+          git ls-tree HEAD packages/reporting-engine experiments/understanding experiments/continuity experiments/decision_frontier .github/workflows/protected-reads.yml
+          seed=$(openssl rand -hex 8)
+          echo "DRAW $GITHUB_SHA trial $seed"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          echo 'cases=["1 csv supplied original","1 csv supplied redrawn","1 csv catalog original","1 csv catalog redrawn","1 sql supplied original","1 sql supplied redrawn","1 sql catalog original","1 sql catalog redrawn","2 csv supplied original","2 csv supplied redrawn","2 csv catalog original","2 csv catalog redrawn","2 sql supplied original","2 sql supplied redrawn","2 sql catalog original","2 sql catalog redrawn"]' >> "$GITHUB_OUTPUT"
+  compare:
+    needs: freeze
+    strategy:
+      fail-fast: false
+      matrix:
+        installation: ${{ fromJSON(needs.freeze.outputs.cases) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packages/reporting-engine
+            experiments/understanding
+            experiments/continuity
+            experiments/decision_frontier
+            experiments/learned_receipts
+      - name: Prepare dependencies
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_SHA $ImageVersion"
+          mkdir -m 755 /tmp/report-lab
+          python3 -m venv /tmp/report-lab/base
+          mkdir /tmp/report-lab/app
+          /tmp/report-lab/base/bin/pip download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel ruff==0.16.10
+          /usr/lib/postgresql/16/bin/postgres --version
+      - name: Offline controls
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/wheels" \
+            PATH="/tmp/report-lab/base/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          pip wheel --no-deps -w "$PIP_FIND_LINKS" ./packages/reporting-engine
+          pip install 'dataforge-reporting-engine[workbook]' ruff
+          python -VV
+          pip list
+          python -I -c 'from importlib.util import find_spec; assert find_spec("dataforge") is None'
+          ruff check --isolated --no-cache --select E9,F experiments/decision_frontier packages/reporting-engine/src
+          PYTHONPATH=experiments/continuity python -B experiments/understanding/guards.py
+          STOP
+      - name: Compare installations
+        env:
+          SEED: ${{ needs.freeze.outputs.seed }}
+        run: |
+          chmod 700 "$RUNNER_TEMP/wheels"
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash experiments/decision_frontier/isolate.sh "$SEED" ${{ matrix.installation }}
