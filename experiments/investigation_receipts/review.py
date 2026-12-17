@@ -55,7 +55,7 @@ def calculate(case,owners,known):
             "impact":impact,"total":sum(case["components"].values())}
 
 
-def compare_fixed(case,grant):
+def compare_fixed(case,grant,known,counts):
     """Supplementary control. One fixed ordered list of reads, no response-dependent choices."""
     fs = case["registers"]
     owners = grant["successors"]
@@ -100,6 +100,70 @@ def compare_fixed(case,grant):
     plan = case["strategy"]
     value = walk(plan["tree"],range(len(full)),case["opened"],0,0)
     assert value==(*plan["guarantee"],-plan["cost"],-plan["reads"])
+    # A different proof of optimality. Check feasibility of a strict improvement
+    # in each objective, relaxing all lower priorities. No hidden replies used.
+    def feasible(goal,cap,limit,ban=None):
+        def search(pool,t,funds,remaining):
+            if all(x>=y for x,y in zip(benefit(pool,t),goal,strict=True)):
+                return True
+            if not remaining or not funds:
+                return False
+            for name in fs:
+                cost = fs[name]["cost"]
+                if name==ban or cost>funds:
+                    continue
+                after = read(name,t)
+                if after is None:
+                    continue
+                left = [i for i in pool if not full[i][name]]
+                if not left or len(left)==len(pool):
+                    continue
+                if search(left,after,funds-cost,remaining-1):
+                    right = [i for i in pool if full[i][name]]
+                    if search(right,after,funds-cost,remaining-1):
+                        return True
+            return False
+        return search(range(len(full)),case["opened"],cap,limit)
+
+    target = value[:4]
+    for i,upper in enumerate((1,1,1,2)):
+        if target[i]<upper:
+            stricter = (*target[:i],target[i]+1,*([0]*(3-i)))
+            assert not feasible(stricter,case["cap"],len(fs))
+    if plan["cost"]:
+        assert not feasible(target,plan["cost"]-1,len(fs))
+        assert not feasible(target,plan["cost"],plan["reads"]-1)
+
+    observed = calculate(case,owners,known)
+    for key in known:
+        reduced = {k:v for k,v in known.items() if k!=key}
+        if calculate(case,owners,reduced)==observed:
+            counts["redundant_on_path"] += 1
+            if not feasible(target,case["cap"],len(fs),key):
+                counts["required_before_replies"] += 1
+            elif not feasible(target,plan["cost"],plan["reads"],key):
+                counts["required_at_same_cost"] += 1
+            else:
+                counts["replaceable"] += 1
+
+    # Distinguish an epistemic limit from a policy tradeoff. Find histories
+    # with opposite conclusions that agree on every source allowed by purpose.
+    remaining = [i for i,w in enumerate(full) if all(w[k]==v for k,v in known.items())]
+    usable = [k for k,f in fs.items() if f["purpose"]==allowed and f["state"]=="active"
+              and f["retain"]>=grant["audit_until"]]
+    for i,decision in enumerate(ids):
+        if observed["impact"][decision]!="uncertain":
+            continue
+        signatures = {}
+        for w in remaining:
+            signature = tuple(full[w][k] for k in usable)
+            signatures.setdefault(signature,set()).add(table[w][i])
+        if any(len(s)>1 for s in signatures.values()):
+            counts["indistinguishable"] += 1
+        elif not feasible(tuple(int(i==j) for j in range(4)),case["cap"],len(fs)):
+            counts["no_guarantee_within_limits"] += 1
+        else:
+            counts["individual_tradeoff"] += 1
     fixed = None
     for n in range(case["cap"]+1):
         for seq in permutations(fs,n):
@@ -151,7 +215,6 @@ def validate(role,items,mode,fmt):
         prev = e["source"]
         registers = e["registers"]
         plan = e["strategy"]
-        counts["stronger_than_fixed"] += int(compare_fixed(e,grant))
         node = plan["tree"]
         known = {}
         spent = 0
@@ -185,10 +248,7 @@ def validate(role,items,mode,fmt):
         outputs[r] = calculate(e,grant["successors"],known)
         end[r] = when
         counts.update(cost=spent,reads=len(known),guaranteed=sum(plan["guarantee"][:-1]))
-        for k in known:
-            reduced = {name:b for name,b in known.items() if name!=k}
-            if calculate(e,grant["successors"],reduced)==outputs[r]:
-                counts["redundant_on_path"] += 1
+        counts["stronger_than_fixed"] += int(compare_fixed(e,grant,known,counts))
     assert counts["cost"]<=policy["budget"]
     required = {(n,w) for n in outputs for w in ("archive","decision","dashboard")
                 if (n,w)!=(4,"dashboard")}
