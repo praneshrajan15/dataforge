@@ -175,6 +175,10 @@ class Arm:
             for a,b in d["values"].values():
                 exact += int(a==b)
                 partial += int(a!=b)
+        before,after = (attempts[n]["decision"] for n in (8,9))
+        assert before["rules"]==after["rules"]
+        assert before["values"].keys()==after["values"].keys()
+        assert sorted(new[0]-before["values"][k][0] for k,new in after["values"].items())==[0,0,0,1,11]
         required = {(n,name) for n in cases for name in ("archive","decision","dashboard")
                     if (n,name)!=(3,"dashboard")}
         last = ""

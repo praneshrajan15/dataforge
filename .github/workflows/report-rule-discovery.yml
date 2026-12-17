@@ -113,15 +113,17 @@ jobs:
           bash experiments/standing_reports/admit.sh ${{ matrix.installation }}
           python -I -u packages/reporting-engine/tests/contracts.py
           STOP
-      - name: Investigate and recover
-        run: |
-          chmod 700 "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/dist-source"
-          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
-            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
-            bash experiments/rule_discovery/isolate.sh ${{ needs.freeze.outputs.mode }} ${{ matrix.installation }}
       - name: Inspect sources
         if: always()
         run: |
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i HOME="$RUNNER_TEMP" PATH="/tmp/report-lab/app/bin:/usr/bin:/bin" \
             ruff check --isolated --no-cache --select E9,F,B packages/reporting-engine experiments/rule_discovery dataforge/reports/autonomous/__init__.py
+
+
+      - name: Investigate and recover
+        run: |
+          chmod 700 "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/dist-source"
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash experiments/rule_discovery/isolate.sh ${{ needs.freeze.outputs.mode }} ${{ matrix.installation }}

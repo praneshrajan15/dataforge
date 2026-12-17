@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from reporting_engine.admission import admit
 from reporting_engine.discovery import infer
 from reporting_engine.ports import Installation, impact, read, sign, table
 from reporting_engine.services import inspect, render
@@ -29,6 +30,14 @@ def find(extra=(), menu=(), available=1, rows=live):
 
 
 uncertain = find()
+scope = {"family":"dated invoice adjustments with exemption","period":"2025"}
+admit(scope,uncertain,live,history,docs)
+wrong = deepcopy(uncertain)
+wrong["values"]["D"] = [8,8]
+with check.assertRaises(ValueError):
+    admit(scope,wrong,live,history,docs)
+with check.assertRaises(ValueError):
+    admit(dict(scope,family="another regime"),uncertain,live,history,docs)
 assert uncertain["witness"] and uncertain["missing"]
 assert uncertain["values"] == {"D":[8,10],"E":[9,9]}
 assert len(uncertain["rules"]) == 2

@@ -88,9 +88,12 @@ def impact(values,prior):
 class Installation:
     def __init__(self, workspace):
         self.db = connect(workspace)
+        require(self.db.execute("TABLE version").fetchall()==[(1,)],"unsupported lab version")
         owner,packet = self.db.execute("SELECT * FROM authority").fetchone()
         self.grant = read(packet,owner)
         self.pin = digest(self.grant)
+        require(self.grant["family"]=="dated invoice adjustments with exemption",
+                "new meaning requires owner approval")
         require(self.grant["installation"]==self.db.info.dbname and
                 self.grant["kind"]=="offline-terms-v1","installation binding")
         self.context = {}
@@ -105,6 +108,8 @@ class Installation:
         self.db.execute("SELECT pg_advisory_xact_lock(5077)")
 
     def active(self):
+        current = self.db.execute("TABLE authority").fetchone()
+        require(digest(read(current[1],current[0]))==self.pin,"mandate changed")
         require(self.db.execute("SELECT digest FROM activated").fetchone()==(self.pin,),
                 "mandate not activated")
 
@@ -281,6 +286,7 @@ class Installation:
     def status(self,action="status"):
         with self.db.transaction():
             self.db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            self.active()
             now = self.time("audit")
             events = self.events()
             records = dict(self.proposals())
@@ -337,6 +343,10 @@ def verify_stored(db,rev,p,e,observed):
         return
     value,files = db.execute("SELECT payload,files FROM editions WHERE rev=%s",(rev,)).fetchone()
     require(value==p["decision"]["values"],"changed archive")
+    cells = db.execute("SELECT name,lo,hi FROM cells WHERE rev=%s",(rev,)).fetchall()
+    require({k:[a,b] for k,a,b in cells}==value,"changed SQL reader")
+    from .services import inspect
+    inspect(files,value)
     for ticket, in db.execute("SELECT packet FROM receipts WHERE rev=%s",(rev,)):
         require(ticket["body"]["files"]==digest(files) and ticket["body"]["value"]==digest(value),
                 "artifact mismatch")

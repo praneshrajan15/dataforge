@@ -66,22 +66,24 @@ class Publisher:
         self.feed = []
         self.snapshots = {}
         self.index(0)
-        kinds = ["direct","purchase","double","lexical","unavailable","amended","direct"]
+        kinds = ["direct","purchase","double","lexical","unavailable","direct"]
         self.rng.shuffle(kinds)
         kinds.insert(4,"withheld")
-        kinds.append("refresh")
+        kinds.extend(["amended","refresh"])
         self.families = kinds
         # The two direct treatments share all business rows. Their effective clause differs.
         pair = self.rng.getrandbits(128)
         first = self.rng.choice(["issued","settled"])
         direct = [first, "issued" if first=="settled" else "settled"]
         self.history = {}
+        refresh = self.rng.getrandbits(128)
         for rev,kind in enumerate(kinds,1):
             at = CALENDAR[rev-1]
             if kind=="withheld":
                 self.issue({"withheld":True,"rev":rev,"at":at})
                 continue
-            rng = random.Random(pair) if kind=="direct" else self.rng
+            rng = (random.Random(pair) if kind=="direct" else
+                   random.Random(refresh) if kind in ("amended","refresh") else self.rng)
             day = date(2025,rng.randint(2,11),rng.randint(5,21))
             roles = ["gross","key","exempt","issued","reserve","settled"]
             rng.shuffle(roles)
@@ -90,12 +92,21 @@ class Publisher:
             factor = -1 if practice else rng.choice([-1,1])
             waiver = False if practice else bool(rng.randrange(2))
             live,old = make_data(rng,day,factor,waiver,0 if kind=="direct" else rev)
+            if kind=="refresh":
+                # Preserve identities and policy. Change an active amount and a protected edit.
+                for item in live:
+                    if item["issued"]>day.isoformat():
+                        item["gross"] += 11
             self.history[rev] = old
             content = prose(rng.randrange(10000),dict(fields),dict(scales),day.isoformat())
             self.glossary.update(content["glossary"])
             basis = direct.pop() if kind=="direct" else rng.choice(["issued","settled"])
-            prior = [{"id":self.ident(),"key":r["key"],"threshold":r["gross"]+(factor>0),
-                      "outcome":factor<0} for r in live]
+            # Neither the sign nor the exception is encoded in prior decision metadata.
+            prior = []
+            for r in live:
+                threshold = r["gross"]+self.rng.randrange(-1,3)
+                prior.append({"id":self.ident(),"key":r["key"],"threshold":threshold,
+                              "outcome":r["gross"]>=threshold})
             metadata = {"rev":rev,"at":at,"withheld":False,"prior":prior,"menu":[]}
             allowed,required,links,reads = {},[],[],[]
 

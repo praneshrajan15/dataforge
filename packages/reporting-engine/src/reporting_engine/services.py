@@ -11,6 +11,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from psycopg.types.json import Jsonb
 
+from .admission import admit
 from .ports import Installation, connect, digest, impact, read, require, sign
 
 
@@ -100,7 +101,13 @@ def publish(lab,key):
         return
     rev,p = row
     values = p["decision"]["values"]
-    require(all(k.isalnum() for k in values),"unsafe key")
+    with db.transaction():
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        lab.active()
+        lab.time("calculate","publish")
+        rows,history,docs,*_ = lab.materials(rev,audit=True)
+        require(p["evidence"]==lab.context[rev] and p["grant"]==lab.pin,"stale evidence")
+        admit(lab.grant,p["decision"],rows,history,docs)
     files = render(lab.grant["formats"],values)
     inspect(files,values)
     with db.transaction():
