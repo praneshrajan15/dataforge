@@ -189,6 +189,8 @@ def run(arm, wave, seed, medium, start, prepared, make, media):
 if __name__ == "__main__":
     wave, seed, medium, start, knowledge = sys.argv[1:]
     wave, seed = int(wave), int(seed, 16)
+    seed = int(digest([seed, medium, start])[:16], 16)
+    print("INCIDENT", wave, seed, medium, start, knowledge)
     if wave:
         from populations import make, structure
         print("STRUCTURE", structure(wave))
@@ -202,4 +204,5 @@ if __name__ == "__main__":
         except Exception:
             traceback.print_exc()
     assert len(outcomes) == 2
+    assert outcomes["engine"]["commitment"] == outcomes["incumbent"]["commitment"]
     assert all(not v["regret"] for v in outcomes.values()), outcomes

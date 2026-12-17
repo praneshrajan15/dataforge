@@ -3,6 +3,7 @@ from copy import deepcopy
 from unittest import TestCase
 
 import reference
+from audit import _matches
 from reporting_engine.certify import certify
 from reporting_engine.continuity import solve
 from reporting_engine.service_media import intake, observe, render, source
@@ -47,6 +48,7 @@ def checks() -> None:
     certify(x, solve(x))
     valid["worlds"].reverse()
     certify(x, valid)
+    _matches(valid, reference.finish(x))
     for defect in ("drop", "duplicate", "guess", "missing", "stale"):
         bad = deepcopy(valid)
         if defect == "drop":
@@ -61,6 +63,17 @@ def checks() -> None:
             bad["claims"]["starts"] = [2]
         with check.assertRaises(ValueError):
             certify(x, bad)
+        with check.assertRaises(AssertionError):
+            _matches(bad, reference.finish(x))
+    stale = reference.finish(make(0, 0, 8, False)[0])
+    changed = reference.finish(make(0, 0, 9, False)[0])
+    with check.assertRaises(AssertionError):
+        _matches(stale, changed)
+    swapped = deepcopy(stale)
+    swapped["claims"]["newB"], swapped["claims"]["newA"] = (
+        swapped["claims"]["newA"], swapped["claims"]["newB"])
+    with check.assertRaises(AssertionError):
+        _matches(swapped, stale)
     for rev in range(1, 10):
         case, vault = make(0, 0, rev, False)
         while True:
