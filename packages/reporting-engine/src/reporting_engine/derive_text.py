@@ -202,7 +202,9 @@ def _learn(phrase: str, columns: dict[str, str]) -> tuple[str, str] | None:
         key, definition = forward.groups()
     else:
         return None
-    if (key in columns or _role(key) or _ANCHOR.search(key) or _ANCHOR.search(definition)
+    # A restrictive adjective inside a noun group does not select an event.
+    predicate = re.sub(r"\b(?:the|each|a) (?:relevant|applicable|operative) (?=\w+)", "", definition)
+    if (key in columns or _role(key) or _ANCHOR.search(key) or _ANCHOR.search(predicate)
             or _DATE.search(phrase)):
         return None
     role = _role(definition)

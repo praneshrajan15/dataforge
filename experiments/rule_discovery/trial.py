@@ -9,6 +9,7 @@ import sys
 import time
 import zlib
 from importlib.resources import files
+from pathlib import Path
 
 import psycopg
 from judge import check, historical, reference, selftest
@@ -245,9 +246,16 @@ def run(mode,group,start,condition):
     selftest()
     if mode=="practice":
         from practice import prose
+        seed = "practice"
+    elif mode=="repeat":
+        from repeated import prose
+        roster = json.loads(Path(__file__).with_name("regression.json").read_text())
+        seed = roster[" ".join((group,start,condition))]
+        print("REGRESSION",group,start,condition)
     else:
+        assert mode=="scored"
         from unseen import prose
-    seed = secrets.token_hex(32) if mode=="scored" else "practice"
+        seed = secrets.token_hex(32)
     print("COMMITMENT",digest(seed),flush=True)
     pub = Publisher(seed,group,start,condition,prose,mode=="practice")
     print("OWNER",pub.public["owner"],flush=True)
