@@ -45,7 +45,7 @@ def _clauses(raw: str):
     parser = _Text()
     parser.feed(raw)
     parser.close()
-    for chunk in re.split(r"[.!?;|\n]+", " ".join(parser.pieces)):
+    for chunk in re.split(r"[.!?;\n]+", " ".join(parser.pieces)):
         chunk = " ".join(chunk.split())
         if chunk:
             yield chunk
@@ -192,6 +192,17 @@ def _extract(columns, documents, glossary):
             if re.search(r"\b(?:effective|starting|beginning|commenc\w*|from|since|as of)\b", text):
                 strong_dates.update(days)
             command = bool(_COMMAND.search(text))
+            # Recover ordinal correspondence as an ordered relation, not by
+            # nearest noun. Preserve the whole caption when it contains a pipe.
+            if len(mentions)>1 and re.search(r"\b(?:respectively|in that order)\b", text):
+                positions = sorted((m.start(),role) for role in ("issued","settled")
+                                   for m in _ROLES[role].finditer(text))
+                ordered = sorted(mentions,key=text.index)
+                if len(positions)==len(ordered):
+                    for (_,role),column in zip(positions,ordered,strict=True):
+                        hints[role].add(column)
+                citations.append({"id":doc["id"],"clause":number,"text":quote})
+                continue
             if not command or re.search(r"\b(?:column|field|holds?|records?|stores?)\b", text):
                 for piece in re.split(r",\s*|\s+(?:and|while|whereas)\s+", text):
                     names = [name for name in mentions if re.search(_pattern(name), piece)]

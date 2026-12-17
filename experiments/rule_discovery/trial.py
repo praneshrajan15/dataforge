@@ -288,6 +288,15 @@ def run(mode,group,start,condition):
             arm.grade(record)
         challenge_archive(arms[0].workspace)
         print("REVEAL",seed,group,start,condition,flush=True)
+    except Exception:
+        for arm in arms:
+            with arm.db.transaction():
+                arm.db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                print("INTERRUPTED",arm.name,arm.db.execute("TABLE gaps").fetchall(),
+                      arm.db.execute("SELECT rev,reader,packet FROM receipts ORDER BY seq").fetchall(),
+                      arm.db.execute("TABLE witnessed").fetchall(),flush=True)
+        print("FAILED_DRAW",seed,group,start,condition,flush=True)
+        raise
     finally:
         for arm in arms:
             arm.close()

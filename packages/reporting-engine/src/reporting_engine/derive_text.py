@@ -36,7 +36,7 @@ _CLOCK = re.compile(
     rf"\b(?P<settled>{_PAYMENT})\b"
 )
 _HOLDBACK = r"reserv\w*|hold.?back\w*|retain(?:ed|age|er)?|retention\w*|withh[oe]ld\w*|escrow"
-_MONEY = r"gross|face|nominal|principal|original|charge\w*|amount|sum|price|billed|value|base"
+_MONEY = r"gross|face|nominal|principal|charge\w*|amount|sum|price|base (?:amount|value)"
 _WAIVER = r"exempt\w*|waiv\w*|exception\w*|exclu\w*|relief|immunity"
 _CENTS = r"cents?|minor (?:currency )?units?|pennies|hundredths?"
 _UNITS = r"(?:whole|major|full|currency) (?:currency )?units?|dollars?|pounds?|euros?"
@@ -116,7 +116,9 @@ def _role(phrase: str) -> str | None:
         return "gross"
     if _has(_HOLDBACK, phrase):
         return "reserve"
-    if "key" in roles and not _has(r"amount|sum|value", phrase):
+    if _has(r"unique|distinct|identifier", phrase) and not _has(_MONEY,phrase):
+        return "key"
+    if "key" in roles and not _has(r"amount|sum", phrase):
         return "key"
     if _has(_MONEY, phrase) and not _has(r"date|day|time|when", phrase):
         return "gross"
@@ -257,6 +259,17 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
             phrase = vocab.sub(lambda m: local[m.group()], phrase)
         tags = []
         if field_name.search(phrase):
+            # Coordinated captions name both events before either physical field.
+            names = field_name.findall(phrase)
+            if len(names)>1 and _has(r"respectively|in that order",phrase):
+                roles = [m.lastgroup for m in _CLOCK.finditer(field_name.sub(" ",phrase))]
+                if len(roles)==len(names) and set(roles)=={"issued","settled"}:
+                    for label,event in zip(names,roles,strict=True):
+                        ev.headers.setdefault(columns[label],set()).add(event)
+                        tags.append(f"field:{event}")
+                ev.fragments.append({"id":identity,"fragment":n,"text":raw.strip(),
+                                     "supports":tags or ["coordinated caption"]})
+                continue
             segments = re.split(r"\s*[,|]\s*|\s+and\s+", phrase)
             if len(field_name.findall(phrase)) == 1:
                 segments = [phrase]
