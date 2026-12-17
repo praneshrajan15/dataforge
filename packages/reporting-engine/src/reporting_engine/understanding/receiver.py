@@ -105,10 +105,15 @@ def snapshot(db,grant,sources,papers,now,party,month,task):
     raw=dict(item["materials"],tables=tables)
     require(digest(raw)==item["raw"],"stale materials")
     decision,due,horizon=grant["limits"]
+    # An export may quote the governing body. Only the instrument stream can speak for it.
+    require(set(raw)=={"end","papers","tables","prior","menu"},"unexpected source field")
+    governing={name for names in grant["powers"].values() for name in names}
+    correspondence=[p for p in raw["papers"] if p["issuer"] not in governing]
     x=dict(raw,recipient=party,period=month,asof=now,powers=grant["powers"],registrar=grant["registrar"],
-           papers=raw["papers"]+papers,prior=raw["prior"],budget=grant["budget"],answers={},now=0,
+           papers=correspondence+papers,prior=raw["prior"],budget=grant["budget"],answers={},now=0,
            decision_due=decision,due=due,horizon=horizon)
-    require("objective" not in raw,"source cannot set investigation objective")
+    if len(correspondence)!=len(raw["papers"]):
+        x["unverified"]=[p for p in raw["papers"] if p["issuer"] in governing]
     if "objective" in grant:
         require(grant["objective"]=="protected-v1" and grant["budget"]==2
                 and decision==2 and due>=decision and horizon>=decision,"unknown investigation grant")

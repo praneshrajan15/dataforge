@@ -29,4 +29,7 @@ def lineage(x):
                                     filter=[query[3],query[4]], authority=False)
         else:
             history[d["id"]] = dict(status="advisory", text=d["text"], authority=False)
+    for paper in x.get("unverified",[]):
+        history["raw/"+paper["id"]]=dict(status="unverified issuer",authority=False,
+                                            text=paper["text"])
     return history

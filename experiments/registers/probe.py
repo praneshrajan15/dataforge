@@ -17,12 +17,12 @@ def probe():
     task="Group/5/7"
     snap=service(path,"snapshot",task)
     emit("probe","source",dict(grant=grant,pages=pages,materials=data))
-    if "refused" in snap:
-        assert not db.execute("SELECT 1 FROM archive").fetchone()
-        print("BOUNDARY refused",snap)
-        return
+    assert snap["input"]["unverified"]==[data["papers"][-1]]
     cmd=[str(HOME/"base/bin/reporting-engine"),"v2-follow",str(path),"--once"]
     proposal=call("engine",cmd,snap)
+    false=dict(proposal,claims=dict(proposal["claims"],membera=[1]))
+    assert "refused" in service(path,"publish",task,proof=false,context=snap["context"])
+    assert not db.execute("SELECT 1 FROM archive").fetchone()
     ticket=service(path,"publish",task,proof=proposal,context=snap["context"])
     assert "refused" not in ticket,ticket
     seen=service(path,"observe",task)
@@ -30,6 +30,8 @@ def probe():
     emit("probe","exposure",dict(ticket=ticket,observed=seen,proposal=proposal))
     print("BOUNDARY raw label",claims["membera"],claims["memberb"],proposal["rule"]["citations"])
     assert claims["membera"]==[0,1],"raw label changed reader certainty"
+    assert proposal["rule"]["citations"]==["D"]
+    db.close()
 
 
 if __name__=="__main__":
