@@ -5,7 +5,11 @@ from maintained import project, report, schedule
 from reproduce import reproduce
 
 from dataforge.reports.investigation.audit import certify
-from dataforge.reports.investigation.planner import conclude, enumerate_allocations, solve
+from dataforge.reports.investigation.planner import (
+    conclude,
+    enumerate_allocations,
+    solve,
+)
 
 
 def fails(fn):

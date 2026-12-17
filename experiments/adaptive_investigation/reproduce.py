@@ -2,7 +2,6 @@
 import sys
 from pathlib import Path
 
-import psycopg
 from dataforge.reports.assurance.analysis import assess
 from dataforge.reports.assurance.protocol import sha
 
@@ -38,5 +37,7 @@ def reproduce(db):
 
 
 if __name__ == "__main__":
+    import psycopg
+
     with psycopg.connect("") as db:
         list(reproduce(db))

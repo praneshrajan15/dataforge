@@ -122,5 +122,5 @@ if __name__ == "__main__":
 
     from dataforge.reports.investigation.transport import operate
 
-    for _ in operate(Path(sys.argv[1]),sys.argv[2],False,(project,schedule,report)):
+    for _ in operate(Path(sys.argv[1]),sys.argv[2],"--once" in sys.argv,(project,schedule,report)):
         pass

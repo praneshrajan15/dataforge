@@ -3,6 +3,8 @@ from collections import Counter
 from copy import deepcopy
 from itertools import product
 
+from cryptography.exceptions import InvalidSignature
+
 from dataforge.reports.assurance.protocol import authentic, sha, verify_history
 
 
@@ -73,6 +75,7 @@ def attack(grant,receipts,expected):
     for rows in tests:
         try:
             grade(grant,rows,expected)
-        except Exception:
+        except (ValueError,AssertionError,InvalidSignature) as exc:
+            print("REJECTED",type(exc).__name__)
             continue
         raise AssertionError("corrupted reader history accepted")

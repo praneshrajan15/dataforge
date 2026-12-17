@@ -54,6 +54,8 @@ class Arm:
                 argv.append("--once")
         else:
             argv = ["python","maintained.py",str(self.root),action]
+            if once:
+                argv.append("--once")
         process = launch(self.role,argv,action!="follow")
         if action=="follow":
             self.processes.append(process)
@@ -140,7 +142,9 @@ class Arm:
         start,cap,proof,result,basis = db.execute(
             "SELECT opened,cap,proof,result,basis FROM strategies JOIN requests USING(revision) "
             "WHERE revision=%s",(rev,)).fetchone()
-        assert start>=(TIMES[rev-1]) and cap==policy["caps"][rev-1]
+        assert start>=TIMES[rev-1] and cap==policy["caps"][rev-1]
+        if rev in (4,5):
+            assert start>=42
         certify(self.grant,doc,facts,[[k,x,0,0,0] for k,x in raw.items()],start,cap,proof,
                 answers,(result,basis))
         assert expected==result
@@ -148,6 +152,13 @@ class Arm:
             if name!="dashboard" or rev!=4:
                 self.expected[rev,name] = sha(doc),expected,doc["at"],doc["due"]
         print("CASE",self.role,rev,family,json.dumps([proof,basis,result],separators=(",",":")))
+        # Detached review has the public policy and business inputs, never a private key.
+        evidence = {k:doc[k] for k in ("rev","at","as_of","rules","due","prior","withdraws",
+                                       "previous","together","bounds")}
+        evidence.update(source=sha(doc),components=raw,registers=facts,opened=start,cap=cap,
+                        grant=sha(self.grant),strategy=proof,basis=basis)
+        packet = sign(self.history.issuer.publisher,evidence)
+        print("RECORD",self.role,rev,json.dumps(packet,separators=(",",":")))
 
     def snapshot(self):
         rows = self.db.execute("SELECT r.packet,w.packet,r.payload FROM receipts r JOIN witnessed w "
@@ -183,10 +194,10 @@ class Arm:
         score.update(reads=len(self.keys),cost=sum(self.usage.values()))
         print("SUMMARY",self.role,json.dumps(score,sort_keys=True),flush=True)
         print("ROOT",self.role,json.dumps(db.execute("TABLE authority").fetchone(),separators=(",",":")))
-        for label,sql in [("READ","SELECT * FROM inquiries JOIN replies USING(revision,step) "
-                                 "ORDER BY revision,step"),
-                          ("RECEIPT","SELECT r.packet,w.packet,r.payload FROM receipts r "
-                                     "JOIN witnessed w USING(revision,reader) ORDER BY ordinal")]:
+        for label,sql in [("READ",("SELECT * FROM inquiries JOIN replies USING(revision,step) "
+                                 "ORDER BY revision,step")),
+                          ("RECEIPT",("SELECT r.packet,w.packet,r.payload FROM receipts r "
+                                     "JOIN witnessed w USING(revision,reader) ORDER BY ordinal"))]:
             for n,row in enumerate(db.execute(sql)):
                 print(label,self.role,n,json.dumps(row,separators=(",",":")))
         return score
@@ -217,6 +228,8 @@ def main(mode,group,start):
         for rev in range(1,9):
             for arm in arms:
                 if rev==4:
+                    if hasattr(arm,"retry"):
+                        assert arm.retry.wait(timeout=10)==0
                     arm.worker.kill()
                     arm.worker.wait(timeout=6)
                 arm.publish(rev)
@@ -224,6 +237,8 @@ def main(mode,group,start):
                     arm.db.execute("UPDATE control SET moment=42")
                     arm.worker = arm.ask("follow")
             if rev==4:
+                for arm in arms:
+                    assert not arm.db.execute("SELECT 1 FROM strategies WHERE revision=4").fetchone()
                 view = arms[0].ask("coverage")
                 assert [4,"decision"] in view["missing"] and [4,"archive"] in view["missing"]
                 continue

@@ -65,6 +65,8 @@ def ledger(db,grant,event,facts):
     for i,(step,query,packet) in enumerate(entries,1):
         must(not waiting and step==i and query["event"]==sha(event)
              and query["previous"]==last and query["grant"]==sha(grant)
+             and query["plan"]==sha(db.execute("SELECT proof FROM strategies WHERE revision=%s",
+                                               (event["rev"],)).fetchone()[0])
              and query["source"]==sha(facts[query["key"]]),"evidence chain")
         if packet is None:
             waiting = query
@@ -87,7 +89,7 @@ def reason(facts,grant,missing,clock,budget,deadline):
             reasons.add("unavailable")
         elif max(clock,f["opens"])+f["delay"]>=min(f["until"],grant["expires"]):
             reasons.add("expired")
-        elif clock+f["delay"]>deadline:
+        elif max(clock,f["opens"])+f["delay"]>deadline:
             reasons.add("deadline")
         elif budget<f["cost"]:
             reasons.add("budget")
@@ -159,6 +161,7 @@ def inspect(db,grant,events,action):
     must(now<=grant["audit_until"],"retention limit")
     missing,late,details,required = [],[],[],[]
     total = 0
+    assessments = []
     for event in events:
         rev = event["rev"]
         facts = catalog(db,grant,event)
@@ -181,7 +184,11 @@ def inspect(db,grant,events,action):
                 must(not waiting and source==sha(event) and submitted==clock
                      and mandate==sha(grant) and basis["proof"]==sha(proof)
                      and basis["receipts"]==last and basis["spent"]==purchase,"unbound publication")
-            info.update(next=node[0] if node else None,guarantee=proof["guarantee"],result=result)
+            info.update(next=node[0] if node else None,guarantee=proof["guarantee"],result=result,
+                        smallest_outstanding=basis["missing"] if basis else [],
+                        limitations=basis["limits"] if basis else [])
+            if action=="verify":
+                info["certificate"] = proof
             if action in ("explain","verify","impact"):
                 info.update(basis=basis,prior=event["prior"],observations=observations)
         if action=="discover":
@@ -190,11 +197,16 @@ def inspect(db,grant,events,action):
         for reader in ("archive","decision","dashboard"):
             deadline = event["at"]+grant["sla"]
             receipt = observed.get((rev,reader))
-            if reader=="dashboard" and rev<len(events) and not receipt:
-                if events[rev]["at"]<=deadline:
-                    continue
+            if reader=="dashboard" and rev<len(events) and not receipt and events[rev]["at"]<=deadline:
+                continue
             key = [rev,reader]
             required.append([*key,deadline,receipt and receipt["observed"]])
+            if reader=="decision":
+                for decision,due in event["due"].items():
+                    seen = receipt["observed"] if receipt else None
+                    state = result["impact"][decision] if result and receipt else "missing"
+                    assessments.append({"revision":rev,"id":decision,"due":due,"state":state,
+                                        "observed":seen,"overdue":(seen if receipt else now)>due})
             if not receipt:
                 missing.append(key)
             else:
@@ -208,7 +220,7 @@ def inspect(db,grant,events,action):
         must(db.execute("SELECT revision,payload FROM dashboard").fetchone()==
              (len(events),details[-1]["result"]),"stale dashboard")
     return {"coverage":"incomplete" if missing else "complete","required":required,"missing":missing,
-            "late":late,"spent":total,"details":details,"at":now,
+            "late":late,"assessments":assessments,"spent":total,"details":details,"at":now,
             "holds":db.execute("SELECT revision,reason FROM gaps").fetchall()}
 
 

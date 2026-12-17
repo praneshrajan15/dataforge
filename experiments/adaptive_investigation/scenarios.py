@@ -48,7 +48,7 @@ class History:
             adjust = rng.randint(0,1)
             raw = {x:owner.low+adjust,y:owner.high,p:price-2,q:2}
             inverted = rng.randrange(2)
-            def flag(k,zero=a,one=b):
+            def flag(k,zero=a,one=b,inverted=inverted):
                 return [k,one,zero] if inverted else [k,zero,one]
 
             rule = flag(root,[u,flag(l),flag(m)],[v,flag(n),flag(o)])
@@ -86,7 +86,7 @@ class History:
             sources[decoy]["until"] = at+1
             sources[decoy]["cost"] = 2
             # Hidden truth comes from the administrative transfers, before public encoding.
-            def assignment(term):
+            def assignment(term,secret=secret):
                 if isinstance(term,str):
                     return term
                 return assignment(term[1+secret[term[0]]])
@@ -106,7 +106,7 @@ class History:
     def publish(self,feed,rev):
         db = feed.db
         owner = self.issuer
-        kind,raw,rules,together,facts,_,_,budget,adjust = self.events[rev-1]
+        _,raw,rules,together,facts,_,_,_,adjust = self.events[rev-1]
         at = TIMES[rev-1]
         # One unit of protected work changes across editions.
         manual = 1+adjust
