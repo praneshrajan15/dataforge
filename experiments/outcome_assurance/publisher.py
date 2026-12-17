@@ -51,7 +51,7 @@ class Issuer:
                  "successors":self.names,"effective":self.business,"definition":"allocate",
                  "schedule":TIMES,"sla":8,"limit":8,"prior":"issued","prior_hash":sha(self.prior),"opens":-1,"expires":100,
                  "root":root,"formats":self.formats,"dictionaries":DICTIONARIES,
-                 "rights":["read","retain","publish","calculate","activate","recover",
+                 "audit_until":150,"rights":["audit","read","retain","publish","calculate","activate","recover",
                            "withdraw","lookup","pause","resume"],"pinned":self.supplied}
         for role in ("publisher","receiver","witness"):
             grant[role] = getattr(self,role).public_key().public_bytes_raw().hex()
@@ -127,6 +127,8 @@ class Publication:
                  "at":TIMES[rev-1],"previous":self.history[-1]["digest"] if self.history else "",
                  "options":options,"bounds":{},"together":[p,q],"dictionary":dictionary,
                  "sources":sources,"prior":o.prior,"withdraws":3 if rev==6 else None}
+        if rev == 6:
+            event["withdrawn_digest"] = self.history[2]["digest"]
         if rev >= 7:
             event["lookup"] = self.put({"rev":rev,"as_of":o.business,"until":95,
                                          "assignment":{p:b,q:b}})

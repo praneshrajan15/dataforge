@@ -108,11 +108,12 @@ class Installation:
             for action in ("coverage","verify","status","explain","impact","discover"):
                 view = self.command(action)
                 assert (view["coverage"],view["required"],view["missing"])==("complete",23,[])
-                assert len(view["late"])==2
+                assert len(view["late"])==2 and view["superseded_dashboard"]==[4]
                 if action=="impact":
                     assert len(view["impact"])==8
                     print("IMPACT",json.dumps(view["impact"],separators=(",",":")))
                 if action=="explain":
+                    assert [i for i,_ in view["unresolved_at_publication"]]==[2,6]
                     print("EXPLAIN",json.dumps(view["details"],separators=(",",":")))
         print("ROOT",self.role,json.dumps(self.db.execute(
             "SELECT owner,mandate FROM authority").fetchone(),separators=(",",":")))
@@ -177,6 +178,7 @@ def main():
             if tick==34:
                 view = arms[0].command("coverage")
                 assert [4,"archive"] in view["missing"] and [3,"archive"] in view["missing"],view
+                assert [3,"dashboard"] in view["missing"] and len(view["missing"])==6,view
                 print("OUTAGE",view,flush=True)
         for arm in arms:
             arm.finish()

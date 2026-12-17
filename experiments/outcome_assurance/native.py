@@ -146,6 +146,9 @@ def run(root,action):
                         live(db,grant,["recover"])
                     if event["withdraws"]:
                         live(db,grant,["withdraw"])
+                        target = event["withdraws"]
+                        must(0 < target < n and links[target-1]["digest"] ==
+                             event["withdrawn_digest"],"withdrawal provenance")
                     if not grant["pinned"]:
                         live(db,grant,["pause","resume"])
                     result = rebuild(db,grant,event)

@@ -42,6 +42,13 @@ def discover(db, grant):
         must(event["rev"] == revision and event["previous"] == prev
              and event["at"] == grant["schedule"][revision-1] <= moment,
              "non-contiguous or future history")
+        if event.get("withdraws") is not None:
+            target = event["withdraws"]
+            must(type(target) is int and 0 < target < revision
+                 and sha(chain[target-1]) == event["withdrawn_digest"]
+                 and chain[target-1]["as_of"] == event["as_of"]
+                 and chain[target-1]["from"] == event["from"],
+                 "specific withdrawn edition")
         chain.append(event)
         prev = sha(event)
     return chain
@@ -79,7 +86,7 @@ def verify(db, grant, events):
              and record["source"] == sha(events[revision-1]), "receipt identity")
         if proof is not None:
             signed.append((ticket,proof))
-            observed[revision,reader] = record
+            observed[revision,reader] = {**record,"observed":proof["body"]["at"]}
     verify_history(grant,signed)
     return observed
 
@@ -87,20 +94,27 @@ def verify(db, grant, events):
 def coverage(db,grant,events,action):
     observed = verify(db,grant,events)
     required, late, missing, impacted, details = [],[],[],[],[]
+    outstanding, superseded = [], []
+    accepted = set(db.execute("SELECT revision,reader FROM receipts"))
     for event in events:
         rev = event["rev"]
         due = event["at"]+grant["sla"]
         for reader in AUDIENCES:
             key = rev,reader
-            if reader == "dashboard" and rev < len(events) and key not in observed:
+            if reader == "dashboard" and rev < len(events) and key not in accepted:
+                superseded.append(rev)
                 continue
             required.append(key)
             if key not in observed:
                 missing.append(key)
             elif observed[key]["at"] > due:
                 late.append(key)
+            if key in observed and observed[key]["observed"] > due and key not in late:
+                late.append(key)
         if action in ("impact","explain","verify","discover"):
             plan = resolve(db,grant,event)
+            if plan["basis"]["need"]:
+                outstanding.append([rev,plan["basis"]["need"]])
             if action == "impact":
                 impacted.append([rev,event["prior"],plan["result"]["impact"]])
             elif action in ("explain","discover"):
@@ -110,7 +124,12 @@ def coverage(db,grant,events,action):
                     if (rev,reader) in observed:
                         must(observed[rev,reader]["value"] == sha(plan["result"]),
                              "delivered value differs from supported conclusion")
+    if events and (len(events),"dashboard") in observed:
+        board = db.execute("SELECT revision,payload FROM dashboard").fetchone()
+        must(board and board[0]==len(events) and sha(board[1])==observed[
+            len(events),"dashboard"]["value"], "stale dashboard")
     return {"coverage":"incomplete" if missing else "complete","required":len(required),
+            "unresolved_at_publication":outstanding,"superseded_dashboard":superseded,
             "through":len(events),"missing":missing,"late":late,
             "impact":impacted,"details":details}
 
@@ -159,6 +178,18 @@ def reconcile(db,grant,events):
         db.execute("DELETE FROM gaps WHERE revision=%s",(event["rev"],))
 
 
+def restricted_status(db, grant):
+    tick,revoked = db.execute("SELECT tick(),revoked FROM control").fetchone()
+    if not revoked and tick < grant["expires"]:
+        return None
+    must("audit" in grant["rights"] and tick < grant["audit_until"], "status rights ended")
+    counts = db.execute("SELECT (SELECT count(*) FROM requests),"
+                        "(SELECT count(*) FROM witnessed),(SELECT count(*) FROM leases),"
+                        "(SELECT count(*) FROM gaps)").fetchone()
+    return {"coverage":"unknown","state":"revoked" if revoked else "expired",
+            "requests":counts[0],"observations":counts[1],"leases":counts[2],"holds":counts[3]}
+
+
 def operate(root, action, once=False):
     with connection(root) as db:
         grant = authority(db)
@@ -177,6 +208,10 @@ def operate(root, action, once=False):
             try:
                 with db.transaction():
                     db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    limited = restricted_status(db,grant) if action in ("status","coverage") else None
+                    if limited:
+                        yield limited
+                        return
                     events = discover(db,grant)
                     if action != "follow":
                         view = coverage(db,grant,events,action)
