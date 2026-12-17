@@ -79,6 +79,7 @@ def verify(filename, owner, scored):
             rec = read(receipt,mandate["receiver"])
             obs = read(observation,mandate["witness"])
             n,reader = key = rec["revision"],rec["reader"]
+            assert reader in ("archive","decision","dashboard")
             assert rec["mandate"] == digest(mandate)
             assert previous == rec["previous"] and key not in seen
             previous = digest(receipt)
