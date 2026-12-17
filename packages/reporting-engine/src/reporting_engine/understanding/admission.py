@@ -227,11 +227,12 @@ def certify(x: dict, proposal: dict, memory: dict, *, explain=False, records=Non
     require(causes==proposal["unresolved"],"unverified explanation")
     if explain:
         if records is not None:
-            from .sufficiency import distinguish
+            from .sufficiency import distinguish, questions
             worlds = proposal["worlds"]
             rows = [values[wire([m,sorted(links)])] for m,links in worlds]
             metrics = [k for k,v in support.items() if k.startswith("prior") and len(v)>1]
             records.update(distinguish(worlds,rows,metrics,x["menu"]))
+            records["supplementary"] = questions(worlds,rows,metrics,units,parents)
         return examples(proposal,values)
     return None
 

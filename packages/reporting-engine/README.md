@@ -141,3 +141,38 @@ issuers, an exhaustive standing inventory and a trusted lab clock. The
 controlled syntax, identifier conventions and explicit scope of the registers
 are part of the contract. A hold requires investigation. An assessment is
 informational and cannot execute or reverse a business decision.
+
+### Evidence allocation and missing facts
+
+The default v2 worker optimizes guaranteed prior assessments first, then
+other guaranteed results, then evidence cost and reads. A synthetic owner
+may sign the optional `objective` value `protected-v1` with a budget of two
+and a decision deadline of two ticks. Only the owner grant can select this
+scheduler in the hosted registry. A source attempting to supply an objective
+is refused. All earlier report permissions, publication checks and evidence
+caps still apply.
+
+This option can spend evidence even when the extra answer is uncertain.
+It preserves the named facts the default policy would settle in each possible
+reply pattern. For each pattern, shortfall is the difference between the
+largest attainable number of settled prior assessments with hindsight and
+the number the strategy would settle. The planner minimizes the sorted
+shortfalls, worst first, then the sorted costs and read counts. Duplicate
+assignments with the same accessible answers do not get extra weight.
+The supported boundary is six offers with positive integral costs and
+delays. The scheduler plans from the original snapshot and follows the
+observed prefix. The recipient validates the resulting feasible set.
+Scheduling quality is a worker property and can be audited separately.
+
+In `v2-explain`, `missing.proposed` lists one smallest set of complete
+successor records and named findings sufficient to settle all open prior
+assessments. A record must explicitly establish absence if there is no
+successor. `indistinguishable` gives two zero-based world indexes where
+answers would differ even if every listed reporting test gave a definitive
+reply. `supplementary` proposes a fixed batch of at most one or two binary
+questions. A `maximumBreak` question asks whether the unit has a predecessor
+with at most that many intervening ticks. An opening and presence question
+requires a binding ruling. `certain` lists the keys resolved in every reply
+branch. `minimum` counts the fewest settled keys over all branches. These
+proposals assume complete and accurate replies. They carry no authorization
+to ask, apply or promote the hypothetical answers.

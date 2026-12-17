@@ -53,3 +53,50 @@ def distinguish(worlds, rows, metrics, offers):
                 return dict(metrics=metrics, proposed=[questions[i] for i in subset],
                             indistinguishable=disagreement(existing))
     raise ValueError("no sufficient observation basis")
+
+
+def questions(worlds, rows, metrics, units, parents):
+    """Suggest up to two supplementary yes/no questions. Never a broker request.
+
+    Optimize for specific unresolved keys determined for every possible answer,
+    then the minimum number settled in any answer branch, then fewer questions.
+    """
+    targets = sorted(metrics)
+    if not targets:
+        return {}
+    ends = {p:t for p,t,_ in parents}
+    starts = {u:t for u,_,t,_,_ in units}
+    age = [{u:starts[u]-ends[p]-1 for p,u in links} for _,links in worlds]
+    tests = {}
+
+    def add(question, bits):
+        vector = tuple(bits)
+        if len(set(vector))>1:
+            tests.setdefault(vector,question)
+
+    for u in sorted(starts):
+        # Only actual gaps can change the truth of a cumulative interval test.
+        for limit in sorted({a[u] for a in age if u in a and a[u]<32}):
+            add(dict(unit=u,maximumBreak=limit), (a.get(u,32)<=limit for a in age))
+    for a,b in product((0,1),repeat=2):
+        add(dict(opened=a,present=b), (int(m,16)>>(132*a+66*b)&1 for m,_ in worlds))
+    result = {}
+    for budget in (1,2):
+        best = (0,0,0)
+        answer = dict(questions=[],certain=[],minimum=0)
+        for size in range(1,budget+1):
+            for vectors in combinations(tests,size):
+                grouped = {}
+                for i,r in enumerate(rows):
+                    values = {(k,r[k]) for k in targets}
+                    group = tuple(v[i] for v in vectors)
+                    grouped.setdefault(group,values.copy()).intersection_update(values)
+                keys = [{k for k,_ in g} for g in grouped.values()]
+                stable = sorted(set.intersection(*keys))
+                minimum = min(map(len,keys))
+                score = (len(stable),minimum,-size)
+                if score>best:
+                    best = score
+                    answer = dict(questions=[tests[v] for v in vectors],certain=stable,minimum=minimum)
+        result[str(budget)] = answer
+    return result
