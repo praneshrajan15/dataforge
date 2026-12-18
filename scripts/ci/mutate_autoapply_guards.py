@@ -73,7 +73,7 @@ MUTANTS: tuple[Mutant, ...] = (
     Mutant(
         name="M1-primitive-gate-removed",
         target="dataforge/engine/repair.py",
-        old="    enforce_constraint_checkable_only(fixes)\n",
+        old="        enforce_constraint_checkable_only(fixes)\n",
         new="",
         tests=("tests/integration/test_autoapply_decision_table.py",),
         why="the CSV mutation primitive stops refusing uncheckable detectors",

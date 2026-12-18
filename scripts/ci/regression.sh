@@ -5,6 +5,7 @@ export PGHOST=127.0.0.1 PGUSER=postgres
 data="$(mktemp -d)"
 initdb -A trust -U postgres -D "$data" >/dev/null
 mkdir -p /tmp/{standing,assurance}/socket
+cp dataforge/reports/autonomous/calculate.py /tmp/assurance/calculate.py
 pg_ctl -D "$data" -l "$data/server.log" -o "-k $data,/tmp/standing/socket,/tmp/assurance/socket -h 127.0.0.1" start
 trap 'pg_ctl -D "$data" stop -m fast' EXIT
 for role in observer contestant recipient operator_role; do createuser "$role"; done

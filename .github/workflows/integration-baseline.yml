@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [contracts, tests]
+        area: [tests, mutations]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -25,8 +25,10 @@ jobs:
       - name: Prepare test tools
         run: |
           mkdir "$RUNNER_TEMP/proof"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc python3-uno >/dev/null
+          if [[ "${{ matrix.area }}" == tests ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends libreoffice-calc python3-uno >/dev/null
+          fi
           python -m pip install uv==0.14.0
           uv lock --check
           uv sync --locked --extra dev --extra reports --extra standing --extra playground
@@ -81,10 +83,7 @@ jobs:
               ruff check --fix dataforge scripts/ci scripts/remote scripts/perf tests dataforge-mcp packages/dataforge-* --output-format concise > "$RUNNER_TEMP/proof/lint.txt"
               ruff format dataforge scripts/ci scripts/remote scripts/perf tests dataforge-mcp packages/dataforge-*
               git diff -- dataforge scripts/ci scripts/remote scripts/perf tests dataforge-mcp packages/dataforge-* > "$RUNNER_TEMP/proof/style.patch" ;;
-            tests)
-              sed '/^status=0/,$d' scripts/ci/regression.sh > "$RUNNER_TEMP/trial"
-              echo 'python -m pytest tests/reports/authority_cases.py -q --tb=short --cov=dataforge.reports --cov-report=term:skip-covered' >> "$RUNNER_TEMP/trial"
-              check bash "$RUNNER_TEMP/trial" ;;
+            tests) check bash scripts/ci/regression.sh ;;
           esac
           exit "$failed"
           OFFLINE
