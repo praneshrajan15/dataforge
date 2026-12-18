@@ -19,7 +19,7 @@ def test_core_distribution_uses_dataforge07_distribution_and_dataforge_cli_alias
 
     assert project["name"] == "dataforge_07"
     assert (
-        "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,train,openenv]"
+        "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,reports,standing,openenv]"
         in project["optional-dependencies"]["all"]
     )
     assert project["scripts"]["dataforge"] == "dataforge.cli:app"

@@ -1279,8 +1279,14 @@ def main(argv: list[str] | None = None) -> None:
 
     # Check playground URLs
     playground_urls = extract_playground_urls(readme_text)
-    url_errors = check_playground_urls(playground_urls)
-    errors.extend(url_errors)
+    if args.candidate:
+        # The candidate must work without access to any deployment. The image job
+        # serves these same routes locally. Publication keeps the live URL check.
+        for route in ("/docs/", "/playground/"):
+            if not any(u.startswith("https://") and u.endswith(route) for u in playground_urls):
+                errors.append(f"Missing secure candidate route {route}")
+    else:
+        errors.extend(check_playground_urls(playground_urls))
     errors.extend(check_pypi_publish_report(candidate=args.candidate))
     errors.extend(check_stale_publication_claims(RELEASE_TRUTH_DOCS))
     errors.extend(check_design_partner_claims(DESIGN_PARTNER_TRUTH_DOCS))

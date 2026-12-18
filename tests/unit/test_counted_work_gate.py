@@ -76,6 +76,28 @@ def test_budgets_cover_every_reported_dimension(instrument: Any) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def synthetic_oracle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise the real FD discovery and repair loop offline, including irrelevant peers."""
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from dataforge.datasets import real_world
+
+    clean = pd.DataFrame(
+        [(f"site{i}", f"region{i % 12}", f"desk{j}") for i in range(100) for j in range(20)],
+        columns=["site", "region", "desk"],
+    )
+    dirty = clean.copy()
+    dirty.loc[::20, "region"] = "unknown"
+    monkeypatch.setattr(
+        real_world,
+        "load_real_world_dataset",
+        lambda name: SimpleNamespace(dirty_df=dirty.copy(), clean_df=clean.copy()),
+    )
+
+
 @pytest.mark.slow
 def test_counted_work_is_reproducible_across_runs(instrument: Any) -> None:
     """The claim the whole instrument rests on: same code, same counts.
@@ -83,7 +105,9 @@ def test_counted_work_is_reproducible_across_runs(instrument: Any) -> None:
     If this fails, counted work is not a stable metric on this machine and the gate must not be
     trusted -- which is exactly the finding that disqualified wall clock.
     """
-    first = instrument.measure()["per_fix"]
+    payload = instrument.measure()
+    assert instrument._check(payload) == []
+    first = payload["per_fix"]
     second = instrument.measure()["per_fix"]
     assert first == second, (
         "counted work differed between two runs of identical code, so it cannot gate any better "

@@ -66,7 +66,7 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         if [[ $edition == dataforge-07-dbt ]]; then
             python -I -c 'from importlib.util import find_spec; assert find_spec("sqlparse") is find_spec("dbt") is None'
             python -m venv "$HOME/compiler"
-            "$HOME/compiler/bin/pip" install -q 'dbt-duckdb>=1.8,<1.11'
+            "$HOME/compiler/bin/pip" install -q 'dbt-duckdb>=1.12,<2' 'dbt-core>=1.11.17,<1.12' 'sqlparse>=0.6.1'
             FIXTURE_DBT="$HOME/compiler/bin/dbt" python -I "$ci/installed_dbt_binding.py"
         fi
         python -I "$ci/installed_package_smoke.py" --package "${edition//-/_}" --output "$HOME/out/$edition-smoke.json"

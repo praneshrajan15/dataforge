@@ -81,6 +81,9 @@ EXPECTED_PUBLIC_EXPORTS = {
     "run_table_store_repair",
     "run_table_store_verify_and_apply",
     "store_from_uri",
+    "atomic_write_bytes",
+    "find_transaction_log",
+    "load_transaction",
     "verify_transaction_log",
 }
 

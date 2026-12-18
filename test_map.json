@@ -75,7 +75,26 @@
     "dataforge/transactions/files.py",
     "dataforge/ui/trust_vocab.py",
     "dataforge/verifier/constraint_ir.py",
-    "dataforge/verifier/inferred.py"
+    "dataforge/verifier/inferred.py",
+    "dataforge/reports/assurance/analysis.py",
+    "dataforge/reports/assurance/protocol.py",
+    "dataforge/reports/assurance/worker.py",
+    "dataforge/reports/autonomous/calculate.py",
+    "dataforge/reports/autonomous/catalog.py",
+    "dataforge/reports/autonomous/engine.py",
+    "dataforge/reports/autonomous/language.py",
+    "dataforge/reports/autonomous/proof.py",
+    "dataforge/reports/autonomous/search.py",
+    "dataforge/reports/autonomous/surfaces.py",
+    "dataforge/reports/autonomous/worker.py",
+    "dataforge/reports/contract.py",
+    "dataforge/reports/evidence.py",
+    "dataforge/reports/investigation/audit.py",
+    "dataforge/reports/investigation/planner.py",
+    "dataforge/reports/investigation/transport.py",
+    "dataforge/reports/runner.py",
+    "dataforge/reports/series.py",
+    "dataforge/reports/stage.py"
   ],
   "dataforge/approved_batch.py": {
     "direct_tests": [
@@ -1033,6 +1052,149 @@
   "dataforge/sql_sandbox.py": {
     "direct_tests": [
       "tests/unit/test_sql_sandbox.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/cli/report.py": {
+    "direct_tests": [
+      "tests/reports/test_cli.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/blob.py": {
+    "direct_tests": [
+      "tests/reports/test_blob.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/checkpoint.py": {
+    "direct_tests": [
+      "tests/reports/test_checkpoint.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/compensate.py": {
+    "direct_tests": [
+      "tests/reports/test_compensation.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/continuous.py": {
+    "direct_tests": [
+      "tests/reports/test_continuous.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/forecast.py": {
+    "direct_tests": [
+      "tests/reports/test_forecast.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/investigate.py": {
+    "direct_tests": [
+      "tests/reports/test_investigate.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/issuer.py": {
+    "direct_tests": [
+      "tests/reports/test_issuer.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/onboard.py": {
+    "direct_tests": [
+      "tests/reports/test_onboard.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/publication.py": {
+    "direct_tests": [
+      "tests/reports/test_publication.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/receiver.py": {
+    "direct_tests": [
+      "tests/reports/test_receiver.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/watch.py": {
+    "direct_tests": [
+      "tests/reports/test_watch.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/reports/worker.py": {
+    "direct_tests": [
+      "tests/reports/test_worker.py",
+      "tests/reports/test_service.py"
+    ],
+    "property_tests": [],
+    "regression_tests": []
+  },
+  "dataforge/transactions/conservation.py": {
+    "direct_tests": [
+      "tests/unit/test_transactions.py",
+      "tests/integration/test_approved_batch.py",
+      "tests/integration/test_surface_uniformity.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/transactions/pending.py": {
+    "direct_tests": [
+      "tests/unit/test_transactions.py",
+      "tests/integration/test_approved_batch.py",
+      "tests/integration/test_surface_uniformity.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/transactions/strict_json.py": {
+    "direct_tests": [
+      "tests/unit/test_transactions.py",
+      "tests/integration/test_approved_batch.py",
+      "tests/integration/test_surface_uniformity.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"

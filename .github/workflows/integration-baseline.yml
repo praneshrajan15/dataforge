@@ -1,4 +1,4 @@
-name: Inspect integration baseline
+name: Inspect integration candidate
 on:
   push:
     branches: [codex/session-8-business-understanding]
@@ -13,54 +13,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [contracts, tests, frontend]
+        area: [contracts, tests, mutations]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 97dead1d92158d78c1ded9b35e9fc69b8b69c864
+
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - name: Prepare dependencies
+      - name: Prepare test tools
         run: |
-          git rev-parse HEAD
           mkdir "$RUNNER_TEMP/proof"
-          if [[ "${{ matrix.area }}" == frontend ]]; then
-            npm --prefix playground/web ci --ignore-scripts --no-fund --no-audit
-            npm --prefix services/reports/ui ci --ignore-scripts --no-fund --no-audit
-            for dir in playground/web services/reports/ui; do
-              npm --prefix "$dir" audit --json > "$RUNNER_TEMP/proof/${dir##*/}.json" || echo "Audit finding in $dir"
-            done
-          else
-            python -m pip install -q -U pip uv
-            uv --version
-            uv lock --check || echo "Lock is stale"
-            python -m pip install -q -e '.[dev]' -e './dataforge-mcp[dev]' -r docs/requirements.txt -r playground/api/requirements.txt
-            python -m pip check
-          fi
-      - name: Observe unchanged source in isolation
+          python -m pip install uv==0.14.0
+          uv lock --check
+          uv sync --locked --extra dev --extra reports --extra standing --extra playground
+          uv pip install -e ./dataforge-mcp -e ./packages/reporting-engine -r docs/requirements.txt -r playground/api/requirements.txt
+          uv pip check
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Run synthetic checks
         run: |
-          sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 PIP_NO_INDEX=1 bash -s' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" <<'OFFLINE'
+          sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" RUNNER_TEMP="$5" CI=true LANG=C.UTF-8 PIP_NO_INDEX=1 bash -s' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$RUNNER_TEMP" <<'OFFLINE'
           set -u
           failed=0
           check() { echo "OBSERVE $*"; "$@" || { echo "FAILED $*"; failed=1; }; }
           case "${{ matrix.area }}" in
-            frontend)
-              check npm --prefix playground/web run build
-              check npm --prefix playground/web run test:unit
-              check npm --prefix services/reports/ui run build ;;
+            mutations) check make mutation-gate ;;
             contracts)
               check make test-map-check
               check make gate-population
+              check python scripts/ci/gate_population.py --emit
+              cp eval/results/gate_population.json "$RUNNER_TEMP/proof/"
               check make claim-coverage
               check make lint
               check make type
               check python scripts/ci/openapi_contract.py --check
               check python scripts/ci/readme_truth.py --candidate
-              check mkdocs build -f docs/mkdocs.yml --strict ;;
-            tests)
-              check python -m pytest tests/ -q -n 3 --tb=short --cov=dataforge --cov-report=term:skip-covered --cov-report=xml:"${{ runner.temp }}/proof/coverage.xml" ;;
+              check mkdocs build -f docs/mkdocs.yml --strict
+              ruff check --fix dataforge scripts/ci tests packages/reporting-engine --output-format concise > "$RUNNER_TEMP/proof/lint.txt"
+              ruff format dataforge scripts/ci tests packages/reporting-engine
+              git diff -- dataforge scripts/ci tests packages/reporting-engine > "$RUNNER_TEMP/proof/style.patch" ;;
+            tests) check bash scripts/ci/regression.sh ;;
           esac
           exit "$failed"
           OFFLINE
