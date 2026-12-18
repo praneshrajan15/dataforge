@@ -176,3 +176,50 @@ requires a binding ruling. `certain` lists the keys resolved in every reply
 branch. `minimum` counts the fewest settled keys over all branches. These
 proposals assume complete and accurate replies. They carry no authorization
 to ask, apply or promote the hypothetical answers.
+
+### Signed register discovery in the v2 offline lab
+
+A synthetic installation can add `registers` to the owner's signed
+`protected-v1` grant. The value maps the registrar and each governing
+issuer to separate Ed25519 public keys. Every publication then needs a
+`seals` entry per issuer. Each signs its identity, a closed inventory and
+the digest of the page without seals. These pages bind the original
+registers and historical case table as well as calendar instruments.
+In all installations, a copied governing label in an exported paper
+has advisory status only.
+
+Each current directory entry describes a source's recipient, period,
+underlying return digest, optional policy, provenance, validity window,
+column names, coverage predicate and salted content commitment. In the
+lab the broker's private vault holds JSON for the committed grids. One
+acquisition costs one tick and one evidence unit. An unavailable optional
+book consumes both and conveys no facts. An active book must remain
+valid for the whole decision window. The broker refuses overlapping
+primary scopes, secondary copies, unsealed coverage and unknown
+authoritative layouts. The search supports up to four applicable books,
+two of them optional, and 4,096 distinct full reply patterns.
+
+* A date slice covers every unit whose first tick falls in the inclusive
+  range. Missing links establish absence only inside the closed slice.
+* A station book includes the entire covered roster and a departure
+  journal. Each non-null reference must match exactly one departure
+  folio. Record order carries no meaning.
+* A finding partition covers one opening or closing flag under the named
+  policy. Both combinations of the other flag must be present. The
+  system cannot create a ruling.
+
+The installed `v2-follow` worker plans over possible replies. It preserves
+the keys available under the earlier protected strategy on each reply
+pattern. It compares sorted counts of settled assessments, then all
+settled facts, then costs and reads. These priorities describe worker
+behavior. The recipient enforces rights, evidence and conclusion validity
+separately. On publication and historical review it checks signed scope,
+reconstructs acquired records and recomputes support. Inspect
+`v2-explain` under the review role for `missing.registers` and
+`missing.bindings`, along with the citation and edition chain. Corrections
+create new editions. A withdrawal can reopen a prior assessment.
+
+Trust is bounded to the owner-approved keys, a complete calendar,
+truthful issuer attestations and the supported schemas. Signatures cannot
+establish the truth of a dishonest register or discover a missing issuer.
+The entry points are for synthetic, isolated hosted installations only.
