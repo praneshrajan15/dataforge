@@ -35,6 +35,8 @@ mkdir -p tests/support
 mkdir -p "$HOME/fixtures/transactions"
 cp "$src"/tests/fixtures/transactions/{v1_legacy_created_applied,v2_created_applied_reverted}.jsonl "$HOME/fixtures/transactions/"
 cp "$src/tests/unit/test_transaction_audit.py" .
+cp "$src/tests/unit/test_duckdb_revert_integrity.py" .
+cp "$src"/tests/integration/test_{approved_batch,external_agent_guardrail,guardrail_attestation}.py .
 cp "$src/tests/support/tables.py" tests/support/
 cp "$src"/tests/unit/test_{verify_and_apply,cli_verify_apply,cli_repair,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
 pids=()
@@ -53,7 +55,7 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         dataforge15 --help >/dev/null
         python -I "$src/docs/operator/walkthrough.py" | tee "$HOME/out/walkthrough"
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
-        pip install -q pytest pyarrow
+        pip install -q pytest pyarrow duckdb
         python -I -m pytest -q test_*.py --junitxml="$HOME/out/result.xml"
         python -I -c 'import pytest,sys; sys.path.insert(0, "."); sys.exit(pytest.main(sys.argv[1:]))' \
             -c /dev/null --noconftest --import-mode=importlib -q "$src/tests/integration/test_surface_uniformity.py" \
@@ -69,11 +71,17 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         fi
         python -I "$ci/installed_package_smoke.py" --package "${edition//-/_}" --output "$HOME/out/$edition-smoke.json"
         if [[ $edition == dataforge-07-mcp ]]; then
-            pip install -q pytest
+            pip install -q pytest pyarrow duckdb
             mkdir invoices
             cp "$src"/tests/integration/test_invoice_{reconciliation,report}.py invoices/
             DATAFORGE_RECONCILE_INSTALLED=1 python -I -m pytest -q invoices --junitxml="$HOME/out/invoices.xml"
             if grep -Eq 'skipped="[1-9]' "$HOME/out/invoices.xml"; then exit 1; fi
+            mkdir clients
+            cp "$src"/dataforge-mcp/tests/test_{tools,mcp_tools_mece,server_integration}.py clients/
+            cp "$src/tests/unit/test_future_ready_architecture.py" clients/
+            python -I -m pytest -q --import-mode=importlib -c /dev/null --noconftest \
+                clients "$src/tests/unit/test_agent_geo_surface.py" --junitxml="$HOME/out/clients.xml"
+            if grep -Eq 'skipped="[1-9]' "$HOME/out/clients.xml"; then exit 1; fi
         fi
     fi
     echo "QUALIFIED $edition"

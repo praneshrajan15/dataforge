@@ -1,5 +1,6 @@
 name: Installed safety qualification
 on:
+  workflow_dispatch:
   push:
     branches: [codex/session-8-business-understanding]
     paths:
@@ -11,7 +12,13 @@ on:
       - docs/operator/**
       - scripts/ci/installed_*.py
       - tests/integration/test_surface_uniformity.py
+      - tests/integration/test_approved_batch.py
+      - tests/integration/test_external_agent_guardrail.py
+      - tests/integration/test_guardrail_attestation.py
       - tests/integration/test_invoice*.py
+      - tests/unit/test_agent_geo_surface.py
+      - tests/unit/test_duckdb_revert_integrity.py
+      - tests/unit/test_future_ready_architecture.py
       - tests/unit/test_*transaction*.py
       - tests/unit/test_*repair*.py
       - pyproject.toml

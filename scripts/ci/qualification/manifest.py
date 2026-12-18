@@ -17,7 +17,7 @@ def sha(path):
 
 
 checks = {}
-for suite in ("result", "invoices", "surfaces"):
+for suite in ("result", "invoices", "surfaces", "clients"):
     cases = ET.parse(out / f"{suite}.xml").findall(".//testcase")
     assert cases and not any(case.find(tag) is not None for case in cases
                              for tag in ("skipped", "error", "failure"))
@@ -27,7 +27,7 @@ assert len(reports) == 11
 for label in ("Group/3/2", "Group/3/3", "Local/3/2"):
     assert sum(line.startswith(f"READER {label} ") for line in reports) == 1
 files = ("observed", "signed.txt", "walkthrough", "advisories.json",
-         "result.xml", "invoices.xml", "surfaces.xml")
+         "result.xml", "invoices.xml", "surfaces.xml", "clients.xml")
 run = os.environ["GITHUB_RUN_ID"]
 record = {
     "schema": 1,
