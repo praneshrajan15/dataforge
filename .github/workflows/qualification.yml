@@ -9,6 +9,12 @@ on:
       - dataforge-mcp/**
       - packages/**
       - docs/operator/**
+      - scripts/ci/installed_*.py
+      - tests/integration/test_surface_uniformity.py
+      - tests/integration/test_invoice*.py
+      - tests/unit/test_*transaction*.py
+      - tests/unit/test_*repair*.py
+      - pyproject.toml
 permissions:
   contents: read
 jobs:
@@ -73,6 +79,13 @@ jobs:
             PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
             bash scripts/ci/qualification/incident.sh
           cp /tmp/report-lab/observed "$RUNNER_TEMP/out/observed"
+          cp /tmp/report-lab/signed.txt "$RUNNER_TEMP/out/signed.txt"
+      - name: Index the observed results offline
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 PATH="$PATH" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_SHA="$GITHUB_SHA" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            python -I scripts/ci/qualification/manifest.py
       - name: Keep synthetic distributions and comparison inputs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -85,6 +98,8 @@ jobs:
             ${{ runner.temp }}/dist/manifest.sha256
             ${{ runner.temp }}/out/observed
             ${{ runner.temp }}/out/walkthrough
+            ${{ runner.temp }}/out/signed.txt
+            ${{ runner.temp }}/out/manifest.json
             ${{ runner.temp }}/out/*.xml
             ${{ runner.temp }}/out/advisories.json
 
@@ -107,6 +122,17 @@ jobs:
       - name: Acquire the same dependencies
         run: |
           cp -r "$RUNNER_TEMP/saved/dist" "$RUNNER_TEMP/dist"
+          python -I - "$RUNNER_TEMP/saved" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          folder = pathlib.Path(sys.argv[1])
+          proof = json.loads((folder / "out/manifest.json").read_text())
+          assert proof["revision"] == os.environ["GITHUB_SHA"]
+          assert proof["support_sha256"] == hashlib.sha256(pathlib.Path("docs/operator/support.json").read_bytes()).hexdigest()
+          for group, key in [("dist", "distributions"), ("out", "evidence")]:
+              for name, digest in proof[key].items():
+                  assert pathlib.Path(name).name == name
+                  assert hashlib.sha256((folder / group / name).read_bytes()).hexdigest() == digest
+          PY
           mkdir -p "$RUNNER_TEMP/out"
           cp "$RUNNER_TEMP/saved/out/advisories.json" "$RUNNER_TEMP/out/"
           test -s "$RUNNER_TEMP/dist/manifest.sha256"

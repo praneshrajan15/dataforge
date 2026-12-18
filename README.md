@@ -1,5 +1,9 @@
 # DataForge
 
+For the unpublished source candidate, see the [offline operator guide](docs/operator/README.md)
+and [support index](docs/operator/support.json). They describe the checked editions,
+file format limits, approval-only integrations and interrupted-write recovery.
+
 DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
 Today it can detect suspect cells, propose replacements, and automatically apply
 some repairs when a declared rule determines the value. It holds other proposals

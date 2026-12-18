@@ -32,6 +32,9 @@ export PIP_FIND_LINKS="$PIP_FIND_LINKS $HOME/dist"
 cd "$HOME/check"
 cp "$q"/test_*.py .
 mkdir -p tests/support
+mkdir -p "$HOME/fixtures/transactions"
+cp "$src"/tests/fixtures/transactions/{v1_legacy_created_applied,v2_created_applied_reverted}.jsonl "$HOME/fixtures/transactions/"
+cp "$src/tests/unit/test_transaction_audit.py" .
 cp "$src/tests/support/tables.py" tests/support/
 cp "$src"/tests/unit/test_{verify_and_apply,cli_verify_apply,cli_repair,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
 pids=()
@@ -84,6 +87,10 @@ python -I -c 'from importlib.util import find_spec; assert find_spec("dataforge"
 python -I "$src/packages/reporting-engine/tests/contracts.py"
 python -I "$src/packages/reporting-engine/tests/coverage_cases.py"
 PYTHONPATH="$src/experiments/continuity" python -B "$src/experiments/understanding/guards.py"
+if [[ -f "$HOME/dist/manifest.sha256" && -d "$HOME/saved" ]]; then
+    PYTHONPATH="$src/experiments/understanding:$src/experiments/continuity" \
+        python -B "$q/replay.py" "$HOME/saved/out/signed.txt"
+fi
 env_for "$lab/app"
 pip install -q --report "$HOME/out/host.json" 'dataforge-07[standing]' dataforge-reporting-engine
 pip check

@@ -177,7 +177,6 @@ class UnprovenWriteError(RepairEngineError):
 
     It is NOT enforced at these paths, each for a stated reason:
 
-    * The private mutation code receives only checked payloads under a target lock.
     * ``dataforge.transactions.revert.revert_transaction`` -- restores bytes this tool
       previously recorded, so there is no new value to prove. Gated instead by audit-log
       verification and a post-state hash match.
@@ -589,7 +588,6 @@ def _csv_bytes_after_fixes(
     return payload
 
 
-
 def _lock_path_for(source_path: Path) -> Path:
     """Return the filesystem lock path for a source file."""
     return lock_path_for(source_path)
@@ -785,7 +783,8 @@ def _commit_transaction(
                 != TransactionAuditVerdict.VERIFIED or load_transaction(log_path) != transaction):
             raise TransactionApplyError("The created journal does not match this transaction.")
         with repair_stage_span("transaction_apply", fixes_count=len(fixes)), pending_write(
-            resolved_path, transaction.txn_id, "apply", current_bytes, payload, log_path
+            resolved_path, transaction.txn_id, "apply", current_bytes, payload, log_path,
+            precondition=lambda: enforce_snapshot_recoverable(transaction),
         ):
             _atomic_write_bytes(resolved_path, payload)
             observed = resolved_path.read_bytes()
@@ -798,7 +797,6 @@ def _commit_transaction(
                     or load_transaction(log_path).post_sha256 != post_sha256):
                 raise TransactionApplyError("Apply event unconfirmed. Reconcile before writing.")
         return transaction.txn_id, post_sha256
-
 
 
 def _build_retry_context(issue: Issue, attempts: list[RepairAttempt]) -> RetryContext:

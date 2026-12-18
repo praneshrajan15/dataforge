@@ -518,11 +518,13 @@ def verify_transaction_log(
             errors=("Transaction log contained no events.",),
         )
 
-    versions = {record.get("schema_version") for record in records}
+    versions = {
+        r["schema_version"] if type(r.get("schema_version")) is int else None for r in records
+    }
     if versions == {LEGACY_SCHEMA_VERSION}:
         try:
             transaction = load_transaction(resolved_log_path)
-        except TransactionLogError as exc:
+        except (TransactionLogError, ValueError, KeyError, TypeError) as exc:
             return TransactionAuditReport(
                 verdict=TransactionAuditVerdict.MALFORMED,
                 log_path=str(resolved_log_path),
@@ -564,7 +566,10 @@ def verify_transaction_log(
     previous_hash: str | None = None
     resolved_txn_id: str | None = None
     head_sha256: str | None = None
+    sequence = ("created", "applied", "reverted")
     for expected_index, record in enumerate(records):
+        if expected_index >= len(sequence) or record.get("event_type") != sequence[expected_index]:
+            errors.append(f"Invalid transaction phase at event {expected_index}.")
         if record.get("event_index") != expected_index:
             errors.append(f"Event {expected_index} has event_index {record.get('event_index')!r}.")
         if record.get("previous_event_sha256") != previous_hash:
@@ -607,7 +612,7 @@ def verify_transaction_log(
 
     try:
         transaction = load_transaction(resolved_log_path)
-    except TransactionLogError as exc:
+    except (TransactionLogError, ValueError, KeyError, TypeError) as exc:
         errors.append(str(exc))
 
     if errors:

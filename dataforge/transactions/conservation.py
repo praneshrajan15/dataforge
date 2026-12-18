@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -18,9 +19,22 @@ class Edit(Protocol):
     def new_value(self) -> str: ...
 
 
+# The standard strict reader still accepts quote characters in unquoted fields.
+_FIELD = re.compile(r'(?:"(?:[^"]|"")*"|[^,\r\n"]*)(?:,|\r\n|\n|\r|\Z)')
+
+
 def records(payload: bytes) -> list[list[str]]:
+    text = payload.decode("utf-8-sig")
+    if "\x00" in text:
+        raise ValueError("NUL in CSV input.")
+    cursor = 0
+    while cursor < len(text):
+        field = _FIELD.match(text, cursor)
+        if field is None or field.end() == cursor:
+            raise ValueError("Malformed CSV quoting.")
+        cursor = field.end()
     try:
-        rows = list(csv.reader(io.StringIO(payload.decode("utf-8-sig"), newline=""), strict=True))
+        rows = list(csv.reader(io.StringIO(text, newline=""), strict=True))
     except csv.Error as exc:
         raise ValueError("Malformed CSV record.") from exc
     if not rows or not rows[0] or any(not name.strip() for name in rows[0]):

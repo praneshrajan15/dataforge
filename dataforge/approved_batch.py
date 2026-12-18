@@ -311,7 +311,10 @@ def _execute_csv(
         _save_record(path, record)
         try:
             effect = "undo-batch" if undo else "apply-batch"
-            with pending_write(target, batch.sha256(), effect, current, result, path):
+            with pending_write(
+                target, batch.sha256(), effect, current, result, path,
+                precondition=check_source,
+            ):
                 atomic_write_bytes(target, result)
                 if target.read_bytes() != result:
                     raise BatchOutcomeUnknownError(

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,7 +18,8 @@ from dataforge.transactions.log import sha256_bytes, sha256_file, verify_transac
 
 @contextmanager
 def pending_write(
-    target: Path, identity: str, effect: str, before: bytes, after: bytes, journal: Path
+    target: Path, identity: str, effect: str, before: bytes, after: bytes, journal: Path,
+    *, precondition: Callable[[], None] | None = None,
 ) -> Iterator[None]:
     """Keep an exclusive hold across replacement, independent readback and acknowledgement."""
     marker = lock_path_for(target).with_suffix(".pending")
@@ -27,8 +28,10 @@ def pending_write(
     if journal != journal.resolve():
         raise ValueError("Unexpected journal link.")
     stat = target.stat()
-    head = (verify_transaction_log(identity, log_path=journal).head_sha256
-            if effect in {"apply", "revert"} else None)
+    head = (
+        verify_transaction_log(identity, log_path=journal).head_sha256
+        if effect in {"apply", "revert"} else None
+    )
     entry = {
         "version": 1, "identity": identity, "effect": effect, "target": target.name,
         "before": sha256_bytes(before), "intended": sha256_bytes(after),
@@ -38,16 +41,22 @@ def pending_write(
     # Sync the target directory and newly created metadata directories too.
     for child in [journal.parent, marker.parent, marker.parent.parent]:
         fsync_parent_directory(child)
+    intent = json.dumps(entry, sort_keys=True).encode()
     with open(marker, "xb", opener=private_file_opener) as out:
-        out.write(json.dumps(entry, sort_keys=True).encode())
+        out.write(intent)
         out.flush()
         os.fsync(out.fileno())
     fsync_parent_directory(marker)
+
     def validate(destination: Path) -> None:
+        if marker.is_symlink() or marker.read_bytes() != intent:
+            raise OSError("Operation record changed before replacement.")
         if destination == journal and effect in {"apply-batch", "undo-batch"}:
             if target.read_bytes() != after or sha256_file(journal) != entry["journal_sha256"]:
                 raise OSError("Changed state before batch acknowledgement.")
             return
+        if precondition is not None:
+            precondition()
         now = target.stat()
         if (destination != target or target.resolve() != target or now.st_nlink != 1
                 or not os.path.samestat(stat, now) or stat.st_ctime_ns != now.st_ctime_ns
@@ -55,10 +64,9 @@ def pending_write(
                 or sha256_file(journal) != entry["journal_sha256"]):
             raise OSError("Target or journal changed. Reconcile the pending write.")
 
-    validate(target)
     with check_replacement(validate):
         yield
-    if target.resolve() != target or target.read_bytes() != after:
+    if target.resolve() != target or target.read_bytes() != after or marker.read_bytes() != intent:
         raise OSError("Target changed during acknowledgement. Reconcile the pending write.")
     marker.unlink()
     fsync_parent_directory(marker)

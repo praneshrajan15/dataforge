@@ -13,6 +13,8 @@ cd /tmp/report-lab
 export PYTHONPATH="$OLDPWD/experiments/understanding:$OLDPWD/experiments/continuity"
 python -B -u -c 'import trial; print("INCIDENT",trial.run("enginekeep",0,83,"linked","catalog","closed",{}))' | tee incident.log
 grep '^READER ' incident.log > observed
+grep '^SEALED enginekeep ledger ' incident.log > signed.txt
+python -B "$OLDPWD/scripts/ci/qualification/replay.py" signed.txt
 test "$(wc -l < observed)" = 11
 sha256sum observed
 python -B -u "$OLDPWD/scripts/ci/qualification/rejections.py"

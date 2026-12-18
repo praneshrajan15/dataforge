@@ -25,6 +25,9 @@ def change(path, score="15"):
 @pytest.mark.parametrize("raw", [
     SOURCE + b"04,40,protected\n",
     SOURCE + b"04\n",
+    SOURCE + b'0"4,40\n',
+    SOURCE + b'"04,40\n',
+    SOURCE + b'0\x004,40\n',
     b"id,score,id\nold,10,01\nother,20,02\nlast,30,03\n",
 ])
 def test_invalid_shape(tmp_path, raw):

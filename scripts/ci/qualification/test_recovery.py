@@ -155,5 +155,53 @@ def test_receipt_uses_locked_bytes(tmp_path, monkeypatch):
     assert "attestation_unavailable" in attest_result(result, source_path=path, schema_path=None)
 
 
+def test_revert_acknowledgement_loss(tmp_path, monkeypatch):
+    path = tmp_path / "scores.csv"
+    path.write_bytes(SOURCE)
+    receipt = change(path)
+
+    def fail(*args):
+        raise OSError("revert interrupted")
+
+    monkeypatch.setattr("dataforge.transactions.revert.append_reverted_event", fail)
+    with pytest.raises(OSError, match="revert interrupted"):
+        revert_transaction(receipt.txn_id, search_root=tmp_path)
+    assert path.read_bytes() == SOURCE
+    audit = subprocess.run(["dataforge", "audit", receipt.txn_id, "--recovery", "--json"],
+                           cwd=tmp_path, capture_output=True)
+    assert audit.returncode == 2
+    report = json.loads(audit.stdout)["recovery"]
+    assert report["observed"] == "intended" and report["intent"]["effect"] == "revert"
+    assert report["intent"]["head_sha256"]
+    with pytest.raises(RuntimeError, match="Unconfirmed"):
+        change(path)
+
+
+@pytest.mark.parametrize("undo", [False, True])
+def test_batch_readback_always_required(tmp_path, monkeypatch, undo):
+    from dataforge import approved_batch
+    from dataforge.approved_batch import BatchOutcomeUnknownError, inspect_csv_batch
+
+    path = tmp_path / "scores.csv"
+    path.write_bytes(SOURCE)
+    batch = ApprovedBatch(backend="csv", target=str(path), source_sha256=sha256_file(path),
+                          edits=({"column": "score", "old_value": "20", "new_value": "21", "row": 1},))
+    record_approval(batch, batch.sha256(), state_root=tmp_path)
+    if undo:
+        assert execute_approved_batch(batch.sha256(), state_root=tmp_path) == "applied"
+    write = approved_batch.atomic_write_bytes
+
+    def interfere(destination, payload):
+        write(destination, payload)
+        if destination == path:
+            path.write_bytes(payload + b"04,40\n")
+
+    monkeypatch.setattr(approved_batch, "atomic_write_bytes", interfere)
+    with pytest.raises(BatchOutcomeUnknownError):
+        execute_approved_batch(batch.sha256(), state_root=tmp_path, undo=undo)
+    assert inspect_csv_batch(batch.sha256(), state_root=tmp_path)["status"] == "unresolved"
+    assert path.read_bytes().endswith(b"04,40\n")
+
+
 if __name__ == "__main__":
     interrupt(Path(sys.argv[1]), sys.argv[2])
