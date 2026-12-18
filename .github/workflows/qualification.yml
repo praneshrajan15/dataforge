@@ -1,0 +1,50 @@
+name: Installed safety qualification
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths:
+      - .github/workflows/qualification.yml
+      - scripts/ci/qualification/**
+      - dataforge/**
+      - dataforge-mcp/**
+      - packages/**
+      - docs/operator/**
+permissions:
+  contents: read
+jobs:
+  boundary:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Resolve public wheels
+        id: resolve
+        run: python -I scripts/ci/qualification/resolve.py "$RUNNER_TEMP/house"
+      - name: Acquire core dependencies if optional resolution failed
+        if: failure() && steps.resolve.outcome == 'failure'
+        run: |
+          python -c "import tomllib; print(*tomllib.load(open('pyproject.toml','rb'))['project']['dependencies'],sep='\n')" > "$RUNNER_TEMP/base.txt"
+          python -m pip download --only-binary=:all: -d "$RUNNER_TEMP/house" setuptools wheel pytest -r "$RUNNER_TEMP/base.txt"
+      - name: Observe installed behavior offline
+        if: "!cancelled()"
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
+            bash -euo pipefail <<'STOP'
+          python -m venv "$HOME/check"
+          source "$HOME/check/bin/activate"
+          python -m pip install . pytest
+          cp scripts/ci/qualification/test_boundary.py "$HOME"
+          cd "$HOME"
+          python -I -m pytest -q test_boundary.py
+          STOP
