@@ -65,7 +65,7 @@ jobs:
               uv pip check --python "$RUNNER_TEMP/play/bin/python"
               uv pip list --python "$RUNNER_TEMP/play/bin/python" --format json > "$RUNNER_TEMP/proof/play.installed.json"
               python -I scripts/ci/dependency_inventory.py "$RUNNER_TEMP/proof"
-              .venv/bin/python -m pip_audit --local --disable-pip --no-deps --skip-editable --progress-spinner off
+              .venv/bin/python -m pip_audit --local --skip-editable --progress-spinner off
               npm --prefix playground/web audit
               npm --prefix services/reports/ui audit ;;
           esac
@@ -91,6 +91,7 @@ jobs:
                 if [[ "$name" == dataforge-mcp ]]; then
                   check python -m pytest tests --cov=dataforge_mcp.tools --cov-report=term-missing --cov-fail-under=85 -q
                 elif [[ "$name" == packages/dataforge-dbt ]]; then
+                  check python -m pip install -q --no-index --upgrade duckdb
                   check python -m venv "$RUNNER_TEMP/compiler"
                   check "$RUNNER_TEMP/compiler/bin/pip" install -q pytest duckdb 'dbt-duckdb>=1.12,<2' 'dbt-core>=1.11.17,<1.12' 'sqlparse>=0.6.1'
                   FIXTURE_DBT_PYTHON="$RUNNER_TEMP/compiler/bin/python" check python -m pytest integration_tests -q -rs
@@ -107,6 +108,8 @@ jobs:
               check make claim-coverage
               check make lint
               check make type
+              check ruff check services/reports
+              check ruff format --check services/reports
               check python scripts/ci/backend_gate.py --require-optional --candidate --policy-only
               check python scripts/ci/synthetic_anchor.py
               for gate in benchmark_truth docs_truth generate_domain_vocabulary generate_attestation_vectors generate_attestation_schema spec_correspondence attestation_conformance openapi_contract; do
