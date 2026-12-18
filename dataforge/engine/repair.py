@@ -96,6 +96,7 @@ from dataforge.transactions.log import (
     verify_transaction_log,
 )
 from dataforge.transactions.pending import pending_write
+from dataforge.transactions.strict_json import Instruction
 from dataforge.transactions.txn import CellFix, RepairTransaction, TxnId, generate_txn_id
 from dataforge.triage_clusters import CausalCluster, cluster_repairs
 from dataforge.verifier import SMTVerifier, VerificationResult, VerificationVerdict
@@ -2351,7 +2352,7 @@ def run_repair_pipeline(
     )
 
 
-class ExternalFix(BaseModel):
+class ExternalFix(Instruction):
     """A single cell edit proposed by an external actor (agent, tool, or human).
 
     ``expected_old_value`` is an optional compare-and-set precondition: when set,
@@ -2403,7 +2404,7 @@ def _resolve_external_fix_row(
     return external.model_copy(update={"row": matched_row}), True
 
 
-class VerifyAndApplyRequest(BaseModel):
+class VerifyAndApplyRequest(Instruction):
     """Input contract for verifying and applying externally-proposed fixes.
 
     External values are UNTRUSTED: each proposed fix runs the same safety

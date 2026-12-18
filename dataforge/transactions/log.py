@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from dataforge.transactions.files import fsync_parent_directory, private_file_opener
+from dataforge.transactions.strict_json import decode
 from dataforge.transactions.txn import RepairTransaction
 
 LEGACY_SCHEMA_VERSION = 1
@@ -188,10 +189,10 @@ def _read_records(log_path: Path) -> list[dict[str, Any]]:
         if not raw_line.strip():
             continue
         try:
-            payload = json.loads(raw_line)
-        except json.JSONDecodeError as exc:
+            payload = decode(raw_line)
+        except ValueError as exc:
             raise TransactionLogError(
-                f"Malformed JSON at {log_path}:{line_number}: {exc.msg}"
+                f"Malformed JSON at {log_path}:{line_number}: {exc}"
             ) from exc
         if not isinstance(payload, dict):
             raise TransactionLogError(f"Malformed transaction event at {log_path}:{line_number}.")

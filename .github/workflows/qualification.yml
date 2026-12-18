@@ -84,6 +84,7 @@ jobs:
             ${{ runner.temp }}/dist/*.tar.gz
             ${{ runner.temp }}/dist/manifest.sha256
             ${{ runner.temp }}/out/observed
+            ${{ runner.temp }}/out/walkthrough
             ${{ runner.temp }}/out/*.xml
             ${{ runner.temp }}/out/advisories.json
 
@@ -123,4 +124,5 @@ jobs:
             PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
             bash scripts/ci/qualification/incident.sh
           cmp "$RUNNER_TEMP/saved/out/observed" /tmp/report-lab/observed
+          cmp "$RUNNER_TEMP/saved/out/walkthrough" "$RUNNER_TEMP/out/walkthrough"
           echo "RESTORED all observed claims match"

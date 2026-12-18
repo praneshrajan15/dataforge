@@ -112,6 +112,7 @@ _SCAN_ROOTS: dict[str, Path] = {
     "dbt": REPO_ROOT / "packages" / "dataforge-dbt" / "dataforge_dbt",
     "evals": REPO_ROOT / "packages" / "dataforge-evals" / "dataforge_evals",
     "patterns": REPO_ROOT / "packages" / "dataforge-agent-patterns" / "src",
+    "report": REPO_ROOT / "packages" / "reporting-engine" / "src" / "reporting_engine",
 }
 
 
@@ -127,6 +128,46 @@ class WritePrimitive:
 
 
 _WRITE_PRIMITIVE_REGISTRY: tuple[WritePrimitive, ...] = (
+    WritePrimitive(
+        "dataforge:cli/report.py", "unlink", "metadata",
+        "Disconnect removes local runner flags and preserves history.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/stage.py", "open_write", "scratch",
+        "Exclusive creation of candidate.csv before verifying staged cells.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/assurance/worker.py", "sql_mutate", "metadata",
+        "Legacy signed publication requests, gaps and reconciliation.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/investigation/transport.py", "sql_mutate", "metadata",
+        "Legacy grant, inquiry budget and delivery requests in the disposable lab.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/autonomous/worker.py", "sql_mutate", "user_data",
+        "Synthetic obligations, reservations, receipts and observations.",
+        gate="Scoped installation, calendar and guarded receipt transaction.",
+    ),
+    WritePrimitive(
+        "report:ports.py", "sql_mutate", "metadata",
+        "Legacy mandate pin, evidence inquiries, attempts, gaps and reconciliation.",
+    ),
+    WritePrimitive(
+        "report:registry.py", "sql_mutate", "user_data",
+        "Prior reporting protocol, dashboard, archive and decisions.",
+        gate="Registry admission and signed delivery proof in the synthetic installation.",
+    ),
+    WritePrimitive(
+        "report:services.py", "sql_mutate", "user_data",
+        "Legacy service facts, receipts and assessments.",
+        gate="Recipient checks evidence and ownership before transactional publication.",
+    ),
+    WritePrimitive(
+        "report:understanding/receiver.py", "sql_mutate", "user_data",
+        "Scoped inquiries, editions, SQL rows and reader observations.",
+        gate="Pinned mandate, fresh inventory and context, certified proof and physical readback.",
+    ),
     # ---- user data: the writes that can damage what the user gave us ----
     WritePrimitive(
         "dataforge:transactions/files.py",

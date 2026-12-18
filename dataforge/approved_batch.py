@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from dataforge.transactions.conservation import check_csv
 from dataforge.transactions.files import atomic_write_bytes, lock_path_for, source_path_lock
 from dataforge.transactions.pending import pending_write
+from dataforge.transactions.strict_json import Instruction, decode
 
 _DIGEST = r"^[0-9a-f]{64}$"
 
@@ -38,7 +39,7 @@ class ApprovedEdit(BaseModel):
     new_value: str
 
 
-class ApprovedBatch(BaseModel):
+class ApprovedBatch(Instruction):
     """One target with one unambiguous, ordered set of edits."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -128,7 +129,7 @@ def _read_record(path: Path, batch_id: str) -> tuple[ApprovedBatch, dict[str, ob
         raise ValueError("The local approval must not be redirected.")
     if not path.is_file():
         raise ValueError(f"No local approval for batch {batch_id}.")
-    record = json.loads(path.read_bytes())
+    record = decode(path.read_bytes())
     if not isinstance(record, dict) or "batch" not in record or "status" not in record:
         raise ValueError("The local approval record is incomplete.")
     batch = ApprovedBatch.model_validate(record["batch"])

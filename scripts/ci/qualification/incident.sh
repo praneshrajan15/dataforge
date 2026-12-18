@@ -15,3 +15,6 @@ python -B -u -c 'import trial; print("INCIDENT",trial.run("enginekeep",0,83,"lin
 grep '^READER ' incident.log > observed
 test "$(wc -l < observed)" = 11
 sha256sum observed
+python -B -u "$OLDPWD/scripts/ci/qualification/rejections.py"
+PYTHONPATH="$OLDPWD/experiments/decision_frontier:$OLDPWD/experiments/learned_receipts:$PYTHONPATH" \
+    python -B -u "$OLDPWD/experiments/registers/probe.py"

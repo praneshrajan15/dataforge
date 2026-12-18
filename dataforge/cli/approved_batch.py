@@ -29,13 +29,8 @@ def _emit(status: str, digest: str | None = None, reason: str | None = None) -> 
 
 def approve_batch(plan: Path, state_root: StateRoot = Path(".dataforge")) -> None:
     """Review and approve the exact cells in a local JSON plan."""
-    def unique(items: list[tuple[str, object]]) -> dict[str, object]:
-        if len(dict(items)) != len(items):
-            raise ValueError("Duplicate JSON field in approval plan.")
-        return dict(items)
-
     try:
-        batch = ApprovedBatch.model_validate(json.loads(plan.read_bytes(), object_pairs_hook=unique))
+        batch = ApprovedBatch.model_validate_json(plan.read_bytes())
         typer.echo(batch.model_dump_json(indent=2), err=True)
         typer.echo(f"SHA-256 {batch.sha256()}", err=True)
         confirmation = typer.prompt("Type the full reviewed digest to approve", err=True)

@@ -8,10 +8,9 @@ a reversible, certified transaction.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich.console import Console
@@ -22,6 +21,7 @@ from dataforge.cli.emit import attest_result, result_json, write_attestation
 from dataforge.detectors.base import Schema
 from dataforge.gazetteer import ReferenceGazetteer
 from dataforge.schema_inference import ConstraintReviewArtifact, load_constraint_review_artifact
+from dataforge.transactions.strict_json import decode
 from dataforge.ui.outcome import render_triage_clusters
 from dataforge.ui.repair_diff import render_repair_diff
 from dataforge.ui.trust_vocab import humanize_review_reason
@@ -116,14 +116,8 @@ def _load_fixes(fixes_path: str) -> list[ExternalFix]:
             raise typer.BadParameter(f"Fixes file '{fixes_path}' does not exist.")
         raw = resolved.read_text(encoding="utf-8")
 
-    def unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
-        fields = dict(items)
-        if len(fields) != len(items):
-            raise ValueError("Duplicate JSON field.")
-        return fields
-
     try:
-        payload: Any = json.loads(raw, object_pairs_hook=unique_fields)
+        payload = decode(raw)
     except ValueError as exc:
         raise typer.BadParameter(f"--fixes is not valid JSON: {exc}") from exc
     if isinstance(payload, dict) and set(payload) == {"fixes"}:

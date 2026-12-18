@@ -48,6 +48,16 @@ def test_invalid_instruction(tmp_path, field):
     f.write_text('[{' + field + ',"column":"score","new_value":"25"}]')
     with pytest.raises(BadParameter):
         _load_fixes(str(f))
+    with pytest.raises(ValueError):
+        ExternalFix.model_validate_json(f.read_text()[1:-1])
+
+
+def test_hidden_duplicate_selector():
+    with pytest.raises(ValueError, match="Duplicate"):
+        VerifyAndApplyRequest.model_validate_json(
+            '{"source_path":"a.csv","fixes":[{"where":{"id":"1","id":"2"},'
+            '"column":"score","new_value":"15"}]}'
+        )
 
 
 def test_corrupt_snapshot_never_visible(tmp_path, monkeypatch):
