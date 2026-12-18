@@ -14,15 +14,20 @@ original=$PATH
 env_for "$HOME/build"
 pip install -q build setuptools wheel ruff
 ruff check --isolated --no-cache --select E9,F dataforge/transactions/{pending,conservation}.py "$q"
+if [[ -f "$HOME/dist/manifest.sha256" ]]; then
+    (cd "$HOME/dist" && sha256sum -c manifest.sha256)
+else
 for project in . dataforge-mcp packages/dataforge-{dbt,agent-patterns,evals} packages/reporting-engine; do
     args=(--wheel)
     if [[ $project = . ]]; then args=(); fi
     python -I -m build --no-isolation "${args[@]}" --outdir "$HOME/dist" "$project" >"$HOME/build.log" || { tail -60 "$HOME/build.log"; exit 1; }
 done
+fi
 cd "$HOME/dist"
 test "$(ls -1 *.whl | wc -l)" = 6
 test -f dataforge_07-0.1.5.tar.gz
 sha256sum *.whl *.tar.gz | tee "$HOME/out/sums"
+cp "$HOME/out/sums" manifest.sha256
 export PIP_FIND_LINKS="$PIP_FIND_LINKS $HOME/dist"
 cd "$HOME/check"
 cp "$q"/test_*.py .
@@ -45,11 +50,18 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         dataforge15 --help >/dev/null
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow
-        python -I -m pytest -q --junitxml="$HOME/out/result.xml"
+        python -I -m pytest -q test_*.py --junitxml="$HOME/out/result.xml"
         if grep -Eq 'skipped="[1-9]' "$HOME/out/result.xml"; then exit 1; fi
     else
         if [[ $edition == dataforge-07-dbt ]]; then python -I "$ci/installed_dbt_binding.py"; fi
         python -I "$ci/installed_package_smoke.py" --package "${edition//-/_}" --output "$HOME/out/$edition-smoke.json"
+        if [[ $edition == dataforge-07-mcp ]]; then
+            pip install -q pytest
+            mkdir invoices
+            cp "$src"/tests/integration/test_invoice_{reconciliation,report}.py invoices/
+            DATAFORGE_RECONCILE_INSTALLED=1 python -I -m pytest -q invoices --junitxml="$HOME/out/invoices.xml"
+            if grep -Eq 'skipped="[1-9]' "$HOME/out/invoices.xml"; then exit 1; fi
+        fi
     fi
     echo "QUALIFIED $edition"
     ) &
@@ -69,4 +81,5 @@ dataforge report autonomous understand --help >/dev/null
 echo "QUALIFIED standalone and host"
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+if [[ $failed = 0 ]]; then python -I "$q/inventory.py" "$src/docs/operator/support.json"; fi
 exit "$failed"

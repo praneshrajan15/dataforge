@@ -126,6 +126,7 @@ def create_server(
                 receipt = reconcile_invoice_csv(
                     policy,
                     state_root=state_root,
+                    contract_path=invoice_authorization,
                     mode=mode,
                     expected_target_sha256=expected_target_sha256,
                 )

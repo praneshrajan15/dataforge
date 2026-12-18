@@ -250,6 +250,7 @@ def reconcile_invoice_csv(
     policy: InvoiceSourceAuthorization,
     *,
     state_root: Path,
+    contract_path: Path | None = None,
     mode: Mode = "preview",
     expected_target_sha256: str | None = None,
 ) -> InvoiceReconciliationReceipt:
@@ -353,6 +354,10 @@ def reconcile_invoice_csv(
             atomic_write_bytes(tracking, attempt.model_dump_json().encode())
 
             def check_source() -> None:
+                if contract_path is not None and InvoiceSourceAuthorization.load(
+                    contract_path, state_root=root
+                ) != policy:
+                    raise ValueError("Operator authorization changed. Review the current contract.")
                 _read_source(policy)
 
             status, result_sha256 = _execute_reconciled_csv(

@@ -32,6 +32,31 @@ jobs:
           python -VV
           echo "$GITHUB_SHA $ImageVersion"
           python -m pip download --only-binary=:all: --require-hashes -q -d "$RUNNER_TEMP/house" -r "scripts/ci/qualification/${{ matrix.python }}.txt"
+          mkdir -p "$RUNNER_TEMP/out"
+          python -I - "$RUNNER_TEMP" <<'PY'
+          import concurrent.futures, json, pathlib, re, sys, time, urllib.request
+          root = pathlib.Path(sys.argv[1])
+          def metadata(wheel):
+              name, version, *_ = wheel.name.split("-")
+              assert re.fullmatch(r"[\w.]+", name) and re.fullmatch(r"[\w.]+", version)
+              for attempt in range(3):
+                  try:
+                      with urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=15) as response:
+                          data = json.load(response)
+                      break
+                  except OSError:
+                      if attempt == 2:
+                          raise
+                      time.sleep(2)
+              file, = [item for item in data["urls"] if item["filename"] == wheel.name]
+              assert not file["yanked"], wheel.name
+              return {"file":wheel.name, "license":data["info"].get("license_expression"),
+                      "open":[v["id"] for v in data["vulnerabilities"] if not v.get("withdrawn")]}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              rows = list(pool.map(metadata, sorted((root/"house").glob("*.whl"))))
+          (root/"out"/"advisories.json").write_text(json.dumps(rows,sort_keys=True))
+          print("DEPENDENCIES",len(rows),"active notices",[r for r in rows if r["open"]])
+          PY
           sudo apt-get -o Acquire::Retries=2 update -qq
           sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends libreoffice-calc python3-uno >/dev/null
           /usr/lib/postgresql/16/bin/postgres --version
@@ -47,3 +72,53 @@ jobs:
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
             PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
             bash scripts/ci/qualification/incident.sh
+          cp /tmp/report-lab/observed "$RUNNER_TEMP/out/observed"
+      - name: Keep synthetic distributions and comparison inputs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qualification-${{ matrix.python }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/dist/*.whl
+            ${{ runner.temp }}/dist/*.tar.gz
+            ${{ runner.temp }}/dist/manifest.sha256
+            ${{ runner.temp }}/out/observed
+            ${{ runner.temp }}/out/*.xml
+            ${{ runner.temp }}/out/advisories.json
+
+  restore:
+    needs: boundary
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qualification-3.12
+          path: ${{ runner.temp }}/saved
+      - name: Acquire the same dependencies
+        run: |
+          cp -r "$RUNNER_TEMP/saved/dist" "$RUNNER_TEMP/dist"
+          test -s "$RUNNER_TEMP/dist/manifest.sha256"
+          python -m pip download --only-binary=:all: --require-hashes -q -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends libreoffice-calc python3-uno >/dev/null
+          /usr/lib/postgresql/16/bin/postgres --version
+          soffice --version
+      - name: Reinstall from the saved wheels and compare all reader claims
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
+            bash scripts/ci/qualification/install.sh
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash scripts/ci/qualification/incident.sh
+          cmp "$RUNNER_TEMP/saved/out/observed" /tmp/report-lab/observed
+          echo "RESTORED all observed claims match"

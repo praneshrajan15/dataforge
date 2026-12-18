@@ -322,6 +322,8 @@ def append_created_transaction(
         if log_root is None
         else log_root.resolve() / ".dataforge" / "transactions" / f"{transaction.txn_id}.jsonl"
     )
+    if log_path.resolve() != log_path:
+        raise TransactionLogError("Refusing a redirected journal directory.")
     _write_jsonl_line(log_path, _v2_created_record(transaction), create=True)
     return log_path
 

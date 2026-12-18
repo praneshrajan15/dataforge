@@ -115,6 +115,7 @@ def _load_fixes(fixes_path: str) -> list[ExternalFix]:
         if not resolved.exists():
             raise typer.BadParameter(f"Fixes file '{fixes_path}' does not exist.")
         raw = resolved.read_text(encoding="utf-8")
+
     def unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
         fields = dict(items)
         if len(fields) != len(items):

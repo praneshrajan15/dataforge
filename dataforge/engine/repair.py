@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from dataforge.calibration import (
     AbstentionPolicy,
@@ -96,7 +96,7 @@ from dataforge.transactions.log import (
     verify_transaction_log,
 )
 from dataforge.transactions.pending import pending_write
-from dataforge.transactions.txn import CellFix, RepairTransaction, generate_txn_id
+from dataforge.transactions.txn import CellFix, RepairTransaction, TxnId, generate_txn_id
 from dataforge.triage_clusters import CausalCluster, cluster_repairs
 from dataforge.verifier import SMTVerifier, VerificationResult, VerificationVerdict
 from dataforge.verifier.differential import differential_verify
@@ -553,13 +553,21 @@ def enforce_table_conservation(before_df: TableLike, after_df: TableLike) -> Non
         )
 
 
-def _csv_bytes_after_fixes(path: Path, fixes: list[CellFix], *, original: bytes | None = None) -> bytes:
+def _snapshot_table(path: Path, payload: bytes) -> Table:
+    if path.suffix.lower() != ".csv":
+        return read_csv(path)
+    header, *rows = records(payload)
+    return Table(header, (dict(zip(header, row, strict=True)) for row in rows))
+
+
+def _csv_bytes_after_fixes(
+    path: Path, fixes: list[CellFix], *, original: bytes | None = None
+) -> bytes:
     """Validate fixes against a CSV and return the mutated CSV bytes."""
     if path.suffix.lower() != ".csv":
         raise TransactionApplyError("This file format is inspection-only. Apply requires CSV.")
     before = original if original is not None else path.read_bytes()
-    header, *rows = records(before)
-    df = Table(header, (dict(zip(header, row, strict=True)) for row in rows))
+    df = _snapshot_table(path, before)
     before_df = copy_table(df)
     for fix in fixes:
         if fix.operation != "update":
@@ -651,11 +659,10 @@ def create_repair_transaction(
     """Create an unapplied transaction journal and immutable source snapshot."""
     resolved_path = path.resolve()
     transaction_id = txn_id or generate_txn_id()
-    from pydantic import TypeAdapter
-    from dataforge.transactions.txn import TxnId
-
     TypeAdapter(TxnId).validate_python(transaction_id)
     snapshot_path = snapshot_path_for(resolved_path, transaction_id)
+    if snapshot_path.resolve() != snapshot_path:
+        raise TransactionApplyError("Refusing a redirected snapshot directory.")
     _write_snapshot_once(snapshot_path, source_bytes)
     fsync_parent_directory(snapshot_path)
 
@@ -1988,7 +1995,7 @@ def run_repair_pipeline(
     to_verification_schema = getattr(request.gazetteer, "to_verification_schema", None)
     if callable(to_verification_schema):
         effective_schema = to_verification_schema(effective_schema)
-    df = read_csv(source_path)
+    df = _snapshot_table(source_path, source_bytes) if request.mode == "apply" else read_csv(source_path)
     # Narrow which FDs may raise issues BEFORE detection. This is the only place the
     # queue-volume cost of an inferred FD can be controlled; the auto-apply guard below
     # runs too late to prevent flags.
@@ -2534,7 +2541,7 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
     to_verification_schema = getattr(request.gazetteer, "to_verification_schema", None)
     if callable(to_verification_schema):
         effective_schema = to_verification_schema(effective_schema)
-    df = read_csv(source_path)
+    df = _snapshot_table(source_path, source_bytes) if request.mode == "apply" else read_csv(source_path)
     working_df = copy_table(df)
     columns = set(column_names(df))
     total_rows = row_count(df)
