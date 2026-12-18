@@ -180,7 +180,11 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
 def _read_records(log_path: Path) -> list[dict[str, Any]]:
     """Read non-empty JSONL records from a transaction log."""
     records: list[dict[str, Any]] = []
-    for line_number, raw_line in enumerate(log_path.read_text(encoding="utf-8").splitlines(), 1):
+    try:
+        lines = log_path.read_text(encoding="utf-8").split("\n")
+    except (UnicodeError, OSError) as exc:
+        raise TransactionLogError("Cannot read the transaction journal.") from exc
+    for line_number, raw_line in enumerate(lines, 1):
         if not raw_line.strip():
             continue
         try:

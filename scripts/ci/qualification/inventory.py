@@ -37,6 +37,8 @@ with tarfile.open(dist / "dataforge_07-0.1.5.tar.gz") as source:
     assert metadata["Name"].replace("_", "-") == "dataforge-07" and metadata["Version"] == "0.1.5"
 assert wheels.keys() == matrix["editions"].keys()
 editions = {}
+notices = json.loads((home / "out/advisories.json").read_text())
+metadata_by_wheel = {item["file"]: item for item in notices}
 for label in ["host", "worker", *(name for name in wheels if name != "dataforge-reporting-engine")]:
     report = json.loads((home / "out" / f"{label}.json").read_text())
     installed = {}
@@ -48,6 +50,8 @@ for label in ["host", "worker", *(name for name in wheels if name != "dataforge-
             installed[name] = digest
         else:
             assert digest in pins
+            file = package["download_info"]["url"].split("/")[-1]
+            assert not metadata_by_wheel[file]["open"], (label, file, metadata_by_wheel[file])
     expected = {"host": {"dataforge-07", "dataforge-reporting-engine"},
                 "worker": {"dataforge-reporting-engine"}}.get(label, {label})
     if label in ("dataforge-07-dbt", "dataforge-07-mcp"):
@@ -55,3 +59,4 @@ for label in ["host", "worker", *(name for name in wheels if name != "dataforge-
     assert installed.keys() == expected
     editions[label] = installed
 print("INSTALLED", json.dumps(editions, sort_keys=True))
+print("ADVISORIES no unresolved PyPI notices in any installed runtime report")

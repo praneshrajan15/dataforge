@@ -9,13 +9,29 @@ import stat
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 
 class SourceLockError(RuntimeError):
     """Raised when a source file lock cannot be acquired."""
+
+
+_replacement_check: ContextVar[Callable[[Path], None] | None] = ContextVar(
+    "replacement_check", default=None
+)
+
+
+@contextmanager
+def check_replacement(check: Callable[[Path], None]) -> Iterator[None]:
+    """Run the active file intent check immediately before the atomic rename."""
+    token = _replacement_check.set(check)
+    try:
+        yield
+    finally:
+        _replacement_check.reset(token)
 
 
 def private_file_opener(path: str, flags: int) -> int:
@@ -102,6 +118,9 @@ def atomic_write_bytes(path: Path, payload: bytes) -> None:
             if os.name == "posix":
                 _preserve_access(resolved, fd)
             os.fsync(fd)
+        check = _replacement_check.get()
+        if check is not None:
+            check(resolved)
         os.replace(temp_path, resolved)
         fsync_parent_directory(resolved)
     finally:

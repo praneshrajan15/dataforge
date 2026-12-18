@@ -22,6 +22,8 @@ MODEL_RULES = {
 
 def run(project, console, *args, success=True):
     script = Path(sys.executable).with_name(console + (".exe" if os.name == "nt" else ""))
+    if console == "dbt" and "FIXTURE_DBT" in os.environ:
+        script = Path(os.environ["FIXTURE_DBT"])
     result = subprocess.run(
         [script, *args], cwd=project, capture_output=True, text=True, timeout=120, check=False
     )

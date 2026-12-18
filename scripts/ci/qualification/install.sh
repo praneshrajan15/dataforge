@@ -33,7 +33,7 @@ cd "$HOME/check"
 cp "$q"/test_*.py .
 mkdir -p tests/support
 cp "$src/tests/support/tables.py" tests/support/
-cp "$src"/tests/unit/test_{verify_and_apply,cli_verify_apply,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
+cp "$src"/tests/unit/test_{verify_and_apply,cli_verify_apply,cli_repair,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
 pids=()
 for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals dataforge-07-agent-patterns; do
     (
@@ -51,9 +51,18 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow
         python -I -m pytest -q test_*.py --junitxml="$HOME/out/result.xml"
+        python -I -c 'import pytest,sys; sys.path.insert(0, "."); sys.exit(pytest.main(sys.argv[1:]))' \
+            -c /dev/null --noconftest --import-mode=importlib -q "$src/tests/integration/test_surface_uniformity.py" \
+            --junitxml="$HOME/out/surfaces.xml"
+        if grep -Eq 'skipped="[1-9]' "$HOME/out/surfaces.xml"; then exit 1; fi
         if grep -Eq 'skipped="[1-9]' "$HOME/out/result.xml"; then exit 1; fi
     else
-        if [[ $edition == dataforge-07-dbt ]]; then python -I "$ci/installed_dbt_binding.py"; fi
+        if [[ $edition == dataforge-07-dbt ]]; then
+            python -I -c 'from importlib.util import find_spec; assert find_spec("sqlparse") is find_spec("dbt") is None'
+            python -m venv "$HOME/compiler"
+            "$HOME/compiler/bin/pip" install -q 'dbt-duckdb>=1.8,<1.11'
+            FIXTURE_DBT="$HOME/compiler/bin/dbt" python -I "$ci/installed_dbt_binding.py"
+        fi
         python -I "$ci/installed_package_smoke.py" --package "${edition//-/_}" --output "$HOME/out/$edition-smoke.json"
         if [[ $edition == dataforge-07-mcp ]]; then
             pip install -q pytest

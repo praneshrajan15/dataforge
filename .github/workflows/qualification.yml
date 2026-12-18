@@ -106,6 +106,8 @@ jobs:
       - name: Acquire the same dependencies
         run: |
           cp -r "$RUNNER_TEMP/saved/dist" "$RUNNER_TEMP/dist"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/saved/out/advisories.json" "$RUNNER_TEMP/out/"
           test -s "$RUNNER_TEMP/dist/manifest.sha256"
           python -m pip download --only-binary=:all: --require-hashes -q -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt
           sudo apt-get -o Acquire::Retries=2 update -qq

@@ -92,5 +92,68 @@ def test_precision_and_later_edit(tmp_path):
     assert path.read_bytes() == later
 
 
+@pytest.mark.parametrize("suffix", [".jsonl", ".ndjson", ".parquet"])
+def test_inspect_only(tmp_path, suffix):
+    from dataforge.engine.repair import TransactionApplyError, _csv_bytes_after_fixes
+    from dataforge.table import read_table
+
+    target = tmp_path / ("input" + suffix)
+    if suffix == ".parquet":
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        pq.write_table(pa.table({"id": ["001"], "score": [10]}), target)
+    else:
+        target.write_bytes(b'{"id":"001","score":10}\n')
+    original = target.read_bytes()
+    assert len(read_table(target).index) == 1
+    with pytest.raises(TransactionApplyError, match="inspection-only"):
+        _csv_bytes_after_fixes(target, [])
+    assert target.read_bytes() == original
+
+
+def test_external_edit_while_temp_file_syncs(tmp_path, monkeypatch):
+    import dataforge.transactions.files as files
+
+    path = tmp_path / "scores.csv"
+    path.write_bytes(SOURCE)
+    late = SOURCE.replace(b"30", b"31")
+    preserve = files._preserve_access
+
+    def competing_edit(target, fd):
+        preserve(target, fd)
+        if target == path:
+            target.write_bytes(late)
+
+    monkeypatch.setattr(files, "_preserve_access", competing_edit)
+    with pytest.raises(OSError, match="Target or journal changed"):
+        change(path)
+    assert path.read_bytes() == late
+
+
+def test_receipt_uses_locked_bytes(tmp_path, monkeypatch):
+    import contextlib
+    import dataforge.engine.repair as engine
+    from dataforge.cli.emit import attest_result
+    from dataforge.transactions.log import sha256_bytes
+
+    path = tmp_path / "scores.csv"
+    path.write_bytes(SOURCE)
+    actual_lock = engine.source_path_lock
+
+    @contextlib.contextmanager
+    def edit_after_unlock(target):
+        with actual_lock(target):
+            yield
+        target.write_bytes(SOURCE.replace(b"30", b"31"))
+
+    monkeypatch.setattr(engine, "source_path_lock", edit_after_unlock)
+    receipt = change(path)
+    assert receipt.post_sha256 == sha256_bytes(SOURCE.replace(b"10", b"15"))
+    assert receipt.post_sha256 != sha256_file(path)
+    from types import SimpleNamespace
+    result = SimpleNamespace(receipt=receipt)
+    assert "attestation_unavailable" in attest_result(result, source_path=path, schema_path=None)
+
+
 if __name__ == "__main__":
     interrupt(Path(sys.argv[1]), sys.argv[2])

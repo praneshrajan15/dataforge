@@ -176,10 +176,7 @@ class UnprovenWriteError(RepairEngineError):
 
     It is NOT enforced at these paths, each for a stated reason:
 
-    * :func:`_apply_fixes_to_csv` -- the raw byte-writer beneath
-      :func:`apply_transaction`. It takes ``CellFix``, which carries no provenance, so
-      strength is not merely unchecked but *undecidable* there. It is private and called
-      only from this module; that, not a gate, is what keeps it off other surfaces.
+    * The private mutation code receives only checked payloads under a target lock.
     * ``dataforge.transactions.revert.revert_transaction`` -- restores bytes this tool
       previously recorded, so there is no new value to prove. Gated instead by audit-log
       verification and a post-state hash match.
@@ -591,27 +588,6 @@ def _csv_bytes_after_fixes(
     return payload
 
 
-def _apply_fixes_to_csv(path: Path, fixes: list[CellFix]) -> str:
-    """Atomically write a CSV with ordered cell fixes applied; return post-state SHA-256.
-
-    PRIVATE ON PURPOSE. This is the raw byte-writer beneath :func:`apply_transaction`,
-    and it is deliberately not part of the public surface:
-
-    * It takes ``CellFix``, which carries no ``provenance``, so the proven-only gate is
-      not merely unchecked here but *undecidable*.
-    * It performs no journalling, no source snapshot and no source lock, so a write
-      through it is **irreversible** -- there is nothing to revert to.
-
-    Both properties are fine for the inner step of a transaction that has already taken
-    the snapshot and the lock. They are not fine as a public API -- and it WAS public
-    (exported in ``dataforge.engine.__all__``) until 2026-08-09. ``PRODUCT.md`` forbids
-    surfaces creating parallel write semantics; exporting the raw byte-writer of a
-    transactional engine is exactly that. Callers want :func:`apply_transaction`.
-    """
-    payload = _csv_bytes_after_fixes(path, fixes)
-    _atomic_write_bytes(path, payload)
-    return hashlib.sha256(payload).hexdigest()
-
 
 def _lock_path_for(source_path: Path) -> Path:
     """Return the filesystem lock path for a source file."""
@@ -689,7 +665,7 @@ def enforce_snapshot_recoverable(transaction: RepairTransaction) -> None:
     Reversibility is the strongest promise in ``PRODUCT.md`` -- stronger than proven-only,
     because a reversible wrong write costs a revert while an irreversible one costs the
     data. On this path it was achieved by *ordering*: ``create_repair_transaction`` writes
-    the snapshot and journal before ``_apply_fixes_to_csv`` runs, so a correct sequence
+    the snapshot and journal before replacing the file, so a correct sequence
     yields a recoverable state. Ordering is not a precondition, though. Nothing checked
     that the snapshot reached disk intact, and the failure mode is silent in the worst
     direction: a truncated or missing snapshot is indistinguishable from a good one until

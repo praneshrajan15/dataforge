@@ -12,9 +12,7 @@ Scope, stated honestly (this is defense-in-depth, not one silver bullet):
   in this repo has been classified, and that each one able to touch user data names the
   gate protecting it. They are a regex scan, so a write reached through an alias,
   ``getattr``, or an entry point will not appear.
-* ``test_raw_byte_writer_is_not_public`` pins the one write that CANNOT be gated:
-  ``_apply_fixes_to_csv`` takes ``CellFix``, which has no provenance, and performs no
-  journalling or locking. Privacy, not a gate, is what keeps it off other surfaces.
+* ``test_raw_byte_writer_is_not_public`` prevents reintroducing the old unjournaled CSV writer.
 * The RUNTIME no-corruption / reversibility guarantee is the real safety net:
   ``tests/property/test_no_corruption_invariant.py`` (a correct cell is never changed;
   nothing unproven is auto-applied on ANY write surface) and
@@ -299,11 +297,12 @@ _WRITE_PRIMITIVE_REGISTRY: tuple[WritePrimitive, ...] = (
         "Exports Harbor / Terminal-Bench 2.0 benchmark task bundles to an explicit output dir.",
     ),
     WritePrimitive(
-        "mcp:tools.py",
-        "write_text",
-        "metadata",
-        "Writes context-safe full-issue staging JSON under .dataforge/staging/ when "
-        "stage_to_disk=True; never touches user CSVs.",
+        "dataforge:transactions/pending.py", "open_write", "metadata",
+        "Exclusive creation of a private operation intent while holding the target lock.",
+    ),
+    WritePrimitive(
+        "dataforge:transactions/pending.py", "unlink", "metadata",
+        "Remove a completed intent after acknowledgement and independent readback.",
     ),
     # ---- scratch: temp dirs and packaged fixtures, never user data ----
     WritePrimitive(
@@ -437,9 +436,7 @@ def test_raw_byte_writer_is_not_public() -> None:
         for path in DATAFORGE_PKG.rglob("*.py")
         if "_apply_fixes_to_csv(" in path.read_text(encoding="utf-8")
     }
-    assert callers == {"engine/repair.py"}, (
-        f"The raw byte-writer must only be used inside engine/repair.py; found {callers}"
-    )
+    assert not callers, f"An unjournaled writer was reintroduced at {callers}"
 
 
 def test_pipeline_writes_are_journaled_and_reversible(tmp_path: Path) -> None:

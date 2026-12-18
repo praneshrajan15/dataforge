@@ -192,6 +192,22 @@ def test_preview_and_source_are_bound_at_commit(
     assert target.read_bytes() == BEFORE
 
 
+def test_withdrawn_authorization_before_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataforge import approved_batch
+
+    target, _, contract, state = files(tmp_path, export())
+    prepare = approved_batch._csv_after_edits
+
+    def withdraw(*args, **kwargs):
+        result = prepare(*args, **kwargs)
+        contract.rename(contract.with_suffix(".withdrawn"))
+        return result
+
+    monkeypatch.setattr(approved_batch, "_csv_after_edits", withdraw)
+    assert reconcile(contract, state, "--apply")["status"] == "held"
+    assert target.read_bytes() == BEFORE
+
+
 def test_interruption_and_guarded_undo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from dataforge import approved_batch
 
