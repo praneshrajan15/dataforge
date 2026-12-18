@@ -1,11 +1,6 @@
 name: Replay service observations
 on:
-  push:
-    branches: [codex/session-8-business-understanding]
-    paths:
-      - .github/workflows/service-receipts.yml
-      - experiments/service_receipts/**
-      - packages/reporting-engine/src/reporting_engine/review.py
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read

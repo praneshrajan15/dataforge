@@ -90,22 +90,17 @@ dev = [
     "build>=1.2",
     "pip-audit>=2.10,<3",
     "cyclonedx-bom>=7.3,<8",
-    # Security floors, not just "whatever the lock happens to hold". Same reasoning as the click
-    # pin above: the lockfile is consumed in exactly one place (Dockerfile.env), so a floor is what
-    # stops a resolver anywhere else backtracking onto the vulnerable build.
-    # cryptography < 50.0.0 carries CVE-2026-69247, a Bleichenbacher oracle in PKCS#7
-    # EnvelopedData decryption. Not reachable here (zero `pkcs7` hits in the repo; it arrives via
-    # Authlib in the openenv extra), but the fix is a floor bump, so there is nothing to weigh.
+    # Minimum safe versions also apply when installing outside the locked environment.
     "cryptography>=50.0.0",
     "idna>=3.15",
-    "pip>=26.1.2",
-    "urllib3>=2.7",
+    "pip>=26.2.0",
+    "urllib3>=2.8",
     # aiohttp <= 3.14.2 carries CVE-2026-69244 (out-of-bounds heap read in the C HTTP response
     # parser), and <= 3.14.1 adds CVE-2026-69243 (request smuggling via WebSocket upgrade) and
     # CVE-2026-59881 (WebSocket client accepting compressed frames without negotiated
     # permessage-deflate). 3.14.3 is the first release clear of all three.
-    "aiohttp>=3.14.3",
-    "msgpack>=1.2.1",
+    "aiohttp>=3.14.4",
+    "msgpack>=1.2.3",
     "pydantic-settings>=2.14.2",
     "PyJWT>=2.15.0,<3",
     # Lint/type tooling is pinned to a narrow range on purpose. Unbounded ranges made CI a
@@ -116,7 +111,8 @@ dev = [
     "mypy>=2.3,<3",
     "pandas-stubs>=2.2",
     "types-PyYAML",
-    "huggingface_hub==1.13.0",
+    "types-openpyxl",
+    "huggingface_hub>=2.4,<3",
     "httpx>=0.27",
     "tenacity>=8.3",
     "python-dotenv>=1.0",
@@ -128,28 +124,15 @@ dev = [
     "sqlglot>=25.0",
     "duckdb>=1.0",
 ]
+# Isolated dependency research only. Checkpoint loading remains blocked.
 train = [
-    "trl==1.4.0",
-    "transformers==5.7.0",
-    "accelerate==1.13.0",
-    "peft==0.19.1",
+    "trl==1.20.0",
+    "transformers==5.27.1",
+    "accelerate==1.16.0",
+    "peft==0.22.0",
     "bitsandbytes==0.49.2",
-    # 5.0.1 is a SECURITY floor, and it replaces a pip-audit exception rather than adding one.
-    # datasets <= 5.0.0 carries PYSEC-2026-3716 (= CVE-2026-66007, CWE-22): folder-based dataset
-    # builders join an unvalidated `file_name` metadata field to the dataset directory, so a
-    # hostile dataset directory can read arbitrary local files, which are then embedded into
-    # output on save_to_disk or push_to_hub. Fixed in 5.0.1; there is no patched 4.x backport, so
-    # the only options were a permanent suppression or this bump.
-    #
-    # The former exception argued a 5.x move meant "a deliberate training-stack revalidation"
-    # because of the sibling pins. That was wrong, checked against PyPI metadata: trl 1.4.0
-    # requires `datasets>=4.7.0` with no upper bound, and transformers 5.7.0 does not require
-    # datasets in its core dependencies at all (only in the quality/retrieval/testing/dev
-    # extras, at `>=2.15.0`). Measured on 2026-08-30 in a throwaway venv on Python 3.12.10: the
-    # full train extra resolves with every other pin held exactly (huggingface_hub 1.13.0,
-    # pandas 2.3.3), `pip check` is clean, and pip-audit reports no known vulnerabilities.
-    "datasets==5.0.1",
-    "huggingface_hub==1.13.0",
+    "datasets==5.2.0",
+    "huggingface_hub>=2.4,<3",
     "pyyaml==6.0.3",
     "pandas==2.3.3",
     "tensorboard==2.20.0",
@@ -194,7 +177,7 @@ playground = [
 openenv = [
     "pandas>=2.2",
     "openenv-core[core]>=0.2.2",
-    "authlib>=1.7.1,!=1.7.0",
+    "authlib>=1.9.1",
     # Kept in step with the dev floor above: CVE-2026-69247. Authlib is the reason cryptography is
     # named here at all, and it is also the dependent most likely to notice a major bump -- a fresh
     # resolve on 2026-08-28 installed cryptography 50.0.1 alongside Authlib with pip-audit clean,
@@ -208,7 +191,7 @@ openenv = [
     "hyppo>=0.5.2",
 ]
 all = [
-    "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,reports,train,openenv]",
+    "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,reports,standing,openenv]",
 ]
 
 [project.scripts]
@@ -237,6 +220,14 @@ dataforge = [
     "datasets/embedded/**/*.csv",
     "safety/constitutions/*.yaml",
     "safety/adversarial/*.yaml",
+]
+
+[tool.uv]
+constraint-dependencies = [
+    "filelock>=4.3", "dnspython>=2.9.2", "opentelemetry-api>=1.45.2",
+    "pillow>=13", "joserfc>=1.7.6", "certifi>=2026.10.18", "setuptools>=84.1",
+    "fastmcp>=3.4.10", "brotli>=1.2.1", "werkzeug>=3.1.9",
+    "multidict>=6.9.1", "fsspec>=2026.6", "anyio>=4.14.2",
 ]
 
 [tool.ruff]
