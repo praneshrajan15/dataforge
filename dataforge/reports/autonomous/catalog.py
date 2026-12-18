@@ -1,5 +1,7 @@
 """Signed, content-addressed synthetic publications. No HTTP transport."""
 
+from __future__ import annotations
+from typing import Any, Iterable, Iterator
 import base64
 import csv
 import io
@@ -18,27 +20,36 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ..contract import Hold
 from ..stage import digest
 
+Json = dict[str, Any]
+Fields = dict[str, str]
+Catalog = dict[str, Json]
+Documents = dict[tuple[str, str | None], Any]
+Entries = dict[str, list[Any]]
 
-def encode(obj):
+
+
+def encode(obj: object) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 
-def require(ok, fact):
+def require(ok: object, fact: str) -> None:
     if not ok:
         raise Hold(fact)
 
 
-def check(packet, key):
+def check(packet: Json, key: str) -> Json:
     body = packet["body"]
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
             bytes.fromhex(packet["signature"]), encode(body))
     except (ValueError, InvalidSignature) as exc:
         raise Hold("authentic publisher signature") from exc
+    if not isinstance(body, dict):
+        raise ValueError("Expected a signed object")
     return body
 
 
-def authorize(grant, minute, revoked, *rights):
+def authorize(grant: Json, minute: int, revoked: bool, *rights: str) -> None:
     require(grant["type"] == "synthetic-v1" and grant["objective"] == "payable",
             "approved synthetic objective")
     require(not revoked and grant["opens"] <= minute < grant["expires"], "active grant")
@@ -48,7 +59,7 @@ def authorize(grant, minute, revoked, *rights):
             and 0 < len(set(grant["readers"])) == len(grant["readers"]), "bounded scope")
 
 
-def calendar(grant, minute):
+def calendar(grant: Json, minute: int) -> Iterator[tuple[str, int]]:
     """Business date and simulated UTC delivery tick are separate axes."""
     start = date.fromisoformat(grant["first"])
     for i in range(grant["days"]):
@@ -57,45 +68,53 @@ def calendar(grant, minute):
             yield (start + timedelta(days=i)).isoformat(), tick
 
 
-def specification(grant, day, requested):
+def specification(grant: Json, day: str, requested: str) -> str:
     applicable = [k for k in grant["rules"] if k <= day]
     require(applicable, "approved effective date")
     rule = grant["rules"][max(applicable)]
     require(rule == requested and rule in ("net", "gross"),
             f"Owner decision for {day}: does {requested!r} include the reserve? "
             "For 10 units with reserve 2, retain 10 or report 8. Approve scope and effective date.")
+    if not isinstance(rule, str):
+        raise ValueError("Missing policy")
     return rule
 
 
 class Transport(Protocol):
-    def fetch(self, url: str) -> dict: ...
+    def fetch(self, url: str) -> Json: ...
 
 
 @dataclass
 class Disk:
     directory: Path
 
-    def fetch(self, url):
+    def fetch(self, url: str) -> Json:
         path = self.directory / digest(url.encode())
         require(path.is_file() and not path.is_symlink() and path.stat().st_size < 2**20,
                 "available bounded distribution")
-        return json.loads(path.read_bytes())
+        packet: Json = json.loads(path.read_bytes())
+        return packet
 
 
 class Links(HTMLParser):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
-        self.urls = []
+        self.urls: list[str] = []
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "a" and dict(attrs).get("rel") in ("alternate", "version"):
-            self.urls.append(dict(attrs)["href"])
+            href = dict(attrs)["href"]
+            if href is None:
+                raise ValueError("Empty catalog link")
+            self.urls.append(href)
 
 
-def crawl(transport: Transport, grant, minute, generation):
+def crawl(transport: Transport, grant: Json, minute: int, generation: int) -> tuple[Catalog, list[list[str]]]:
     """Only follow declared navigation. Never interpret document text as instructions."""
     queue = list(grant["roots"])
-    visited, records, excluded = set(), {}, []
+    visited: set[str] = set()
+    records: Catalog = {}
+    excluded: list[list[str]] = []
     while queue:
         url = queue.pop(0)
         if url in visited:
@@ -137,7 +156,7 @@ def crawl(transport: Transport, grant, minute, generation):
     return records, excluded
 
 
-def select(records, day):
+def select(records: Catalog, day: str) -> Json:
     releases = [v for v in records.values() if v["kind"] == "release" and v["day"] == day]
     require(releases, "current release policy and distribution")
     unique = {digest(encode([r["origin"], r["content"]])) for r in releases}
@@ -145,7 +164,7 @@ def select(records, day):
     return releases[0]
 
 
-def materials(records, release):
+def materials(records: Catalog, release: Json) -> Documents:
     links = release["content"]["links"]
     result = {}
     for link, checksum in links.items():
@@ -153,6 +172,7 @@ def materials(records, release):
         require(doc and digest(encode(doc)) == checksum and doc["day"] == release["day"]
                 and doc["version"] == release["version"] and doc["issued"] <= release["issued"],
                 "matching historical distribution and version")
+        assert doc is not None
         key = doc["kind"], doc.get("reader")
         require(key not in result, "one authoritative distribution per role")
         result[key] = doc["content"]
@@ -173,7 +193,7 @@ LEXICON = {
 }
 
 
-def roles(names):
+def roles(names: Iterable[str]) -> Fields:
     result = {}
     for name in names:
         require(isinstance(name, str) and re.fullmatch("[a-z][a-z_0-9]{0,40}", name),
@@ -189,7 +209,7 @@ def roles(names):
     return result
 
 
-def table(body, keys, day):
+def table(body: str, keys: tuple[str, ...], day: str) -> tuple[Fields, list[Fields]]:
     lines = csv.reader(io.StringIO(body), strict=True)
     headers = next(lines)
     mapping = roles(headers)
@@ -205,7 +225,7 @@ def table(body, keys, day):
     return mapping, rows
 
 
-def observations(docs, day, roster):
+def observations(docs: Documents, day: str, roster: Iterable[str]) -> tuple[Entries, int, list[Fields], Fields]:
     left, parts = table(docs["observations", None], ("id", "period", "event", "base"), day)
     right, terms = table(docs["ledger", None],
                          ("period", "id", "event", "reserve", "credit", "used", "manual"), day)
@@ -231,5 +251,5 @@ def observations(docs, day, roster):
     return values, scale, [left, right], {t["id"]:t["event"] for t in terms}
 
 
-def unpack(text):
+def unpack(text: str) -> bytes:
     return base64.b64decode(text, validate=True)

@@ -10,18 +10,26 @@ autonomous_app = typer.Typer(help="Operate an isolated synthetic reporting insta
 
 def dispatch(action: str, workspace: Path, once: bool = False) -> None:
     if workspace.parent == Path("/tmp/report-lab"):
-        from reporting_engine.cli import operate as run_engine
+        from importlib import import_module
+
+        run_engine = import_module("reporting_engine.cli").operate
 
         typer.echo(json.dumps(run_engine(action, workspace, once), sort_keys=True))
         return
     if workspace.parent == Path("/tmp/assurance") and workspace.name.startswith("inquiry"):
-        from ..investigation.transport import operate
+        from ..investigation.transport import operate as inquire
+
+        results = inquire(workspace, action, once)
     elif workspace.parent == Path("/tmp/assurance"):
-        from ..assurance.worker import operate
+        from ..assurance.worker import operate as assure
+
+        results = assure(workspace, action, once)
     else:
         from .worker import operate
 
-    for result in operate(workspace, action, once):
+        results = operate(workspace, action, once)
+
+    for result in results:
         typer.echo(json.dumps(result, sort_keys=True))
 
 

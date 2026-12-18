@@ -1,12 +1,17 @@
 """Enumerate syntax only. The checker supplies separating inputs on demand."""
 
+from __future__ import annotations
+from typing import Any, Callable, Literal
 from itertools import product
 
 from .language import Program
 
+Witness = tuple[list[Any], int]
 
-def propose(checker):
-    failures = []
+
+
+def propose(checker: Callable[[Program], Witness | Literal[False] | None]) -> tuple[Program, int]:
+    failures: list[Witness] = []
     for count, fields in enumerate(product(
             ("reserve", "base"), (("id",), ("id", "period", "event")),
             ("first", "sum"), (1, 100), (0, 1), ("none", "all", "closed", "open"),

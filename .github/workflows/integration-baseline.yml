@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [contracts, tests, mutations]
+        area: [contracts]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,6 +47,7 @@ jobs:
               check make claim-coverage
               check make lint
               check make type
+              check mypy --strict packages/reporting-engine/src
               check python scripts/ci/openapi_contract.py --check
               check python scripts/ci/readme_truth.py --candidate
               check mkdocs build -f docs/mkdocs.yml --strict

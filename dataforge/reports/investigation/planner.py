@@ -1,11 +1,22 @@
 """Exact minimax investigation by feasibility of increasingly demanding guarantees."""
+from __future__ import annotations
+from typing import Any
 from functools import lru_cache
 from itertools import combinations, product
 
 from ..assurance.protocol import must
 
+Json = dict[str, Any]
+Grid = list[list[Any]]
+Amounts = dict[str, int]
+Catalog = dict[str, Json]
+Score = tuple[int, ...]
+Answers = tuple[tuple[int, int], ...]
+Worlds = dict[Score, Score]
 
-def enumerate_allocations(grant, event, rows, facts):
+
+
+def enumerate_allocations(grant: Json, event: Json, rows: Grid, facts: Catalog) -> Worlds:
     owners = grant["successors"]
     keys = sorted(facts)
     must(len(owners)==2 and len(set(owners))==2 and 0 < len(rows) <= 8
@@ -34,7 +45,7 @@ def enumerate_allocations(grant, event, rows, facts):
     return outcomes
 
 
-def solve(grant, event, facts, outcomes, start, allowance):
+def solve(grant: Json, event: Json, facts: Catalog, outcomes: Worlds, start: int, allowance: int) -> Json:
     """Choose an observation tree. All continuations must satisfy every lower bound."""
     keys = sorted(facts)
     owners = grant["successors"]
@@ -45,11 +56,11 @@ def solve(grant, event, facts, outcomes, start, allowance):
     allowed = grant["investigation"]
 
     @lru_cache(None)
-    def domain(observed):
+    def domain(observed: Answers) -> tuple[Score, ...]:
         return tuple(bits for bits in outcomes if all(bits[i]==v for i,v in observed))
 
     @lru_cache(None)
-    def known(observed, now):
+    def known(observed: Answers, now: int) -> Score:
         values = [outcomes[b] for b in domain(observed)]
         score = [0]*len(caps)
         for d in decisions:
@@ -61,9 +72,9 @@ def solve(grant, event, facts, outcomes, start, allowance):
             score[-1] = sum(len(set(col))==1 for col in zip(*values,strict=True))
         return tuple(score)
 
-    def feasible(target, funds, count):
+    def feasible(target: list[int], funds: int, count: int) -> list[Any] | None:
         @lru_cache(None)
-        def search(observed, now, money):
+        def search(observed: Answers, now: int, money: int) -> list[Any] | None:
             if all(x>=y for x,y in zip(known(observed,now),target,strict=True)):
                 return []
             if len(observed)>=count or now>=end:
@@ -105,7 +116,7 @@ def solve(grant, event, facts, outcomes, start, allowance):
     raise RuntimeError("no certified policy")
 
 
-def conclude(grant, event, facts, worlds, answers):
+def conclude(grant: Json, event: Json, facts: Catalog, worlds: Worlds, answers: Amounts) -> tuple[Json, Json]:
     keys = sorted(facts)
     names = grant["successors"]
     remaining = {w:v for w,v in worlds.items() if all(w[keys.index(k)]==b for k,b in answers.items())}
@@ -122,7 +133,7 @@ def conclude(grant, event, facts, worlds, answers):
               "impact":decision,"total":sum(next(iter(remaining.values())))}
     for n in range(len(keys)+1):
         for subset in combinations(range(len(keys)),n):
-            projected = {}
+            projected: dict[Score, Score] = {}
             if all(projected.setdefault(tuple(w[i] for i in subset),v)==v
                    for w,v in remaining.items()):
                 witnesses = [list(fn(remaining.values())) for fn in (min,max)]

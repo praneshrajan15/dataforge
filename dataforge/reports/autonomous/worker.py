@@ -1,5 +1,8 @@
 """Durable, calendar-driven reconciliation against a synthetic PostgreSQL receiver."""
 
+from __future__ import annotations
+from typing import Any, Callable, Iterator, Sequence
+from psycopg import Connection
 import json
 import os
 import re
@@ -17,8 +20,15 @@ from .language import Program
 from .proof import prove
 from .surfaces import read_result, sql_result
 
+Json = dict[str, Any]
+DB = Connection[tuple[Any, ...]]
+Amounts = dict[str, int]
+Catalog = dict[str, Json]
+Strategy = Callable[[str, int, bool], tuple[Program, int]]
 
-def connect(root, readonly=False):
+
+
+def connect(root: Path, readonly: bool = False) -> DB:
     require(os.environ.get("GITHUB_ACTIONS") == "true" and root.resolve() == root
             and re.fullmatch("/tmp/standing/[a-z0-9]+", str(root)),
             "disposable hosted workspace only")
@@ -30,11 +40,11 @@ def connect(root, readonly=False):
     return conn
 
 
-def environment(db):
+def environment(db: DB) -> tuple[str, int, int, bool]:
     return db.execute("SELECT * FROM environment").fetchone()
 
 
-def load(db, root, action):
+def load(db: DB, root: Path, action: str) -> tuple[Json, int, int]:
     key, minute, epoch, revoked = environment(db)
     certificate = json.loads((root / "grant").read_text())
     grant = check(certificate, key)
@@ -49,7 +59,7 @@ def load(db, root, action):
     return grant, minute, epoch
 
 
-def reserve(db, day, revision, proof, parent, limit):
+def reserve(db: DB, day: str, revision: int, proof: Json, parent: str, limit: int) -> None:
     cost = sum(v != proof["before"][k] for k,v in proof["after"].items())
     existing = db.execute("SELECT release_hash,predecessor,cost FROM reservations "
                           "WHERE day=%s AND revision=%s", (day,revision)).fetchone()
@@ -62,28 +72,28 @@ def reserve(db, day, revision, proof, parent, limit):
                (day,revision,proof["release"],parent,cost))
 
 
-def disposition(db, day, revision, state, fact=""):
+def disposition(db: DB, day: str, revision: int, state: str, fact: str = "") -> None:
     db.execute("UPDATE obligations SET state=%s,fact=%s WHERE day=%s AND revision=%s",
                (state,fact,day,revision))
 
 
-def attempt(db, day, revision, minute, event):
+def attempt(db: DB, day: str, revision: int, minute: int, event: str) -> None:
     db.execute("INSERT INTO attempts(day,revision,moment,event) VALUES(%s,%s,%s,%s)",
                (day,revision,minute,event))
 
 
-def parent_seal(db, day):
+def parent_seal(db: DB, day: str) -> tuple[int, str]:
     row = db.execute("SELECT revision,seal FROM receipts WHERE day=%s "
                      "ORDER BY revision DESC LIMIT 1", (day,)).fetchone()
     return row or (0, "")
 
 
-def acceptance(db, day, revision):
+def acceptance(db: DB, day: str, revision: int) -> list[tuple[Any, ...]]:
     return db.execute("SELECT recipient,seal,proof,artifact,accepted FROM receipts "
                       "WHERE day=%s AND revision=%s ORDER BY recipient", (day,revision)).fetchall()
 
 
-def eligible(db, root, grant, day, epoch, permissions):
+def eligible(db: DB, root: Path, grant: Json, day: str, epoch: int, permissions: Sequence[str]) -> int:
     # The issuer also takes this transaction lock when moving the simulated clock.
     db.execute("SELECT pg_advisory_xact_lock(98341)")
     current, minute, actual = load(db, root, "follow")
@@ -97,9 +107,8 @@ def eligible(db, root, grant, day, epoch, permissions):
     return minute
 
 
-def deliver(db, root, grant, release, records, epoch, recovery, strategy):
+def deliver(db: DB, root: Path, grant: Json, release: Json, records: Catalog, epoch: int, recovery: bool, strategy: Strategy | None) -> None:
     day, rev = release["day"], release["version"]
-    key = day, rev
     proof = investigate(grant, release, records, strategy)
     rights = proof["rights"] + (["recover"] if recovery else [])
     if not grant["pinned"]:
@@ -141,7 +150,7 @@ def deliver(db, root, grant, release, records, epoch, recovery, strategy):
             db.execute("DELETE FROM pauses WHERE day=%s AND owner=current_user", (day,))
 
 
-def readback(root, grant, day, revision):
+def readback(root: Path, grant: Json, day: str, revision: int) -> tuple[str, Amounts]:
     """Pin one historical bundle through a fresh read-only transaction."""
     with connect(root, True) as session, session.transaction():
         session.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -167,7 +176,7 @@ def readback(root, grant, day, revision):
         return seal, expected
 
 
-def reconcile(db, root, grant, release, records, epoch, minute, due, strategy):
+def reconcile(db: DB, root: Path, grant: Json, release: Json, records: Catalog, epoch: int, minute: int, due: int, strategy: Strategy | None) -> None:
     day, rev = release["day"], release["version"]
     held = release["content"]["state"] == "withheld"
     accepted = acceptance(db, day, rev)
@@ -194,7 +203,7 @@ def reconcile(db, root, grant, release, records, epoch, minute, due, strategy):
         disposition(db,day,rev,"verified")
 
 
-def sweep(db, root, grant, minute, epoch, strategy=None):
+def sweep(db: DB, root: Path, grant: Json, minute: int, epoch: int, strategy: Strategy | None = None) -> Json:
     records, excluded = crawl(Disk(root/"web"), grant, minute, epoch)
     for day, tick in reversed(list(calendar(grant, minute))):
         # Both scheduled and catch-up workers contend for the same session lock.
@@ -232,8 +241,10 @@ def sweep(db, root, grant, minute, epoch, strategy=None):
     return {"epoch":epoch,"excluded":excluded}
 
 
-def report(db, root, grant, minute, verify, epoch):
-    result, checked, gaps = [], {}, []
+def report(db: DB, root: Path, grant: Json, minute: int, verify: bool, epoch: int) -> Json:
+    result: list[Json] = []
+    checked: dict[tuple[str, int], tuple[str, Amounts]] = {}
+    gaps: list[tuple[str, str] | tuple[str, int, str]] = []
     rows = db.execute(
         "SELECT day::text,revision,recipient,due,state,fact,accepted,observed,result,seal "
         "FROM obligations LEFT JOIN receipts USING(day,revision,recipient) "
@@ -271,7 +282,7 @@ def report(db, root, grant, minute, verify, epoch):
     return {"outcomes":result,"gaps":gaps,"rechecked":len(checked)}
 
 
-def operate(root: Path, action, once=False, strategy=None):
+def operate(root: Path, action: str, once: bool = False, strategy: Strategy | None = None) -> Iterator[Json]:
     with connect(root, action in ("discover","status","verify","coverage")) as db:
         seen = None
         while True:
@@ -280,8 +291,8 @@ def operate(root: Path, action, once=False, strategy=None):
                 yield {"active":digest(encode(grant))}
             elif action == "discover":
                 records, excluded = crawl(Disk(root/"web"),grant,minute,epoch)
-                result = {}
-                for day,tick in calendar(grant,minute):
+                result: Json = {}
+                for day,_tick in calendar(grant,minute):
                     try:
                         release = select(records,day)
                         result[day] = investigate(grant,release,records,strategy)

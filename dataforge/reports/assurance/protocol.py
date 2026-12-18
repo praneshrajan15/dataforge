@@ -1,5 +1,9 @@
 """Wire contract for the disposable publisher and recipient services."""
 
+from __future__ import annotations
+from typing import Any, Iterable, Sequence
+from psycopg import Connection
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import base64
 import csv
 import hashlib
@@ -13,41 +17,48 @@ import openpyxl
 import psycopg
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+Json = dict[str, Any]
+DB = Connection[tuple[Any, ...]]
+Grid = list[list[Any]]
+
+
 COLUMNS = ("component","amount","credit","flag","analyst")
 AUDIENCES = ("archive","dashboard","decision")
 
 
-def must(condition, reason):
+def must(condition: object, reason: str) -> None:
     if not condition:
         raise ValueError(reason)
 
 
-def wire(data):
+def wire(data: object) -> bytes:
     return json.dumps(data,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
 
 
-def sha(value):
+def sha(value: object) -> str:
     return hashlib.sha256(wire(value)).hexdigest()
 
 
-def sign(private, data):
+def sign(private: Ed25519PrivateKey, data: object) -> Json:
     return {"body":data,"signature":private.sign(wire(data)).hex()}
 
 
-def authentic(packet, key):
+def authentic(packet: Json, key: str) -> Json:
     body = packet["body"]
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
         bytes.fromhex(packet["signature"]), wire(body))
+    if not isinstance(body, dict):
+        raise ValueError("Expected a signed object")
     return body
 
 
-def connection(root):
+def connection(root: Path) -> DB:
     must(os.environ.get("GITHUB_ACTIONS") == "true" and Path(root).resolve() == Path(root)
          and re.fullmatch("/tmp/assurance/[a-z0-9]+",str(root)), "hosted synthetic workspace")
     return psycopg.connect(host="/tmp/assurance/socket",dbname=Path(root).name,autocommit=True)
 
 
-def authority(db):
+def authority(db: DB) -> Json:
     owner, packet = db.execute("SELECT owner,mandate FROM authority").fetchone()
     grant = authentic(packet,owner)
     must(grant["installation"] == db.info.dbname and grant["type"] == "synthetic-v2",
@@ -55,14 +66,14 @@ def authority(db):
     return grant
 
 
-def live(db, grant, rights=()):
+def live(db: DB, grant: Json, rights: Sequence[str] = ()) -> int:
     moment,revoked = db.execute("SELECT tick(),revoked FROM control").fetchone()
     must(not revoked and grant["opens"] <= moment < grant["expires"]
          and set(rights) <= set(grant["rights"]), "authorization")
     return moment
 
 
-def page(db, url, grant):
+def page(db: DB, url: str, grant: Json) -> Json:
     must(url.startswith("https://bureau.invalid/"), "permitted origin")
     row = db.execute("SELECT packet FROM pages WHERE url=%s", (url,)).fetchone()
     must(row,"missing publication " + url)
@@ -71,13 +82,13 @@ def page(db, url, grant):
     return doc
 
 
-def retrieve(db,grant,ref):
+def retrieve(db: DB, grant: Json, ref: Json) -> Json:
     item = page(db,ref["url"],grant)
     must(sha(item) == ref["digest"], "distribution changed")
     return item
 
 
-def decode_grid(header, data, declaration, grant):
+def decode_grid(header: Sequence[str], data: Iterable[Sequence[Any]], declaration: Json, grant: Json) -> Grid:
     must(len(header) == len(set(header)) == len(COLUMNS) and
          set(header) == set(declaration) and declaration in grant["dictionaries"],
          "owner-approved field meaning, scale and polarity")
@@ -109,7 +120,9 @@ def decode_grid(header, data, declaration, grant):
     return sorted(rows)
 
 
-def read_formats(db, grant, doc):
+def read_formats(db: DB, grant: Json, doc: Json) -> Grid:
+    header: Sequence[str]
+    rows: list[Sequence[Any]]
     sources = doc["sources"]
     must(set(sources) == set(grant["formats"]), "authorized surfaces")
     sample = None
@@ -120,7 +133,7 @@ def read_formats(db, grant, doc):
             book = openpyxl.load_workbook(io.BytesIO(base64.b64decode(item,validate=True)),
                                           read_only=True,keep_links=False)
             must(book.sheetnames == ["Components"], "permitted template")
-            header,*rows = book.active.values
+            header,*rows = book.worksheets[0].values
             book.close()
         elif kind == "sql":
             header = item["fields"]
@@ -133,10 +146,12 @@ def read_formats(db, grant, doc):
         must(sample is None or sample == values,"equivalent linked inputs")
         sample = values
     must(sample, "source rows")
+    if sample is None:
+        raise ValueError("Missing source")
     return sample
 
 
-def verify_history(grant, records):
+def verify_history(grant: Json, records: list[tuple[Json, Json]]) -> set[tuple[int, str]]:
     """Each receipt and its independent observation bind the previous signed event."""
     prev = ""
     seen = set()
@@ -153,7 +168,7 @@ def verify_history(grant, records):
     return seen
 
 
-def fence(db, grant, rev, action):
+def fence(db: DB, grant: Json, rev: int, action: str) -> int:
     # The clock advances independently, including while staging.
     db.execute("SELECT pg_advisory_xact_lock(3501)")
     moment = live(db,grant,["read","retain",action])

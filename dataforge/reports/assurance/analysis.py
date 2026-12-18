@@ -1,13 +1,20 @@
 """Reason about mutually exclusive identity mappings with exact integer arithmetic."""
 
+from __future__ import annotations
+from typing import Any
 from itertools import product
 
 import z3
 
 from ..autonomous.catalog import require
 
+Json = dict[str, Any]
+Grid = list[list[Any]]
+Amounts = dict[str, int]
 
-def assess(grant, event, components, routing):
+
+
+def assess(grant: Json, event: Json, components: Grid, routing: dict[str, list[str]]) -> tuple[Json, Json]:
     """Deduce invariants and provide a distinguishing allocation for each unresolved answer."""
     names = grant["successors"]
     require(len(names) == len(set(names)) == 2, "two authorized successors")
@@ -40,7 +47,7 @@ def assess(grant, event, components, routing):
     total = sum(amounts.values())
     lower = {n:min(a[n] for _,a in worlds) for n in names}
     upper = {n:max(a[n] for _,a in worlds) for n in names}
-    result = {"total":total, "bounds":{n:[lower[n],upper[n]] for n in names},
+    result: Json = {"total":total, "bounds":{n:[lower[n],upper[n]] for n in names},
               "exact":{n:lower[n] for n in names if lower[n] == upper[n]}}
     impact = {}
     for decision in event["prior"]:
@@ -87,10 +94,10 @@ def assess(grant, event, components, routing):
 
         for width in range(1,len(amounts)+1):
             for subset in combinations(range(len(amounts)),width):
-                grouped = {}
+                grouped: dict[tuple[str, ...], Amounts] = {}
                 for placement,values in worlds:
-                    key = tuple(placement[i] for i in subset)
-                    if grouped.setdefault(key,values) != values:
+                    projection = tuple(placement[i] for i in subset)
+                    if grouped.setdefault(projection,values) != values:
                         break
                 else:
                     fact = [list(amounts)[i] for i in subset]

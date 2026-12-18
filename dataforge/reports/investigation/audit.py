@@ -1,18 +1,29 @@
 """Read-only proof replay. Reconstruct alternatives independently from component paths."""
+from __future__ import annotations
+from typing import Any, Iterable, Iterator
 from functools import lru_cache
 from itertools import combinations, product
 
 from ..assurance.protocol import must
 
+Json = dict[str, Any]
+Grid = list[list[Any]]
+Amounts = dict[str, int]
+Fields = dict[str, str]
+Catalog = dict[str, Json]
+Score = tuple[int, ...]
+Pool = frozenset[int]
 
-def reference(grant,event,facts,rows):
+
+
+def reference(grant: Json, event: Json, facts: Catalog, rows: Grid) -> tuple[dict[str, set[int]], dict[int, tuple[Amounts, dict[str, bool]]]]:
     names = grant["successors"]
     keys = sorted(facts)
     assignments = tuple(range(2**len(keys)))
     partitions = {k:{v for v in assignments if v & (1<<i)} for i,k in enumerate(keys)}
-    placements = {v:{} for v in assignments}
+    placements: dict[int, Fields] = {v:{} for v in assignments}
 
-    def expand(rule,subset):
+    def expand(rule: str | list[Any], subset: set[int]) -> None:
         if isinstance(rule,str):
             must(rule in names,"invalid terminal")
             for v in subset:
@@ -39,19 +50,19 @@ def reference(grant,event,facts,rows):
     return partitions,states
 
 
-def certify(grant,event,facts,rows,start,allowance,proof,observations,delivered=None):
+def certify(grant: Json, event: Json, facts: Catalog, rows: Grid, start: int, allowance: int, proof: Json, observations: list[Json], delivered: tuple[Json, Json] | None = None) -> tuple[list[Any], int]:
     partitions,states = reference(grant,event,facts,rows)
     windows = sorted(set(event["due"].values()))
     horizon = event["at"]+grant["sla"]
     width = len(windows)+1
 
-    def stop(pool,clock):
+    def stop(pool: Pool, clock: int) -> Score:
         common = [len({states[v][0][k] for v in pool})==1 for k in grant["successors"]]
         marks = [sum(due==t and clock<=due and len({states[v][1][k] for v in pool})==1
                      for k,due in event["due"].items()) for t in windows]
         return (*marks,sum(common) if clock<=horizon else 0,0,0)
 
-    def moves(pool,clock,budget):
+    def moves(pool: Pool, clock: int, budget: int) -> Iterator[tuple[str, tuple[Pool, Pool], int, int]]:
         for key,f in facts.items():
             after = max(clock,f["opens"])+f["delay"]
             yes = pool.intersection(partitions[key])
@@ -61,25 +72,25 @@ def certify(grant,event,facts,rows,start,allowance,proof,observations,delivered=
                     and budget>=f["cost"]):
                 yield key,(pool-yes,yes),after,budget-f["cost"]
 
-    def combine(a,b,price):
+    def combine(a: Score, b: Score, price: int) -> Score:
         lower = tuple(map(min,a,b))
         return (*lower[:width],lower[-2]-price,lower[-1]-1)
 
     @lru_cache(None)
-    def scores(pool,clock,budget):
+    def scores(pool: Pool, clock: int, budget: int) -> set[Score]:
         options = {stop(pool,clock)}
-        for key,(l,r),after,balance in moves(pool,clock,budget):
+        for _key,(left,right),after,balance in moves(pool,clock,budget):
             options.update(combine(a,b,budget-balance)
-                           for a,b in product(scores(l,after,balance),scores(r,after,balance)))
+                           for a,b in product(scores(left,after,balance),scores(right,after,balance)))
         return options
 
-    def replay(node,pool,clock,budget):
+    def replay(node: list[Any], pool: Pool, clock: int, budget: int) -> Score:
         if node==[]:
             return stop(pool,clock)
         must(isinstance(node,list) and len(node)==3,"missing strategy branch")
-        for key,(l,r),after,balance in moves(pool,clock,budget):
+        for key,(left,right),after,balance in moves(pool,clock,budget):
             if node[0]==key:
-                return combine(replay(node[1],l,after,balance),replay(node[2],r,after,balance),
+                return combine(replay(node[1],left,after,balance),replay(node[2],right,after,balance),
                                budget-balance)
         raise ValueError("forbidden investigation")
 
@@ -114,7 +125,7 @@ def certify(grant,event,facts,rows,start,allowance,proof,observations,delivered=
                   "exact":{k:a for k,(a,b) in limits.items() if a==b}}, "unsupported result")
     differences = {a^b for a,b in combinations(pool,2) if states[a][0]!=states[b][0]}
     keys = sorted(facts)
-    def separates(indices):
+    def separates(indices: Iterable[int]) -> bool:
         mask = sum(1<<i for i in indices)
         return all(d & mask for d in differences)
     need = explanation["missing"]

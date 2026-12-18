@@ -1,4 +1,8 @@
 """Disposable grant, evidence ledger and delivery adapter shared by both planners."""
+from __future__ import annotations
+from typing import Any, Callable, Iterator
+from psycopg import Connection
+from pathlib import Path
 import time
 
 from cryptography.exceptions import InvalidSignature
@@ -18,8 +22,16 @@ from ..assurance.protocol import (
 from ..assurance.worker import discover, verify
 from .audit import certify
 
+Json = dict[str, Any]
+DB = Connection[tuple[Any, ...]]
+Catalog = dict[str, Json]
+Score = tuple[int, ...]
+Worlds = dict[Score, Score]
+Plans = tuple[Callable[..., Worlds], Callable[..., Json], Callable[..., tuple[Json, Json]]]
 
-def catalog(db,grant,event):
+
+
+def catalog(db: DB, grant: Json, event: Json) -> Catalog:
     policy = grant["investigation"]
     must(event["definition"]==grant["definition"] and event["as_of"]==grant["effective"]
          and event["from"]==grant["parent"] and sha(event["prior"])==grant["prior_hash"]
@@ -40,7 +52,7 @@ def catalog(db,grant,event):
              "untrusted evidence")
         facts[key] = f
 
-    def validate(term,depth):
+    def validate(term: str | list[Any], depth: int) -> None:
         must(depth<=8,"unsupported dependency depth")
         if isinstance(term,list):
             must(len(term)==3 and term[0] in facts,"unsupported predicate")
@@ -56,7 +68,7 @@ def catalog(db,grant,event):
     return facts
 
 
-def ledger(db,grant,event,facts):
+def ledger(db: DB, grant: Json, event: Json, facts: Catalog) -> tuple[list[Json], str, Json | None]:
     entries = db.execute("SELECT step,question,answer FROM inquiries LEFT JOIN replies "
                          "USING(revision,step) WHERE revision=%s ORDER BY step",(event["rev"],))
     observations = []
@@ -79,7 +91,7 @@ def ledger(db,grant,event,facts):
     return observations,last,waiting
 
 
-def reason(facts,grant,missing,clock,budget,deadline):
+def reason(facts: Catalog, grant: Json, missing: list[str], clock: int, budget: int, deadline: int) -> list[str]:
     reasons = set()
     for key in missing:
         f = facts[key]
@@ -98,14 +110,14 @@ def reason(facts,grant,missing,clock,budget,deadline):
     return sorted(reasons)
 
 
-def allowance(db,grant,rev):
+def allowance(db: DB, grant: Json, rev: int) -> int:
     policy = grant["investigation"]
     used = db.execute("SELECT coalesce(sum((answer->'body'->>'cost')::int),0) "
                       "FROM replies WHERE revision<>%s",(rev,)).fetchone()[0]
-    return min(policy["caps"][rev-1],policy["budget"]-used)
+    return int(min(policy["caps"][rev-1],policy["budget"]-used))
 
 
-def advance(db,grant,event,adapters):
+def advance(db: DB, grant: Json, event: Json, adapters: Plans) -> bool:
     project,plan,report = adapters
     rev = event["rev"]
     now = fence(db,grant,rev,"calculate")
@@ -155,7 +167,7 @@ def advance(db,grant,event,adapters):
     return False
 
 
-def inspect(db,grant,events,action):
+def inspect(db: DB, grant: Json, events: list[Json], action: str) -> Json:
     observed = verify(db,grant,events)
     now = live(db,grant,["audit","retain"])
     must(now<=grant["audit_until"],"retention limit")
@@ -224,11 +236,11 @@ def inspect(db,grant,events,action):
             "holds":db.execute("SELECT revision,reason FROM gaps").fetchall()}
 
 
-def operate(root,action,once=False,adapters=None):
+def operate(root: Path, action: str, once: bool = False, adapters: Plans | None = None) -> Iterator[Json]:
     if adapters is None:
         from .planner import conclude, enumerate_allocations, solve
 
-        def project(db,grant,event,facts):
+        def project(db: DB, grant: Json, event: Json, facts: Catalog) -> Worlds:
             return enumerate_allocations(grant,event,read_formats(db,grant,event),facts)
         adapters = project,solve,conclude
     with connection(root) as db:

@@ -1,5 +1,9 @@
 """Read bounded source layouts and create immutable, independently readable editions."""
 
+from __future__ import annotations
+from typing import Any
+from psycopg import Connection
+from .language import Program
 import base64
 import csv
 import io
@@ -19,17 +23,24 @@ from ..contract import Cell, Contract, Rule
 from ..stage import digest, restore, stage
 from .catalog import require, roles, table, unpack
 
+Json = dict[str, Any]
+DB = Connection[tuple[Any, ...]]
+Amounts = dict[str, int]
+Fields = dict[str, str]
+Entries = dict[str, list[Any]]
 
-def pack(data):
+
+
+def pack(data: bytes) -> str:
     return base64.b64encode(data).decode()
 
 
-def csv_bytes(values, day):
+def csv_bytes(values: Amounts, day: str) -> bytes:
     return ("series,period,value\n" + "".join(
         f"{key},{day},{v}\n" for key, v in values.items())).encode()
 
 
-def csv_result(original, day, approved, issued):
+def csv_result(original: bytes, day: str, approved: Amounts, issued: Amounts) -> str:
     before = csv_bytes(issued, day)
     changes = {k:v for k,v in approved.items() if v != issued[k]}
     if not changes:
@@ -47,7 +58,7 @@ def csv_result(original, day, approved, issued):
         return pack(candidate.body)
 
 
-def csv_input(body, day):
+def csv_input(body: str, day: str) -> tuple[Amounts, Fields]:
     binding, records = table(body, ("id","period","value"), day)
     require(len({r["id"] for r in records}) == len(records)
             and all(re.fullmatch("0|[1-9][0-9]{0,5}", r["value"]) for r in records),
@@ -55,13 +66,15 @@ def csv_input(body, day):
     return {r["id"]: int(r["value"]) for r in records}, binding
 
 
-def sql_input(source, day):
+def sql_input(source: Json, day: str) -> tuple[Amounts, Fields]:
     """Admit a parsed query by structural equality with a closed projection.
     The supplied SQL is evidence only and is never executed.
     """
     statements = sqlglot.parse(source["query"], read="postgres")
     require(len(statements) == 1 and isinstance(statements[0], exp.Select), "single SELECT")
     q = statements[0]
+    if q is None:
+        raise ValueError("Empty SQL query")
     names = {c.name for c in q.find_all(exp.Column)}
     binding = roles(names)
     require(set(binding) == {"id","period","base","reserve","credit","event","manual"},
@@ -82,7 +95,7 @@ def sql_input(source, day):
     return issued, binding
 
 
-def sql_result(program, rows, day, events):
+def sql_result(program: Program, rows: Entries, day: str, events: Fields) -> str:
     # Data passed to VALUES has already been range checked. Recheck identifiers
     # and typed constants here so no document text becomes SQL.
     require(date.fromisoformat(day).isoformat() == day, "ISO period")
@@ -104,7 +117,7 @@ def sql_result(program, rows, day, events):
             f"WHERE p.period='{day}' GROUP BY p.id,t.reserve,t.credit,t.event_flag,t.amendment")
 
 
-def workbook(body):
+def workbook(body: bytes) -> openpyxl.Workbook:
     with zipfile.ZipFile(io.BytesIO(body)) as zipfile_:
         files = zipfile_.infolist()
         require(len(files) < 64 and sum(f.file_size for f in files) < 2**20
@@ -117,7 +130,7 @@ def workbook(body):
     return book
 
 
-def book_input(raw, day):
+def book_input(raw: bytes, day: str) -> tuple[Amounts, Json]:
     book = workbook(raw)
     source, target = book.worksheets
     names = [c.value for c in source[1]]
@@ -145,12 +158,12 @@ def book_input(raw, day):
     return issued, {"sheet": source.title, "columns": binding, "manual": originals}
 
 
-def book_result(raw, program, rows, approved, day):
+def book_result(raw: bytes, program: Program, rows: Entries, approved: Amounts, day: str) -> str:
     _, graph = book_input(raw, day)
     old = workbook(raw)
     # Rebuild the supported two tables without copying external objects or macros.
     book = openpyxl.Workbook()
-    source = book.active
+    source = book.worksheets[0]
     source.title = old.worksheets[0].title
     target = book.create_sheet(old.worksheets[1].title)
     names = [c.value for c in old.worksheets[0][1]]
@@ -186,14 +199,14 @@ def book_result(raw, program, rows, approved, day):
         return pack(data)
 
 
-def read_book(data):
+def read_book(data: bytes) -> Amounts:
     book = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
-    pairs = list(book.worksheets[1].values)[1:]
+    pairs: list[tuple[Any, ...]] = list(book.worksheets[1].values)[1:]
     require(len(dict(pairs)) == len(pairs), "unique workbook output")
     return dict(pairs)
 
 
-def read_result(conn, kind, payload, day):
+def read_result(conn: DB, kind: str, payload: str, day: str) -> Amounts:
     if kind == "sql":
         pairs = conn.execute(payload).fetchall()
     elif kind == "xlsx":

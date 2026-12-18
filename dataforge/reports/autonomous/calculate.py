@@ -7,13 +7,23 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-import uno
-from com.sun.star.beans import PropertyValue
-from com.sun.star.connection import NoConnectException
+from importlib import import_module
+from typing import Protocol
 
 
-def option(name: str, value: object) -> PropertyValue:
-    item = PropertyValue()
+class Property(Protocol):
+    Name: str
+    Value: object
+
+
+# UNO registers its own Python importer when the system bridge is loaded.
+uno = import_module("uno")
+PropertyValue = __import__("com.sun.star.beans", fromlist=["PropertyValue"]).PropertyValue
+NoConnectException = __import__("com.sun.star.connection", fromlist=["NoConnectException"]).NoConnectException
+
+
+def option(name: str, value: object) -> Property:
+    item: Property = PropertyValue()
     item.Name, item.Value = name, value
     return item
 

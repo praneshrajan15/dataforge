@@ -1,6 +1,10 @@
 """Small closed, serializable expression language shared by all renderers."""
 
+from __future__ import annotations
+from typing import Any
 from dataclasses import dataclass
+
+
 
 
 @dataclass(frozen=True)
@@ -14,7 +18,7 @@ class Program:
     manual: int
     rounding: str
 
-    def evaluate(self, row):
+    def evaluate(self, row: list[Any]) -> int:
         parts, reserve, credit, used, override = row
         raw = sum(parts) if self.reduce == "sum" else parts[0]
         if self.source != "base":
@@ -24,7 +28,7 @@ class Program:
         return ((raw + offset) // self.divisor - reserve * self.deduction
                 + credit * include + self.manual * override)
 
-    def formula(self, base, reserve, credit, used, manual):
+    def formula(self, base: str, reserve: str, credit: str, used: str, manual: str) -> str:
         amount = f"ROUND(({base})/{self.divisor},0)"
         if self.deduction:
             amount += "-" + reserve

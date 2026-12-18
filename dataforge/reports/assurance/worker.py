@@ -1,5 +1,9 @@
 """Reconcile signed history even when several publications arrived while stopped."""
 
+from __future__ import annotations
+from typing import Any, Iterator
+from psycopg import Connection
+from pathlib import Path
 import time
 
 from cryptography.exceptions import InvalidSignature
@@ -21,8 +25,12 @@ from .protocol import (
     verify_history,
 )
 
+Json = dict[str, Any]
+DB = Connection[tuple[Any, ...]]
 
-def discover(db, grant):
+
+
+def discover(db: DB, grant: Json) -> list[Json]:
     """Coverage comes from the owner calendar, source checkpoint and history together."""
     moment = live(db,grant,["read","retain"])
     signed = db.execute("SELECT checkpoint FROM control").fetchone()[0]
@@ -36,7 +44,8 @@ def discover(db, grant):
     must(len(index) == head["count"] <= grant["limit"],"missing history")
     required = sum(at <= moment for at in grant["schedule"])
     must(len(index) >= required, "publication history incomplete")
-    chain,prev = [],""
+    chain: list[Json] = []
+    prev = ""
     for revision,ref in enumerate(index,1):
         event = retrieve(db,grant,ref)
         must(event["rev"] == revision and event["previous"] == prev
@@ -54,7 +63,7 @@ def discover(db, grant):
     return chain
 
 
-def resolve(db, grant, event):
+def resolve(db: DB, grant: Json, event: Json) -> Json:
     must(sha(event["prior"]) == grant["prior_hash"], "authenticated prior decisions")
     rows = read_formats(db,grant,event)
     route = event["options"]
@@ -73,7 +82,7 @@ def resolve(db, grant, event):
     return {"source":sha(event),"result":values,"basis":explanation}
 
 
-def verify(db, grant, events):
+def verify(db: DB, grant: Json, events: list[Json]) -> dict[tuple[int, str], Json]:
     rows = db.execute(
         "SELECT r.revision,r.reader,r.packet,w.packet,r.payload FROM receipts r "
         "LEFT JOIN witnessed w USING(revision,reader) ORDER BY r.ordinal").fetchall()
@@ -91,7 +100,7 @@ def verify(db, grant, events):
     return observed
 
 
-def coverage(db,grant,events,action):
+def coverage(db: DB, grant: Json, events: list[Json], action: str) -> Json:
     observed = verify(db,grant,events)
     required, late, missing, impacted, details = [],[],[],[],[]
     outstanding, superseded = [], []
@@ -134,7 +143,7 @@ def coverage(db,grant,events,action):
             "impact":impacted,"details":details}
 
 
-def submit(db,grant,event,plan,head):
+def submit(db: DB, grant: Json, event: Json, plan: Json, head: int) -> None:
     rev = event["rev"]
     with db.transaction():
         moment = fence(db,grant,rev,"publish")
@@ -160,7 +169,7 @@ def submit(db,grant,event,plan,head):
         must(recorded == (sha(event),plan["result"]), "unchanged reservation")
 
 
-def reconcile(db,grant,events):
+def reconcile(db: DB, grant: Json, events: list[Json]) -> None:
     observed = verify(db,grant,events)
     for rev,reader in observed:
         db.execute("INSERT INTO reconciled VALUES (%s,%s) ON CONFLICT DO NOTHING",(rev,reader))
@@ -178,7 +187,7 @@ def reconcile(db,grant,events):
         db.execute("DELETE FROM gaps WHERE revision=%s",(event["rev"],))
 
 
-def restricted_status(db, grant):
+def restricted_status(db: DB, grant: Json) -> Json | None:
     tick,revoked = db.execute("SELECT tick(),revoked FROM control").fetchone()
     if not revoked and tick < grant["expires"]:
         return None
@@ -190,7 +199,7 @@ def restricted_status(db, grant):
             "requests":counts[0],"observations":counts[1],"leases":counts[2],"holds":counts[3]}
 
 
-def operate(root, action, once=False):
+def operate(root: Path, action: str, once: bool = False) -> Iterator[Json]:
     with connection(root) as db:
         grant = authority(db)
         if action == "activate":

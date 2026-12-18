@@ -1,13 +1,21 @@
 """Independent bounded check over all admitted component amounts and join identities."""
 
+from __future__ import annotations
+from typing import Any, Literal
+from .language import Program
 from functools import lru_cache
 
 import z3 as z
 
 from .catalog import require
 
+Grid = list[list[Any]]
+Amounts = dict[str, int]
+Witness = tuple[list[Any], int]
 
-def expected(row, policy, scale, pending=False):
+
+
+def expected(row: list[Any], policy: str, scale: int, pending: bool = False) -> int:
     parts, reserve, credit, used, override = row
     whole, remainder = divmod(sum(parts), scale)
     return (whole + int(2 * remainder >= scale) + override
@@ -15,7 +23,7 @@ def expected(row, policy, scale, pending=False):
 
 
 @lru_cache(maxsize=256)
-def counterexample(program, policy, scale, pending=False):
+def counterexample(program: Program, policy: str, scale: int, pending: bool = False) -> Witness | Literal[False] | None:
     require(policy in ("net", "gross") and scale in (1, 100), "known proof domain")
     require(program.divisor in (1, 100) and program.source in ("base", "reserve")
             and program.adjust in ("open", "all", "closed", "none")
@@ -57,7 +65,7 @@ def counterexample(program, policy, scale, pending=False):
     return row, expected(row, policy, scale, pending)
 
 
-def prove(program, rows, policy, scale, pending=False):
+def prove(program: Program, rows: Grid, policy: str, scale: int, pending: bool = False) -> Amounts:
     require(counterexample(program, policy, scale, pending) is None, "valid universal expression")
     result = {key: expected(row, policy, scale, pending) for key, row in rows.items()}
     require(all(0 <= v == program.evaluate(rows[k]) for k, v in result.items()),
