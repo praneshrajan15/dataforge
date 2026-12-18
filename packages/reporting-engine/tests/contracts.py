@@ -103,6 +103,9 @@ material = {
         },
     ],
     "directory": {"rules": {}},
+    "decision_due": 2,
+    "due": 2,
+    "horizon": 2,
     "answers": {},
     "prior": [],
     "now": 0,
@@ -111,7 +114,8 @@ material = {
 before = deepcopy(material)
 check.assertEqual(solve(material, {}), {"hold": "missing authority"})
 check.assertEqual(before, material)
-check.assertEqual(solve({**material, "directory": {}}, {})["claims"]["siteA"], [1])
+direct = solve({**material, "directory": {}}, {})
+check.assertEqual(direct.get("claims", {}).get("siteA"), [1], direct)
 lab.db.execute.return_value.fetchone.return_value = None
 with check.assertRaisesRegex(ValueError, "missing required database record"):
     lab.time("read")
