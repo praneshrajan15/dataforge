@@ -2,7 +2,7 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3524,
+    "node_id_count": 3530,
     "node_ids_sha256": "f995df2b03985fdf7e7f670690e4170d26e4dd7fe3e44f12ae2bc3a554cfaba0",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
@@ -1861,6 +1861,12 @@
       "tests/unit/test_environment_edges.py::test_ks_stat_rejects_a_constant_column",
       "tests/unit/test_environment_edges.py::test_noise_helper_is_deterministic_and_noops_without_rng",
       "tests/unit/test_environment_edges.py::test_raw_parse_errors_and_terminal_reentry_are_reported",
+      "tests/unit/test_evidence_blanks.py::test_declared_rule_round_trip",
+      "tests/unit/test_evidence_blanks.py::test_duplicate_copies_and_sentinels_cannot_supply_witnesses",
+      "tests/unit/test_evidence_blanks.py::test_intersection_of_two_keys_beats_both_marginals",
+      "tests/unit/test_evidence_blanks.py::test_missing_values_are_reviewable_and_never_grant_authority",
+      "tests/unit/test_evidence_blanks.py::test_opposing_keys_and_unobserved_groups_are_explained",
+      "tests/unit/test_evidence_blanks.py::test_protects_keys_without_disabling_numeric_detection",
       "tests/unit/test_evidence_ledger.py::test_evidence_ledger_is_valid",
       "tests/unit/test_evidence_ledger.py::test_evidence_ledger_records_sft_v8_as_failed_non_public_evidence",
       "tests/unit/test_evidence_ledger.py::test_evidence_ledger_rejects_missing_evidence_path",

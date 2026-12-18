@@ -38,7 +38,7 @@ cp "$src/tests/unit/test_transaction_audit.py" .
 cp "$src/tests/unit/test_duckdb_revert_integrity.py" .
 cp "$src"/tests/integration/test_{approved_batch,external_agent_guardrail,guardrail_attestation}.py .
 cp "$src/tests/support/tables.py" tests/support/
-cp "$src"/tests/unit/test_{verify_and_apply,cli_verify_apply,cli_repair,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
+cp "$src"/tests/unit/test_{evidence_blanks,verify_and_apply,cli_verify_apply,cli_repair,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
 pids=()
 for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals dataforge-07-agent-patterns; do
     (
