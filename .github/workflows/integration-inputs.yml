@@ -32,14 +32,16 @@ jobs:
               print("UPSTREAM",pkg,d["version"],d["requires_python"],[r for r in d["requires_dist"] or [] if r.startswith(("accelerate","transformers","huggingface","filelock","sqlparse","dbt-core","datasets","pillow")) and "extra ==" not in r])
           PY
           npm --prefix playground/web install --save-dev 'vite@^8.3.7' --package-lock-only --no-fund --ignore-scripts --no-audit
+          npm --prefix playground/web update semver --package-lock-only --ignore-scripts --no-audit --no-fund
           npm --prefix playground/web audit --json > "$RUNNER_TEMP/inputs/npm.json" || echo "Check audit"
           npm --prefix services/reports/ui audit --json > "$RUNNER_TEMP/inputs/ui.json" || echo "Check console audit"
           git diff -- playground/web/package*.json > "$RUNNER_TEMP/inputs/web.patch"
           sed -i -e 's/transformers==5.7.0/transformers==5.27.1/g' -e 's/accelerate==1.13.0/accelerate==1.16.0/g' \
-            -e 's/huggingface_hub==1.13.0/huggingface_hub>=1.13,<2/g' -e 's/authlib>=1.7.1,!=1.7.0/authlib>=1.9.1/g' \
+            -e 's/huggingface_hub==1.13.0/huggingface_hub>=2.4,<3/g' -e 's/authlib>=1.7.1,!=1.7.0/authlib>=1.9.1/g' \
             -e 's/aiohttp>=3.14.3/aiohttp>=3.14.4/g' -e 's/pip>=26.1.2/pip>=26.2.0/g' -e 's/urllib3>=2.7"/urllib3>=2.8"/g' \
             -e 's/msgpack>=1.2.1/msgpack>=1.2.3/g' -e 's/providers,reports,train,openenv/providers,reports,standing,openenv/g' pyproject.toml
-          uv lock -P filelock -P aiohttp -P dnspython -P opentelemetry-api -P pillow -P authlib -P joserfc -P msgpack -P certifi -P setuptools -P fastmcp -P brotli -P werkzeug -P multidict -P fsspec -P transformers -P urllib3 -P anyio -P accelerate -P pip
+          sed -i -e 's/datasets==5.0.1/datasets==5.2.0/g' -e 's/trl==1.4.0/trl==1.20.0/g' -e 's/peft==0.19.1/peft==0.22.0/g' pyproject.toml
+          uv lock -P orjson -P filelock -P aiohttp -P dnspython -P opentelemetry-api -P pillow -P authlib -P joserfc -P msgpack -P certifi -P setuptools -P fastmcp -P brotli -P werkzeug -P multidict -P fsspec -P transformers -P urllib3 -P anyio -P accelerate -P pip
           uv lock --check
           cp uv.lock pyproject.toml "$RUNNER_TEMP/inputs/"
       - name: Inspect source formatting and open advisories
