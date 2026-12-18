@@ -14,6 +14,7 @@ from check import evaluate, reduce_rows, schedule
 from editions import library, location, returns, TIMES
 from judge import expected, totals
 from reference import _positive
+from room import ceiling
 
 
 def validate(packets):
@@ -202,6 +203,11 @@ def audit(path,sha,wave,latest):
                 possible,all_facts=bound(arms["engine"],month,rev,settled)
                 assert min(possible,all_facts)>=max(urgent(exact(a)),urgent(exact(b)))
                 c["hindsightMiss"]+=possible-urgent(exact(a))
+                if possible>urgent(exact(a)):
+                    safe=ceiling(arms["control"],task,month,rev)
+                    assert urgent(exact(a))<=safe<=possible
+                    c["protectedMiss"]+=safe-urgent(exact(a))
+                    print("CHECK option",l,m,s,task,urgent(exact(a)),safe,possible)
                 c["insufficient"]+=7-all_facts
                 c["budget"]+=all_facts-possible
                 if (m,s)==("csv","catalog"):

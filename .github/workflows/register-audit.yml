@@ -56,6 +56,6 @@ jobs:
             sources+=("$HOME/$run.log,$sha,$round")
           done < experiments/register_check/draws
           test "${#sources[@]}" -eq 4
-          PYTHONPATH=experiments/registers:experiments/learned_receipts:experiments/understanding:experiments/continuity \
+          PYTHONPATH=experiments/registers:experiments/decision_frontier:experiments/learned_receipts:experiments/understanding:experiments/continuity \
             python -B -u experiments/register_check/outcomes.py "${sources[@]}"
           STOP
