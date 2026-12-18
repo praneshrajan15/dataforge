@@ -51,8 +51,11 @@ jobs:
             PATH="$RUNNER_TEMP/env/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
           pip install ./packages/reporting-engine ruff
           ruff check --isolated --no-cache --select E9,F experiments/register_check
+          sources=()
           while read -r run sha round; do
-            PYTHONPATH=experiments/registers:experiments/learned_receipts:experiments/understanding:experiments/continuity \
-              python -B -u experiments/register_check/outcomes.py "$HOME/$run.log,$sha,$round"
+            sources+=("$HOME/$run.log,$sha,$round")
           done < experiments/register_check/draws
+          test "${#sources[@]}" -eq 4
+          PYTHONPATH=experiments/registers:experiments/learned_receipts:experiments/understanding:experiments/continuity \
+            python -B -u experiments/register_check/outcomes.py "${sources[@]}"
           STOP
