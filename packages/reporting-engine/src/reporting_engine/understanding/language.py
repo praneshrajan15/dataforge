@@ -159,7 +159,7 @@ def resolve(
     if not masks or any(t != semantics[0] for t in semantics):
         return {"hold": "conflict"}, {}
     citations = [d["id"] for _, d, _, _ in current] + [p["id"] for p in findings_used]
-    rule = dict(grain=grain, masks=masks, since=since, citations=sorted(citations))
+    rule = {"grain": grain, "masks": masks, "since": since, "citations": sorted(citations)}
     return rule, {"key": key, "hit": False}
 
 
@@ -169,5 +169,5 @@ def separator(masks: list[str]) -> dict[str, Any]:
         return {}
     for i, (a, b, normal, gap) in enumerate(DOMAIN):
         if len({(int(v, 16) >> i) & 1 for v in masks}) > 1:
-            return dict(opened=a, present=b, ordinary=normal, interruption=gap)
+            return {"opened": a, "present": b, "ordinary": normal, "interruption": gap}
     raise ValueError("no distinction")

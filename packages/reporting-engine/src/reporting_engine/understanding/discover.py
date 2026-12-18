@@ -130,9 +130,12 @@ def _solve(
         routes = []
         for edges, route in paths:
             routes.append(route)
-            data = dict(
-                units=units, parents=parents, edges=[list(e) for e in sorted(edges)], end=x["end"]
-            )
+            data = {
+                "units": units,
+                "parents": parents,
+                "edges": [list(e) for e in sorted(edges)],
+                "end": x["end"],
+            }
             matches = _assignments(data)
             for links in matches:
                 if any(
@@ -196,16 +199,16 @@ def _solve(
             why.append("missing transfer evidence")
         if disputed and choices:
             why.append("budget exhausted" if not x["budget"] else "no guaranteed timely gain")
-        return dict(
-            rule=rule,
-            worlds=[w for w, _, _ in states],
-            claims=values,
-            learning=use,
-            fields=fields,
-            routes=routes,
-            distinction=separator(rule["masks"]),
-            unresolved=why,
-            evidence=digest({k: v for k, v in x.items() if k != "cases"}),
-        )
+        return {
+            "rule": rule,
+            "worlds": [w for w, _, _ in states],
+            "claims": values,
+            "learning": use,
+            "fields": fields,
+            "routes": routes,
+            "distinction": separator(rule["masks"]),
+            "unresolved": why,
+            "evidence": digest({k: v for k, v in x.items() if k != "cases"}),
+        }
     except (ValueError, TypeError, KeyError, IndexError):
         return {"hold": "unrecognized materials"}

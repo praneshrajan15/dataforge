@@ -63,16 +63,16 @@ def explain(
         else:
             state = "exact"
         deadline = ctx["publication"] + snapshot["decision_due" if k.startswith("prior") else "due"]
-        dispositions[k] = dict(
-            state=state,
-            due=deadline,
-            late=seen["at"] > deadline,
-            alternatives=[dict(value=v, world=witnesses[k][v]) for v in options],
-        )
-    return dict(
-        edition=ctx["rev"],
-        readers=receipt["readers"],
-        observed=seen["at"],
-        results=dispositions,
-        worlds=proof["worlds"],
-    )
+        dispositions[k] = {
+            "state": state,
+            "due": deadline,
+            "late": seen["at"] > deadline,
+            "alternatives": [{"value": v, "world": witnesses[k][v]} for v in options],
+        }
+    return {
+        "edition": ctx["rev"],
+        "readers": receipt["readers"],
+        "observed": seen["at"],
+        "results": dispositions,
+        "worlds": proof["worlds"],
+    }

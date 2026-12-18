@@ -116,17 +116,17 @@ def _current(
         _apply(x, o, item["reply"])
         x["now"] = t - doc["at"]
     require(0 <= x["now"] <= x["horizon"], "outside recovery window")
-    context = dict(
-        grant=pin,
-        edition=digest(doc),
-        reads=digest(history),
-        snapshot=digest(x),
-        rev=rev,
-        head=head,
-        at=t,
-        publication=doc["at"],
-        sequence=len(history),
-    )
+    context = {
+        "grant": pin,
+        "edition": digest(doc),
+        "reads": digest(history),
+        "snapshot": digest(x),
+        "rev": rev,
+        "head": head,
+        "at": t,
+        "publication": doc["at"],
+        "sequence": len(history),
+    }
     return grant, context, x
 
 
@@ -162,7 +162,9 @@ def _receive(
             == 1,
             "head regression",
         )
-    ticket = sign(key, dict(context=ctx, readers=readers, files=digest(files), proof=digest(proof)))
+    ticket = sign(
+        key, {"context": ctx, "readers": readers, "files": digest(files), "proof": digest(proof)}
+    )
     db.execute(
         "INSERT INTO archive VALUES(%s,%s,%s,%s)", (rev, Jsonb(ticket), Jsonb(proof), Jsonb(files))
     )
@@ -193,8 +195,12 @@ def _witness(
     )
     certify(x, proof)
     values = observe(files, grant["formats"])
-    cells: dict[str, Any] = dict(db.execute("SELECT metric,possible FROM facts WHERE rev=%s", (rev,)))
-    prior: dict[str, Any] = dict(db.execute("SELECT name,impact FROM decisions WHERE rev=%s", (rev,)))
+    cells: dict[str, Any] = dict(
+        db.execute("SELECT metric,possible FROM facts WHERE rev=%s", (rev,))
+    )
+    prior: dict[str, Any] = dict(
+        db.execute("SELECT name,impact FROM decisions WHERE rev=%s", (rev,))
+    )
     require(
         values == cells == proof["claims"]
         and prior == {k: values["prior" + k] for k, *_ in x["prior"]},
@@ -205,7 +211,9 @@ def _witness(
             db.execute("SELECT rev,value FROM dashboard").fetchone() == (rev, values),
             "stale dashboard",
         )
-    observation = sign(key, dict(ticket=digest(ticket), claims=values, prior=prior, at=ctx["at"]))
+    observation = sign(
+        key, {"ticket": digest(ticket), "claims": values, "prior": prior, "at": ctx["at"]}
+    )
     db.execute("INSERT INTO observed VALUES(%s,%s)", (rev, Jsonb(observation)))
     return observation
 
@@ -231,7 +239,13 @@ def operate(db: Database, request: dict[str, Any], key: Ed25519PrivateKey) -> di
         )
         packet = sign(
             key,
-            dict(edition=ctx["edition"], before=ctx["reads"], at=x["now"], id=o["id"], reply=reply),
+            {
+                "edition": ctx["edition"],
+                "before": ctx["reads"],
+                "at": x["now"],
+                "id": o["id"],
+                "reply": reply,
+            },
         )
         db.execute("INSERT INTO answers VALUES(%s,%s,%s)", (rev, ctx["sequence"], Jsonb(packet)))
         db.execute("UPDATE ticks SET t=t+%s", (o["delay"],))

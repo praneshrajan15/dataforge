@@ -29,17 +29,19 @@ def lineage(x: dict[str, Any]) -> dict[str, Any]:
             r"SELECT COUNT\(DISTINCT (\w+)\) FROM (\w+) WHERE (\w+) (.+)", d["text"]
         )
         if query:
-            history[d["id"]] = dict(
-                status="candidate",
-                source=query[2],
-                grain=query[1],
-                filter=[query[3], query[4]],
-                authority=False,
-            )
+            history[d["id"]] = {
+                "status": "candidate",
+                "source": query[2],
+                "grain": query[1],
+                "filter": [query[3], query[4]],
+                "authority": False,
+            }
         else:
-            history[d["id"]] = dict(status="advisory", text=d["text"], authority=False)
+            history[d["id"]] = {"status": "advisory", "text": d["text"], "authority": False}
     for paper in x.get("unverified", []):
-        history["raw/" + paper["id"]] = dict(
-            status="unverified issuer", authority=False, text=paper["text"]
-        )
+        history["raw/" + paper["id"]] = {
+            "status": "unverified issuer",
+            "authority": False,
+            "text": paper["text"],
+        }
     return history

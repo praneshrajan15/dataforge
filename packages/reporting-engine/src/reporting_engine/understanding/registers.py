@@ -30,12 +30,12 @@ def verify_directory(item: dict[str, Any], grant: dict[str, Any]) -> dict[str, A
         require(
             wire(part)
             == wire(
-                dict(
-                    issuer=issuer,
-                    index=index,
-                    closed=True,
-                    event=digest({k: v for k, v in item.items() if k != "seals"}),
-                )
+                {
+                    "issuer": issuer,
+                    "index": index,
+                    "closed": True,
+                    "event": digest({k: v for k, v in item.items() if k != "seals"}),
+                }
             ),
             "wrong issuer edition",
         )
@@ -211,7 +211,7 @@ def apply(
     x["budget"] -= 1
     if payload is None:
         require(entry["optional"], "required register unavailable")
-        x["acquired"][name] = dict(status="unavailable")
+        x["acquired"][name] = {"status": "unavailable"}
         return
     require(
         digest(payload) == entry["commit"]
@@ -221,13 +221,13 @@ def apply(
     )
     columns, *records = payload["grid"]
     require(columns == entry["headers"], "wrong extract")
-    x["acquired"][name] = dict(
-        status="verified",
-        commit=entry["commit"],
-        issuer=entry["issuer"],
-        where=entry["where"],
-        covered=sorted(covered),
-    )
+    x["acquired"][name] = {
+        "status": "verified",
+        "commit": entry["commit"],
+        "issuer": entry["issuer"],
+        "where": entry["where"],
+        "covered": sorted(covered),
+    }
     if kind == "journal":
         x["bindings"].update(join_journal(records, covered, parents))
         return
@@ -260,7 +260,12 @@ def apply(
             found.add((a, b))
             text = f"Finding under {entry['policy']}: opened {a} present {b} counted {c}."
             x["papers"].append(
-                dict(id=f"{name}_{a}{b}", issuer=entry["issuer"], at=entry["issued"], text=text)
+                {
+                    "id": f"{name}_{a}{b}",
+                    "issuer": entry["issuer"],
+                    "at": entry["issued"],
+                    "text": text,
+                }
             )
         require(found == covered, "missing ruling")
         # Issuance order is independent of acquisition order, including replacements.

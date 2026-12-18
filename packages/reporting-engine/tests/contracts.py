@@ -9,6 +9,7 @@ from reporting_engine.admission import admit
 from reporting_engine.discovery import infer
 from reporting_engine.ports import Installation, impact, read, sign, table
 from reporting_engine.services import inspect, render
+from reporting_engine.understanding.discover import solve
 
 check = TestCase()
 cut = "2025-07-01"
@@ -78,3 +79,40 @@ files["csv"] = files["csv"].replace("8,10","8,8")
 with check.assertRaises(ValueError):
     inspect(files,uncertain["values"])
 print("installed inference, authority, evidence, ambiguity and reader probes passed")
+
+# A current lookup can return a complete policy even when the underlying
+# archive had no mandate at activation. Preserve the original hold precisely.
+material = {
+    "recipient": "Group",
+    "period": 3,
+    "end": 31,
+    "menu": [],
+    "tables": {
+        "units": [["ticket", "branch", "admitted", "ended", "flag"], ["a", "A", 1, 34, 0]],
+        "origins": [["sender", "departed", "outcome"]],
+        "cases": [["opened", "present", "counted"]],
+    },
+    "registrar": "registrar",
+    "powers": {"Group": ["owner"]},
+    "papers": [
+        {"issuer": "registrar", "id": "seal", "text": "Roster sealed. Dispatch journal closed."},
+        {
+            "issuer": "owner",
+            "id": "book_rule",
+            "text": "Policy for Group from 3: count sites where present.",
+        },
+    ],
+    "directory": {"rules": {}},
+    "answers": {},
+    "prior": [],
+    "now": 0,
+    "budget": 2,
+}
+before = deepcopy(material)
+check.assertEqual(solve(material, {}), {"hold": "missing authority"})
+check.assertEqual(before, material)
+check.assertEqual(solve({**material, "directory": {}}, {})["claims"]["siteA"], [1])
+lab.db.execute.return_value.fetchone.return_value = None
+with check.assertRaisesRegex(ValueError, "missing required database record"):
+    lab.time("read")
+print("installed investigation preserved the missing mandate and rejected a missing clock")

@@ -114,12 +114,12 @@ def _coverage(x: dict[str, Any]) -> dict[str, Any]:
         },
         "inventory gap",
     )
-    schema: dict[str, list[Any]] = dict(
-        population=["entry", "head", "active"],
-        exception=["omit", "rescue", "all"],
-        gap=[99, 2, 0],
-        grain=["site", "unit"],
-    )
+    schema: dict[str, list[Any]] = {
+        "population": ["entry", "head", "active"],
+        "exception": ["omit", "rescue", "all"],
+        "gap": [99, 2, 0],
+        "grain": ["site", "unit"],
+    }
     policies = list(product(*schema.values()))
     for source in (x["policy"], x["glossary"]):
         for name, value in source.items():

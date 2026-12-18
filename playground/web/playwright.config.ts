@@ -4,6 +4,7 @@ const testUrl = process.env.DATAFORGE_PLAYGROUND_TEST_URL;
 
 export default defineConfig({
   testDir: "./e2e",
+  // The bundled documentation spec runs on both devices inside the tested container.
   // Three specs are excluded from the default run on purpose, all because they are
   // CPU-bound sweeps rather than functional flows, and this suite runs browser workers in
   // parallel.
@@ -22,7 +23,10 @@ export default defineConfig({
   // viewport the test itself overrides.
   //
   // Both accessibility specs run with `npm run test:a11y`.
-  testIgnore: /(density-throughput|a11y-sweep|a11y-structure)\.spec\.ts$/,
+  testIgnore: [
+    ...(process.env.DATAFORGE_DOCS_TEST ? [] : [/docs\.spec\.ts$/]),
+    /(density-throughput|a11y-sweep|a11y-structure)\.spec\.ts$/,
+  ],
   timeout: 60_000,
   fullyParallel: true,
   retries: process.env.CI ? 2 : 0,

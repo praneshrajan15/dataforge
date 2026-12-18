@@ -139,14 +139,19 @@ def plan(x: dict[str, Any], states: list[Any]) -> dict[str, Any]:
                 costs.extend(expense)
             else:
                 rank = sorted(losses, reverse=True), sorted(costs, reverse=True)
-                candidates.append((rank, dict(ask=ids[i], branches=branches)))
+                candidates.append((rank, {"ask": ids[i], "branches": branches}))
         return min(candidates, key=lambda c: c[0], default=None)
 
     solution = best((), root)
     if solution is None:
         raise ValueError("no admissible plan")
     rank, tree = solution
-    return dict(tree=tree, patterns=len(root), max_shortfall=rank[0][0], max_cost=rank[1][0][0])
+    return {
+        "tree": tree,
+        "patterns": len(root),
+        "max_shortfall": rank[0][0],
+        "max_cost": rank[1][0][0],
+    }
 
 
 def next_read(x: dict[str, Any], result: dict[str, Any]) -> str | None:

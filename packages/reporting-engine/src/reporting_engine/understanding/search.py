@@ -87,7 +87,10 @@ def choose(
         and o["delay"] < o["until"]
     }
     options.update(
-        {k: dict(cost=1, delay=1, until=3, uncertain=x["directory"][k]["optional"]) for k in books}
+        {
+            k: {"cost": 1, "delay": 1, "until": 3, "uncertain": x["directory"][k]["optional"]}
+            for k in books
+        }
     )
     names = sorted(options)
 
@@ -164,7 +167,7 @@ def choose(
                 rank, children[answer] = node
                 scores.extend(rank)
             else:
-                candidates.append((sorted(scores), dict(name=k, branches=children)))
+                candidates.append((sorted(scores), {"name": k, "branches": children}))
         # Compare all guaranteed outcomes before considering expense on any one branch.
         return max(
             candidates,

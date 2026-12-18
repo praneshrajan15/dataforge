@@ -2,15 +2,6 @@ name: Report recovery
 on:
   push:
     branches: [codex/report-recovery, codex/session-8-business-understanding, main]
-    paths:
-      - 'pyproject.toml'
-      - 'dataforge/cli/__init__.py'
-      - 'dataforge/engine/repair.py'
-      - 'dataforge/reports/**'
-      - 'dataforge/cli/report.py'
-      - 'tests/reports/**'
-      - 'services/reports/**'
-      - '.github/workflows/report-recovery.yml'
   workflow_dispatch:
 permissions:
   contents: read

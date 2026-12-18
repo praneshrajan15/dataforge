@@ -2,7 +2,6 @@ name: Playground container
 on:
   push:
     branches: [main, codex/session-8-business-understanding]
-    paths: ['playground/**', 'docs/**', 'dataforge/**', 'constitutions/**', 'pyproject.toml', '.github/workflows/playground-container.yml']
   pull_request:
     branches: [main]
   workflow_call:
@@ -56,8 +55,8 @@ jobs:
           curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:7860/api/health | \
             jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .build_sha == $sha'
           curl -fsS http://127.0.0.1:7860/ | jq -e '.status == "ok" and .frontend_hosting == "azure_container_app_same_origin"'
-          npx --no-install playwright test e2e/playground.spec.ts --project chromium --project mobile --workers 1 -g 'guardrail downloads an exact batch'
-          DATAFORGE_DOCS_TEST=1 npx --no-install playwright test e2e/docs.spec.ts --project chromium --workers 1
+          npx --no-install playwright test e2e/playground.spec.ts --project chromium --project mobile --workers 1 --retries=0 -g 'guardrail downloads an exact batch'
+          DATAFORGE_DOCS_TEST=1 npx --no-install playwright test e2e/docs.spec.ts --project chromium --project mobile --workers 1 --retries=0
           OFFLINE
       - if: failure()
         run: docker logs playground

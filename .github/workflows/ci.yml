@@ -20,7 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -83,9 +82,9 @@ jobs:
               check python scripts/ci/mutate_attestation.py
               check python scripts/ci/mutate_adversarial_corpus.py ;;
             editions)
-              check ruff check dataforge-mcp packages/dataforge-*
-              check ruff format --check dataforge-mcp packages/dataforge-*
-              check mypy --strict dataforge-mcp/dataforge_mcp packages/dataforge-evals/dataforge_evals packages/dataforge-dbt/dataforge_dbt packages/dataforge-agent-patterns/src/dataforge_agent_patterns
+              check ruff check dataforge-mcp packages/dataforge-* packages/reporting-engine/src
+              check ruff format --check dataforge-mcp packages/dataforge-* packages/reporting-engine/src
+              check mypy --strict dataforge-mcp/dataforge_mcp packages/dataforge-evals/dataforge_evals packages/dataforge-dbt/dataforge_dbt packages/dataforge-agent-patterns/src/dataforge_agent_patterns packages/reporting-engine/src
               for name in dataforge-mcp packages/dataforge-{evals,agent-patterns,dbt}; do
                 pushd "$name"
                 if [[ "$name" == dataforge-mcp ]]; then
@@ -103,6 +102,7 @@ jobs:
               check python -m pytest tests/benchmarks/ -o 'python_files=bench_*.py' -n 0 --benchmark-only -p no:cacheprovider -q
               check python scripts/perf/measure_verifier_work.py --check ;;
             contracts)
+              check python -I scripts/ci/check_workflows.py
               check python scripts/ci/test_map_coverage.py --check
               check make gate-population
               check make claim-coverage

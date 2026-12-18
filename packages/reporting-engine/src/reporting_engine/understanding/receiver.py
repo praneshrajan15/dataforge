@@ -37,7 +37,12 @@ def dependencies(
         finding = re.fullmatch(r"Finding under (\w+): .+", line)
         if finding and finding[1] not in selected:
             continue
-        if line.startswith("Withdraw ") and line.endswith(".") and line[9:-1] not in selected and any(p["id"] == line[9:-1] for p in papers):
+        if (
+            line.startswith("Withdraw ")
+            and line.endswith(".")
+            and line[9:-1] not in selected
+            and any(p["id"] == line[9:-1] for p in papers)
+        ):
             continue
         m = re.fullmatch(r"(?:Policy|Precedent) for (\w+) from (\d+): .+", line)
         scope = re.match(r"^(?:Policy|Precedent) for (\w+)(?: |:)", line)
@@ -94,7 +99,7 @@ def inventory(
         (pointer,) = required(
             db.execute("SELECT pointer FROM catalog WHERE id='offline'").fetchone()
         )
-        require(read(pointer, grant["publisher"]) == dict(head=head, grant=pin), "stale catalog")
+        require(read(pointer, grant["publisher"]) == {"head": head, "grant": pin}, "stale catalog")
     else:
         require(grant["start"] == "supplied", "unsupported path")
     return rev, head, sources, papers, directories
@@ -232,7 +237,12 @@ def observe_once(
         )
         require(rows == actual, "physical reader changed")
     require(wire(actual) == wire(proof["claims"]), "reader mismatch")
-    receipt = dict(task=task, ticket=digest(ticket), formats=grant["formats"], claims=actual)
+    receipt = {
+        "task": task,
+        "ticket": digest(ticket),
+        "formats": grant["formats"],
+        "claims": actual,
+    }
     saved = db.execute("SELECT ticket FROM observed WHERE task=%s", (task,)).fetchone()
     if saved:
         require(read(saved[0], grant["observer"]) == receipt, "receipt changed")
@@ -293,25 +303,25 @@ def transact(db: Database, request: dict[str, Any]) -> dict[str, Any] | list[str
             if observed:
                 require(
                     read(observed[0], grant["observer"])
-                    == dict(
-                        task=label,
-                        ticket=digest(ticket),
-                        formats=grant["formats"],
-                        claims=proof["claims"],
-                    ),
+                    == {
+                        "task": label,
+                        "ticket": digest(ticket),
+                        "formats": grant["formats"],
+                        "claims": proof["claims"],
+                    },
                     "stale witness",
                 )
             reports.append(
                 [
                     ticket,
                     proof,
-                    dict(
-                        witnesses=witnesses,
-                        missing=missing,
-                        history=lineage(x),
-                        observed=bool(observed),
-                        terms=[d for d in x["papers"] if d["id"] in proof["rule"]["citations"]],
-                    ),
+                    {
+                        "witnesses": witnesses,
+                        "missing": missing,
+                        "history": lineage(x),
+                        "observed": bool(observed),
+                        "terms": [d for d in x["papers"] if d["id"] in proof["rule"]["citations"]],
+                    },
                 ]
             )
         return {"editions": reports, "papers": papers}
@@ -338,17 +348,17 @@ def transact(db: Database, request: dict[str, Any]) -> dict[str, Any] | list[str
         raise ValueError("duplicate or no obligation")
     party, month, basis, previous = pending[task]
     x, offers, allowed = snapshot(db, grant, sources, papers, now, party, month, task, directories)
-    context = dict(
-        head=head,
-        db=grant["db"],
-        task=task,
-        previous=digest(previous),
-        evidence=digest(x),
-        cache=digest(cache),
-        edit=edit,
-    )
+    context = {
+        "head": head,
+        "db": grant["db"],
+        "task": task,
+        "previous": digest(previous),
+        "evidence": digest(x),
+        "cache": digest(cache),
+        "edit": edit,
+    }
     if action == "snapshot":
-        return dict(context=context, input=x, memory=cache)
+        return {"context": context, "input": x, "memory": cache}
     require(request["context"] == context and not edit, "stale proposal or protected edit")
     if action == "ask":
         name = request["id"]
@@ -376,7 +386,9 @@ def transact(db: Database, request: dict[str, Any]) -> dict[str, Any] | list[str
         if name in allowed:
             reply = json.loads(reply)
             registers.apply(x, name, reply, allowed)
-        packet = seal(dict(task=task, id=name, reply=reply, before=before, db=grant["db"]))
+        packet = seal(
+            {"task": task, "id": name, "reply": reply, "before": before, "db": grant["db"]}
+        )
         db.execute("INSERT INTO answers VALUES(%s,%s,%s)", (task, seq, Jsonb(packet)))
         return packet
     effect = "correct" if previous else "issue"
@@ -396,20 +408,20 @@ def transact(db: Database, request: dict[str, Any]) -> dict[str, Any] | list[str
     files = render(proof["claims"], grant["formats"])
     require(observe(files, grant["formats"]) == proof["claims"], "invalid rendering")
     ticket = seal(
-        dict(
-            task=task,
-            key=f"{party}/{month}",
-            rev=rev,
-            action=effect,
-            basis=basis,
-            grant=pin,
-            previous=digest(previous),
-            proof=digest(proof),
-            files=digest(files),
-            head=head,
-            at=now + x["now"],
-            evidence=proof["evidence"],
-        )
+        {
+            "task": task,
+            "key": f"{party}/{month}",
+            "rev": rev,
+            "action": effect,
+            "basis": basis,
+            "grant": pin,
+            "previous": digest(previous),
+            "proof": digest(proof),
+            "files": digest(files),
+            "head": head,
+            "at": now + x["now"],
+            "evidence": proof["evidence"],
+        }
     )
     db.execute(
         "INSERT INTO archive VALUES(%s,%s,%s,%s)", (task, Jsonb(ticket), Jsonb(proof), Jsonb(files))

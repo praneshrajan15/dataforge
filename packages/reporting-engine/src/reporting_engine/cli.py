@@ -25,7 +25,7 @@ def operate(
             material = json.loads(line)
             proposal = solve(material["input"], material["memory"])
             if action == "v2-discover":
-                return dict(proposal=proposal, history=lineage(material["input"]))
+                return {"proposal": proposal, "history": lineage(material["input"])}
             if once:
                 return proposal
             print(json.dumps(proposal), flush=True)

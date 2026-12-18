@@ -2,7 +2,6 @@ name: Offline browser integration
 on:
   push:
     branches: [main, codex/session-8-business-understanding]
-    paths: [playground/web/**, .github/workflows/web.yml, dataforge/domain/**, docs/**]
   pull_request:
     branches: [main]
 permissions:

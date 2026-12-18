@@ -59,7 +59,7 @@ def _inventory(docs: list[dict[str, Any]]) -> tuple[str, tuple[Any, ...], list[d
             raise ValueError(
                 "Owner review required for an unsupported invoice clause or attachment"
             )
-        fragments.append(dict(id=doc["id"], fragment=1, text=text, supports=[role]))
+        fragments.append({"id": doc["id"], "fragment": 1, "text": text, "supports": [role]})
     require(len(dates) == 1 and len(clocks) <= 1, "missing or contradictory invoice terms")
     return dates.pop(), tuple(sorted(clocks)) or _CLOCKS, fragments
 
@@ -87,7 +87,7 @@ def _schemas(rows: list[dict[str, Any]]) -> Iterator[tuple[dict[str, str], dict[
     ):
         names = (key, first, last, g, r, flag)
         if len(set(names)) == 6 and all(row[first] <= row[last] for row in rows):
-            yield dict(zip(_ROLES, names, strict=True)), dict(gross=gross, reserve=reserve)
+            yield dict(zip(_ROLES, names, strict=True)), {"gross": gross, "reserve": reserve}
 
 
 def _coefficients(clock: str, sign: int, waived: bool) -> list[int]:

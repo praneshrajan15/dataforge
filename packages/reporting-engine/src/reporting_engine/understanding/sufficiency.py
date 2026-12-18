@@ -27,13 +27,13 @@ def distinguish(
     for source in sources:
         vector = tuple(m.get(source) for m in links)
         if len(set(vector)) > 1:
-            questions.append(dict(successorOf=source))
+            questions.append({"successorOf": source})
             vectors.append(vector)
     if len({mask for mask, _ in worlds}) > 1:
         for a, b in product((0, 1), repeat=2):
             vector = tuple((int(mask, 16) >> (132 * a + 66 * b)) & 1 for mask, _ in worlds)
             if len(set(vector)) > 1:
-                questions.append(dict(opened=a, present=b))
+                questions.append({"opened": a, "present": b})
                 vectors.append(vector)
     require(len(questions) <= 7, "outside record bound")
 
@@ -55,11 +55,11 @@ def distinguish(
     for n in range(len(questions) + 1):
         for subset in combinations(range(len(questions)), n):
             if not disagreement([vectors[i] for i in subset]):
-                return dict(
-                    metrics=ordered_metrics,
-                    proposed=[questions[i] for i in subset],
-                    indistinguishable=disagreement(existing),
-                )
+                return {
+                    "metrics": ordered_metrics,
+                    "proposed": [questions[i] for i in subset],
+                    "indistinguishable": disagreement(existing),
+                }
     raise ValueError("no sufficient observation basis")
 
 
@@ -91,13 +91,13 @@ def questions(
     for u in sorted(starts):
         # Only actual gaps can change the truth of a cumulative interval test.
         for limit in sorted({a[u] for a in age if u in a and a[u] < 32}):
-            add(dict(unit=u, maximumBreak=limit), (a.get(u, 32) <= limit for a in age))
+            add({"unit": u, "maximumBreak": limit}, (a.get(u, 32) <= limit for a in age))
     for a, b in product((0, 1), repeat=2):
-        add(dict(opened=a, present=b), (int(m, 16) >> (132 * a + 66 * b) & 1 for m, _ in worlds))
+        add({"opened": a, "present": b}, (int(m, 16) >> (132 * a + 66 * b) & 1 for m, _ in worlds))
     result = {}
     for budget in (1, 2):
         best = (0, 0, 0)
-        answer = dict(questions=[], certain=[], minimum=0)
+        answer = {"questions": [], "certain": [], "minimum": 0}
         for size in range(1, budget + 1):
             for vectors in combinations(tests, size):
                 grouped: dict[tuple[int, ...], set[tuple[str, int]]] = {}
@@ -111,8 +111,10 @@ def questions(
                 score = (len(stable), minimum, -size)
                 if score > best:
                     best = score
-                    answer = dict(
-                        questions=[tests[v] for v in vectors], certain=stable, minimum=minimum
-                    )
+                    answer = {
+                        "questions": [tests[v] for v in vectors],
+                        "certain": stable,
+                        "minimum": minimum,
+                    }
         result[str(budget)] = answer
     return result

@@ -127,12 +127,12 @@ def _scope(x: dict[str, Any], cases: list[Any]) -> tuple[Any, ...]:
         masks[0] and all(m == masks[0] for m in masks) and len({a[2] for a in current}) == 1,
         "contradiction",
     )
-    rule = dict(
-        grain=current[0][2],
-        masks=masks[0],
-        since=since,
-        citations=sorted([*selected, *(p["id"] for p in attachments)]),
-    )
+    rule = {
+        "grain": current[0][2],
+        "masks": masks[0],
+        "since": since,
+        "citations": sorted([*selected, *(p["id"] for p in attachments)]),
+    }
     key = [x["powers"], x["recipient"], current, cases]
     if attachments:
         key.append(attachments)
@@ -203,7 +203,10 @@ def _paths(
                 break
             else:
                 if set(relation) <= {r[0] for r in units}:
-                    yield [list(item) for item in plan], [[p, u] for u, origins in relation.items() for p in origins]
+                    yield (
+                        [list(item) for item in plan],
+                        [[p, u] for u, origins in relation.items() for p in origins],
+                    )
 
 
 def certify(
@@ -261,7 +264,7 @@ def certify(
     predicates = [(tests[k], a == "yes") for k, a in x["answers"].items() if a != "unknown"]
     for plan, edges in _paths(x, units, parents, bridges):
         plans.append(wire(plan))
-        data = dict(units=units, parents=parents, end=x["end"], edges=edges)
+        data = {"units": units, "parents": parents, "end": x["end"], "edges": edges}
         for assignment in _match(data, predicates):
             if any(
                 {u: p for p, u in assignment}.get(k) != v for k, v in x.get("bindings", {}).items()
@@ -362,13 +365,13 @@ def examples(proof: dict[str, Any], values: dict[bytes, dict[str, Any]]) -> dict
                 size = len(diff) + len(bits)
                 if best is None or size < best:
                     best = size
-                    witness = dict(
-                        worlds=[i, j],
-                        results=[rows[i][metric], rows[j][metric]],
-                        differingTransfers=diff,
-                        differingOpeningPresence=bits,
-                    )
+                    witness = {
+                        "worlds": [i, j],
+                        "results": [rows[i][metric], rows[j][metric]],
+                        "differingTransfers": diff,
+                        "differingOpeningPresence": bits,
+                    }
             if best == 1:
                 break
-        out[metric] = dict(byValue=by_value, closest=witness)
+        out[metric] = {"byValue": by_value, "closest": witness}
     return out
