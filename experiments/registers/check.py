@@ -28,6 +28,18 @@ def reduce_rows(rows,ledger,rev,month,entry,payload):
     assert head==entry["headers"]
     if month<5:
         units=records(ledger["wave"],ledger["seed"],month,"fragment")[0]["units"]
+        if ledger["wave"]==2:
+            axis,sites=entry["where"]
+            assert axis=="venue" and entry["policy"] is None
+            domain={u for u,s,*_ in units if s in sites}
+            left,=[g for g in data if "serial" in g[0]]
+            right,=[g for g in data if "previous" in g[0]]
+            i=left[0].index("serial")
+            j=right[0].index("previous")
+            assert {row[i] for row in left[1:]}==domain and len(left)==1+len(domain)
+            observed={(r[j],l[i]) for l in left[1:] for r in right[1:] if l[1-i]==r[1-j]}
+            assert len(observed)==len(right)-1==sum(l[1-i] is not None for l in left[1:])
+            return [(w,r) for w,r in rows if {(p,u) for p,u in w[1] if u in domain}==observed]
         axis,lo,hi=entry["where"]
         assert axis=="began" and entry["policy"] is None
         domain={r[0] for r in units if lo<=r[2]<=hi}

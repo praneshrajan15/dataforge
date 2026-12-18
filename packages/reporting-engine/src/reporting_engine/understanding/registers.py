@@ -56,11 +56,19 @@ def prepare(x, entries, raw):
             continue
         cols = d["headers"]
         if d["issuer"]==x["registrar"] and d["policy"] is None:
-            require(sorted(cols) in (["previous","serial"],["origin","ticket"]), "register layout")
-            axis,lo,hi=d["where"]
-            require(axis=="began" and type(lo) is type(hi) is int and lo<=hi,"incomplete slice")
-            covered={u for u,_,a,_,_ in units if lo<=a<=hi}
-            kind="transfer"
+            if d["where"][0]=="venue":
+                _,sites=d["where"]
+                require(sorted(cols)==["folio","previous","reference","serial"] and
+                        isinstance(sites,list) and len(sites)==len(set(sites))
+                        and set(sites)<={r[1] for r in units},"invalid station book")
+                covered={r[0] for r in units if r[1] in sites}
+                kind="journal"
+            else:
+                require(sorted(cols) in (["previous","serial"],["origin","ticket"]), "register layout")
+                axis,lo,hi=d["where"]
+                require(axis=="began" and type(lo) is type(hi) is int and lo<=hi,"incomplete slice")
+                covered={u for u,_,a,_,_ in units if lo<=a<=hi}
+                kind="transfer"
         elif d["issuer"] in x["powers"][x["recipient"]] and d["policy"] in rule["citations"]:
             policy,=[p for p in x["papers"] if p["id"]==d["policy"]]
             if (policy["issuer"]!=d["issuer"] or policy["at"]>d["issued"] or
@@ -83,6 +91,35 @@ def prepare(x, entries, raw):
     return allowed
 
 
+def join_journal(parts, covered, parents):
+    """Reconcile both halves by receipt identity. A missing row cannot establish absence."""
+    units={}
+    departures={}
+    seen=set()
+    for labels,*rows in parts:
+        schema=tuple(sorted(labels))
+        require(schema in (("reference","serial"),("folio","previous")) and schema not in seen
+                and len(rows)<=len(covered), "ambiguous journal")
+        seen.add(schema)
+        for cells in rows:
+            row=dict(zip(labels,cells,strict=True))
+            if "serial" in row:
+                u=row["serial"]
+                require(u in covered and u not in units,"duplicate or foreign registration")
+                token=units[u]=row["reference"]
+                require(token is None or (type(token) is str and token),"invalid registration")
+            else:
+                token=row["folio"]
+                require(type(token) is str and token and token not in departures
+                        and row["previous"] in parents,"invalid departure")
+                departures[token]=row["previous"]
+    references=[v for v in units.values() if v is not None]
+    require(len(seen)==2 and units.keys()==covered and len(references)==len(set(references))
+            and set(references)==departures.keys() and len(set(departures.values()))==len(departures),
+            "incomplete journal")
+    return {u:departures.get(ref) for u,ref in units.items()}
+
+
 def apply(x, name, payload, allowed):
     """Open one salted commitment. A missing read proves nothing, a closed empty slice can."""
     kind,covered,parents=allowed[name]
@@ -98,10 +135,14 @@ def apply(x, name, payload, allowed):
     require(digest(payload)==entry["commit"] and set(payload)=={"grid","salt"}
             and re.fullmatch("[a-f0-9]{32}",payload["salt"]), "substituted extract")
     columns,*records=payload["grid"]
-    require(columns==entry["headers"] and len(records)<=len(covered),"wrong extract")
-    rows=[dict(zip(columns,row,strict=True)) for row in records]
+    require(columns==entry["headers"],"wrong extract")
     x["acquired"][name]=dict(status="verified",commit=entry["commit"],issuer=entry["issuer"],
                               where=entry["where"],covered=sorted(covered))
+    if kind=="journal":
+        x["bindings"].update(join_journal(records,covered,parents))
+        return
+    require(len(records)<=len(covered),"too many rows")
+    rows=[dict(zip(columns,row,strict=True)) for row in records]
     if kind=="transfer":
         links={}
         for row in rows:
@@ -110,6 +151,7 @@ def apply(x, name, payload, allowed):
             require(unit in covered and unit not in links and predecessor in parents,
                     "unscoped transfer")
             links[unit]=predecessor
+        require(len(set(links.values()))==len(links),"repeated predecessor")
         x["bindings"].update({u:links.get(u) for u in covered})
     else:
         found=set()

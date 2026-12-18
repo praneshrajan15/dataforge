@@ -40,6 +40,10 @@ def columns(x,worlds,units,rule):
             continue
         labels=sorted(d["headers"])
         if (d["issuer"]==x["registrar"] and d["policy"] is None
+                and labels==["folio","previous","reference","serial"] and d["where"][0]=="venue"):
+            target={unit[0] for unit in units if unit[1] in d["where"][1]}
+            series=[frozenset(pair for pair in pairs if pair[1] in target) for _,pairs in worlds]
+        elif (d["issuer"]==x["registrar"] and d["policy"] is None
                 and labels in (["previous","serial"],["origin","ticket"])):
             axis,first,last=d["where"]
             focus={u for u,_,t,_,_ in units if first<=t<=last}
@@ -104,7 +108,9 @@ def prefer(x,worlds,units,rule,actual):
             if all(records_in_branch):
                 records.append((sorted(s for rank,_ in records_in_branch for s in rank),
                                 {k:v for _,routes in records_in_branch for k,v in routes.items()}))
-        return max(records,key=lambda r:r[0],default=None)
+        def rank_choices(record):
+            return [sorted(v[j] for v in record[0]) for j in range(4)]
+        return max(records,key=rank_choices,default=None)
 
     routes=select(list(outcomes),(),0,0)[1]
     prefix=dict(x["answers"])

@@ -41,6 +41,6 @@ psql -X -v ON_ERROR_STOP=1 -d postgres -c 'CREATE ROLE observer LOGIN; CREATE RO
 export PYTHONPATH=experiments/decision_frontier:experiments/learned_receipts:experiments/understanding:experiments/continuity
 if [ "$1" = probe ]; then
   python -B -u experiments/registers/probe.py
-  set -- practice 1 csv catalog interrupted
+  set -- practice 2 csv catalog interrupted
 fi
 python -B -u experiments/registers/lab.py "$@"

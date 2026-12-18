@@ -16,6 +16,11 @@ def partitions(x, units, rule):
             continue
         fields=set(d["headers"])
         where=d["where"]
+        if (d["issuer"]==x["registrar"] and d["policy"] is None and where[0]=="venue"
+                and fields=={"serial","reference","folio","previous"}):
+            keys=sorted(u for u,s,*_ in units if s in where[1])
+            if keys:
+                yield name,("links",keys)
         if (d["issuer"]==x["registrar"] and d["policy"] is None and
                 fields in ({"serial","previous"},{"ticket","origin"}) and where[0]=="began"):
             keys=sorted(u for u,_,t,_,_ in units if where[1]<=t<=where[2])
@@ -110,7 +115,9 @@ def choose(x, pool, units, rule, current):
                 scores.extend(rank)
             else:
                 candidates.append((sorted(scores),dict(name=k,branches=children)))
-        return max(candidates,key=lambda c:c[0],default=None)
+        # Compare all guaranteed outcomes before considering expense on any one branch.
+        return max(candidates,key=lambda c:tuple(sorted(col) for col in zip(*c[0],strict=True)),
+                   default=None)
 
     _,tree=visit(vectors,set(),0,0)
     received=dict(x["answers"])

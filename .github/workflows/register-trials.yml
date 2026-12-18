@@ -32,6 +32,10 @@ jobs:
             round=1
             seed=dcb78089bc5d89a7
             echo 'REPLAY original assignments'
+          elif [[ "$round" = maintenance ]]; then
+            round=1
+            seed=6996623a4ec6d049
+            echo 'REPLAY renewal maintenance'
           fi
           [[ "$round" = 1 || "$round" = 2 ]]
           echo "DRAW $GITHUB_SHA $round $seed"

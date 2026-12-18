@@ -40,13 +40,32 @@ def library(spec,rev):
             days=sorted({r[2] for r in grid["units"]})
             divide=days[rng.randrange(len(days)-1)]
             ranges=[["began",days[0],divide],["began",divide+1,days[-1]]]
+            if wave==2:
+                sites=sorted({u[1] for u in grid["units"]})
+                rng.shuffle(sites)
+                ranges=[["venue",sites[::2]],["venue",sites[1::2]]]
         else:
             ranges=[["opened" if wave==1 else "present",i] for i in (0,1)]
         for part,where in enumerate(ranges):
             def identifier():
                 return "book_"+format(rng.getrandbits(48),"012x")
             key=identifier()
-            if registrar:
+            if registrar and wave==2:
+                targets=[u for u,s,*_ in grid["units"] if s in where[1]]
+                hidden=Random(f"rows/{seed}/{month}/{part}")
+                receipts={u:format(hidden.getrandbits(64),"016x") for p,u in links if u in targets}
+                first=[[u,receipts.get(u)] for u in targets]
+                second=[[receipts[u],p] for p,u in links if u in targets]
+
+                def sheet(cols,lines):
+                    hidden.shuffle(lines)
+                    step=rng.choice((-1,1))
+                    return [r[::step] for r in [cols,*lines]]
+
+                tables=[sheet(["serial","reference"],first),sheet(["folio","previous"],second)]
+                rng.shuffle(tables)
+                cells=[tables[0][0]+tables[1][0],*tables]
+            elif registrar:
                 names=["ticket","origin"] if wave==1 else ["serial","previous"]
                 targets={u for u,_,t,_,_ in grid["units"] if where[1]<=t<=where[2]}
                 rows=[[u,p] for p,u in links if u in targets]
@@ -59,8 +78,9 @@ def library(spec,rev):
                         if part==0 and rev==9 and a!=b:
                             value=1-value
                         rows.append([a,b,value])
-            perm=rng.sample(range(len(names)),len(names))
-            cells=[[row[j] for j in perm] for row in [names,*rows]]
+            if wave!=2 or not registrar:
+                perm=rng.sample(range(len(names)),len(names))
+                cells=[[row[j] for j in perm] for row in [names,*rows]]
             payload=dict(grid=cells,salt=format(rng.getrandbits(128),"032x"))
             limited=spec["supply"]=="interrupted"
             entry=dict(id=key,policy=None if registrar else "D",basis=basis,

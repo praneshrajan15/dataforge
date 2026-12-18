@@ -3,6 +3,24 @@ from reporting_engine.ports import HOME, digest, read
 from materials import issues, paper, raw
 from paired import install
 from trial import call, emit, issue, service
+from reporting_engine.understanding.registers import join_journal
+
+
+def negative_controls():
+    left=[["reference","serial"],["f","u"],[None,"v"]]
+    right=[["previous","folio"],["p","f"]]
+    def decode(parts):
+        return join_journal(parts,{"u","v"},{"p","q"})
+    assert decode([right,left])=={"u":"p","v":None}
+    for parts in ([left[:-1],right],[left,right[:1]],[left,left],[left],
+                  [left,right+[["q","f"]]],[left+[["g","w"]],right],
+                  [left,right+[["q","g"]]],[left[:-1]+[["f","v"]],right]):
+        try:
+            decode(parts)
+        except ValueError:
+            continue
+        raise AssertionError("invalid journal accepted")
+    print("GATE eight malformed journals refused")
 
 
 def probe():
@@ -35,4 +53,5 @@ def probe():
 
 
 if __name__=="__main__":
+    negative_controls()
     probe()
