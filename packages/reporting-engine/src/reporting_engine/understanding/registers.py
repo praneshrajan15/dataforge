@@ -8,7 +8,7 @@ from ..ports import digest, read, require, wire
 from .admission import _inventory, _scope
 
 
-def verify_directory(item, grant):
+def verify_directory(item: dict, grant: dict) -> dict:
     """Every designated issuer signs its entire current inventory, including withdrawals."""
     keys = grant["registers"]
     issuers = {grant["registrar"]} | {p for names in grant["powers"].values() for p in names}
@@ -37,11 +37,12 @@ def verify_directory(item, grant):
     return records
 
 
-def scope(entries, party, month):
+def scope(entries: dict, party: str, month: int) -> dict:
+    """Return the candidate inventory for only the current recipient and period."""
     return {k:d for k,d in entries.items() if (d["recipient"],d["month"])==(party,month)}
 
 
-def prepare(x, entries, raw):
+def prepare(x: dict, entries: dict, raw: str) -> dict:
     """Keep unqualified candidates visible for inspection, but never grant their reads."""
     units, parents, cases, _, _ = _inventory(x)
     rule, _ = _scope(x,cases)
@@ -91,7 +92,7 @@ def prepare(x, entries, raw):
     return allowed
 
 
-def join_journal(parts, covered, parents):
+def join_journal(parts: list, covered: set, parents: set) -> dict:
     """Reconcile both halves by receipt identity. A missing row cannot establish absence."""
     units={}
     departures={}
@@ -120,7 +121,7 @@ def join_journal(parts, covered, parents):
     return {u:departures.get(ref) for u,ref in units.items()}
 
 
-def apply(x, name, payload, allowed):
+def apply(x: dict, name: str, payload: dict | None, allowed: dict) -> None:
     """Open one salted commitment. A missing read proves nothing, a closed empty slice can."""
     kind,covered,parents=allowed[name]
     entry=x["directory"][name]

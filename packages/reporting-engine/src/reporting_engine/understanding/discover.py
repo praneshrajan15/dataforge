@@ -86,8 +86,12 @@ def _row(rule, mask, data, links):
     return row
 
 
-def solve(x: dict, memory: dict, *, _initial=False) -> dict:
+def solve(x: dict, memory: dict) -> dict:
     """Return a request, a precise hold or a checkable proof for one obligation."""
+    return _solve(x,memory)
+
+
+def _solve(x: dict, memory: dict, *, _initial: bool=False) -> dict | tuple:
     try:
         if len(x["menu"])>6 or len(x["tables"])>6:
             return {"hold":"computational limit"}
@@ -139,7 +143,7 @@ def solve(x: dict, memory: dict, *, _initial=False) -> dict:
             from .search import choose
             start=dict(x,answers={},bindings={},acquired={},now=0,budget=2,
                        papers=[p for p in x["papers"] if not p["id"].startswith("book_")])
-            pool,original,policy=solve(start,memory,_initial=True)
+            pool,original,policy=_solve(start,memory,_initial=True)
             ask=choose(x,pool,original,policy,states[0])
         elif "objective" in x:
             from .investigation import next_read, plan

@@ -1,6 +1,7 @@
 """Discover informative register partitions and plan reads against all compatible replies."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import lru_cache
 from itertools import product
 
@@ -8,7 +9,8 @@ from ..ports import require
 from .investigation import plan
 
 
-def partitions(x, units, rule):
+def partitions(x: dict, units: list, rule: dict) -> Iterator[tuple[str,tuple[str,list]]]:
+    """Identify the observable partition each candidate could disclose."""
     for name,d in x["directory"].items():
         if (d["origin"] is not None or not d["complete"] or d["state"]!="current"
                 or d["basis"]!=x["source"] or d["issued"]>x["asof"]
@@ -35,7 +37,7 @@ def partitions(x, units, rule):
                                     if (a if where[0]=="opened" else b)==where[1]])
 
 
-def choose(x, pool, units, rule, current):
+def choose(x: dict, pool: list, units: list, rule: dict, current: list) -> str | None:
     """Preserve every key the older protected planner can settle on the same response."""
     books=dict(partitions(x,units,rule))
     options={o["id"]:o for o in x["menu"] if o["purpose"]=="report" and
