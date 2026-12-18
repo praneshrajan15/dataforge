@@ -28,7 +28,7 @@ import { describe, expect, it } from "vitest";
 const webRoot = process.cwd();
 const repoRoot = resolve(webRoot, "..", "..");
 const manifestPath = resolve(webRoot, "package.json");
-const workflowPath = resolve(repoRoot, ".github", "workflows", "ci.yml");
+const workflowPath = resolve(repoRoot, ".github", "workflows", "web.yml");
 
 const manifestSource = readFileSync(manifestPath, "utf8");
 const manifest = JSON.parse(manifestSource);
@@ -133,31 +133,32 @@ describe("package.json", () => {
   });
 });
 
-describe("CI invokes the gates the manifest declares", () => {  const workflow = readFileSync(workflowPath, "utf8");
+describe("CI invokes the gates the manifest declares", () => {
+  const workflow = readFileSync(workflowPath, "utf8");
   const invoked = new Set(
-    [...workflow.matchAll(/npm --prefix playground\/web run ([\w:-]+)/g)].map(
-      (match) => match[1],
-    ),
+    [...workflow.matchAll(/npm run ([\w:-]+)/g)].map((match) => match[1]),
   );
 
-  it("references only scripts that exist, so a rename cannot silently drop a gate", () => {
+  it("executes every browser suite from the web project", () => {
+    expect(workflow).toContain("working-directory: playground/web");
+    expect(workflow).toContain("suite: [contracts, integration, accessibility, performance]");
     for (const script of invoked) {
-      expect(manifest.scripts, `ci.yml runs "${script}"`).toHaveProperty(script);
+      expect(manifest.scripts, `web.yml runs "${script}"`).toHaveProperty(script);
     }
   });
 
-  it.each(["test", "test:a11y", "perf:density"])(
-    "invokes %s, which was previously declared but never run",
-    (script) => {
-      expect(invoked.has(script)).toBe(true);
-    },
-  );
+  it.each([
+    "build", "test:unit", "test:e2e", "audit:quantitative:mutants",
+    "audit:perceptual:mutants", "test:a11y", "perf:density",
+  ])("invokes %s as a required check", (script) => {
+    expect(invoked.has(script)).toBe(true);
+  });
 });
 
 /**
  * Playwright configs must not share a preview port.
  *
- * CI runs `test`, `test:a11y` and `perf:density` as three sequential steps, and
+ * CI runs `test:e2e`, `test:a11y` and `perf:density` as separate jobs, and
  * `reuseExistingServer` is false under CI, so each starts its own preview server. While all
  * three declared port 4173, a lagging teardown from one step would make the next fail with
  * "port already in use". Nothing compared the configs, which is why the collision was
