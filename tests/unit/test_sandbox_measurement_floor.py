@@ -38,6 +38,7 @@ _DOC = _REPO / "docs" / "automation" / "README.md"
 #: reason. Derived membership answers "does this need installs"; it cannot answer "is this
 #: safe to run unattended", which is a judgement about side effects.
 _UNSAFE_UNATTENDED = {
+    "dependency_inventory.py": "queries PyPI and writes the hosted advisory inventory",
     "mutate_adversarial_corpus.py": "rewrites the adversarial corpus",
     "mutate_autoapply_guards.py": "mutates product source in place",
     "mutate_domain_vocabulary.py": "rewrites the generated vocabulary",

@@ -240,6 +240,20 @@
       ]
     },
     {
+      "id": "checkpoint",
+      "status": "deferred",
+      "commands": [],
+      "caller": "local agent, evaluation adapter, model demo and research jobs",
+      "operator": "research maintainer",
+      "authority": "checkpoint loading blocked",
+      "protectedState": "filesystem, model cache, credentials and network access",
+      "reader": "synthetic loader doubles",
+      "recovery": "stop and discard the isolated environment",
+      "checks": [
+        "test_checkpoint_quarantine"
+      ]
+    },
+    {
       "id": "legacy",
       "status": "historical",
       "commands": [],

@@ -7,8 +7,8 @@ the process and standards for the current alpha repository.
 
 For product choices, start with the constitution. Identify the recurring
 repair, who owns the outcome, what a free platform feature would cover, and
-what evidence would justify choosing DataForge. Use the same standard for a
-roadmap item, an RFC, an integration or a change in write authority.
+what evidence would justify choosing DataForge. Scope evidence to the decision and its risk. Routine maintenance can use
+existing contracts and focused regressions.
 [Product decisions](PRODUCT.md#product-decisions)
 
 Use [project instructions](AGENTS.md) for task scope and local constraints.
@@ -48,7 +48,7 @@ Use the [deployment runbook](playground/web/DEPLOY.md) for rollout or rollback.
   `tests/regression/test_env.py`.
 - Use `logging` in libraries. Reserve `rich` for human-facing CLI output and keep machine output parseable.
 - No global mutable state and no silent catch-all exceptions.
-- No TODO/FIXME comments in merged code.
+- Track unresolved safety issues with a named owner and a testable exit condition.
 
 ## Documentation Standards
 
@@ -62,9 +62,19 @@ Use the [deployment runbook](playground/web/DEPLOY.md) for rollout or rollback.
 
 ## Adding A Dependency
 
-Before adding a dependency to `pyproject.toml`, justify it in
-`ARCHITECTURE.md`. If it belongs only to MCP, playground, or model demo code,
-keep it scoped to that package/surface instead of core runtime dependencies.
+Record the consuming edition, compatibility range, security implications and
+reason for adding a dependency. Document architectural changes in
+`ARCHITECTURE.md`. Keep optional adapters out of the core installation.
+
+Generate locks on a hosted runner. Review changed names, origins and hashes,
+then require `uv lock --check`, locked installation, both npm audits and
+the Python inventory. The fixture compiler has a separate installation.
+See [operator dependencies](docs/operator/dependencies.md).
+
+For changes to the test population, inspect every lost case, added assertion
+and changed mutation target before refreshing the manifest. Preserve the
+original failure. Main qualification requires passing CI, installed package
+checks and recovery. A skipped check cannot prove a capability.
 
 ## Reporting Bugs
 

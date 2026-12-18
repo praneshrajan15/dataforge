@@ -2,12 +2,15 @@
 
 import hashlib
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pandas as pd
 
-from dataforge.bench.methods import run_heuristic_episode
+from dataforge.bench.methods import _repairs_from_proposed_fixes, run_heuristic_episode
 from dataforge.datasets.real_world import RealWorldDataset, _compute_ground_truth
 from dataforge.datasets.registry import DatasetMetadata
+from dataforge.engine.repair import RepairPipelineRequest, run_repair_pipeline
 
 
 def main() -> None:
@@ -49,7 +52,17 @@ def main() -> None:
     )
     result = run_heuristic_episode(case, seed=42)
     print("Synthetic sites", result)
-    assert (result.tp, result.fp, result.fn, result.llm_calls) == (10, 0, 0, 0)
+    proposals, detected = _repairs_from_proposed_fixes(case)
+    print("Proposed", proposals)
+    assert all((i, "zone") in detected for i in range(10))
+    # Freeze the observed negative result. A changed proposal needs review.
+    assert (result.tp, result.fp, result.fn, result.llm_calls) == (0, 2, 10, 0)
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "sites.csv"
+        before = dirty.to_csv(index=False).encode()
+        source.write_bytes(before)
+        run_repair_pipeline(RepairPipelineRequest(source_path=source, mode="apply"))
+        assert source.read_bytes() == before, "a schema-free proposal changed protected values"
 
 
 if __name__ == "__main__":

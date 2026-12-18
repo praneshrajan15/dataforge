@@ -10,7 +10,11 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [contracts, integration, accessibility, performance]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,9 +32,15 @@ jobs:
         working-directory: playground/web
         run: |
           sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 npm_config_offline=true bash -seuo pipefail' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" <<'OFFLINE'
-          npm run build
-          npm test
-          npm run test:a11y
-          npm run perf:density
-          if git grep -nE 'localStorage|sessionStorage|GROQ_API_KEY|GEMINI_API_KEY|\bsk-[A-Za-z0-9]{32,}\b' -- .; then exit 1; fi
+          case "${{ matrix.suite }}" in
+            integration) npm run test:e2e -- --workers=3 --retries=0 --max-failures=4 ;;
+            accessibility) npm run test:a11y ;;
+            performance) npm run perf:density ;;
+            contracts)
+              npm run build
+              npm run test:unit
+              npm run audit:quantitative:mutants
+              npm run audit:perceptual:mutants
+              if git grep -nE 'localStorage|sessionStorage|GROQ_API_KEY|GEMINI_API_KEY|\bsk-[A-Za-z0-9]{32,}\b' -- .; then exit 1; fi ;;
+          esac
           OFFLINE

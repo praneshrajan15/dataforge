@@ -32,3 +32,15 @@ a stale input and the relevant recovery path. If evidence is incomplete,
 identify exactly what remains unresolved and continue independent safe work.
 Report what ran, where, on which revision, and what the result can establish.
 A skipped, unavailable or differently scoped check remains outstanding.
+
+## Maintain qualification
+
+Use the [support matrix](docs/operator/support.json) to identify who can authorize
+a write, the protected state, the reader and the recovery procedure. Check the
+exact revision, including dependency inventories and the restore job. Keep
+experiments and historical evidence distinct from supported effects. Routine
+maintenance needs focused evidence within the affected contract.
+
+Inspect the event filters and permissions of affected workflows. A passing
+build gives no permission to publish an image, deploy a service, spend money
+or process operational data. Keep private records outside the publication set.

@@ -220,20 +220,8 @@ def _coerce_messages(messages_json: str) -> list[dict[str, str]]:
 
 
 def _load_model() -> tuple[Any, Any]:
-    """Load (and cache) the tokenizer and model for this Space process."""
+    """Checkpoint loading is unavailable, including from the cache."""
     raise RuntimeError("Checkpoint loading is blocked pending independent shard-path verification.")
-    if "model" not in _MODEL_CACHE:
-        import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-
-        tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
-        model_kwargs: dict[str, Any] = {}
-        if torch.cuda.is_available():
-            model_kwargs["torch_dtype"] = torch.float16
-        model = AutoModelForCausalLM.from_pretrained(MODEL_ID, **model_kwargs)
-        _MODEL_CACHE["tokenizer"] = tokenizer
-        _MODEL_CACHE["model"] = model
-    return _MODEL_CACHE["tokenizer"], _MODEL_CACHE["model"]
 
 
 def _run_chat(

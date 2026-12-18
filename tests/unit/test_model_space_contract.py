@@ -65,6 +65,8 @@ class TestModelSpaceContract:
     def test_empty_csv_returns_user_facing_error_row(self) -> None:
         app = _load_space_app()
 
+        with pytest.raises(RuntimeError, match="Checkpoint loading is blocked"):
+            app._load_model()
         rows = app.detect_and_propose("")
 
         assert rows[0][0] == "error"

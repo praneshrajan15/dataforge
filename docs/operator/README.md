@@ -2,7 +2,7 @@
 
 Use [the support index](support.json) with the **Installed safety qualification** run for the exact source revision. A qualified row requires both installed Python jobs and the restore job to pass. An incomplete run leaves that revision unqualified. The candidate is unpublished. Older distributions retain their original contracts.
 
-To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), choose **Run workflow** and select `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after one day. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
+To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), select the automatic run for the target commit or choose **Run workflow** on `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after seven days. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
 
 ## One repair from start to finish
 

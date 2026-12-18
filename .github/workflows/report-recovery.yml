@@ -52,14 +52,15 @@ jobs:
         run: |
           git archive HEAD services/reports | docker build --build-arg COMMIT="$GITHUB_SHA" -f services/reports/Control.Dockerfile -t control -
           id=$(cat /proc/sys/kernel/random/uuid)
-          docker network create --internal isolation
-          docker run --network isolation --rm -d --name control --read-only --tmpfs /tmp --cap-drop=ALL -p 127.0.0.1:8000:8000 \
+          docker run --network none --rm -d --name control --read-only --tmpfs /tmp --cap-drop=ALL \
             -e REPORT_CONTROL_DSN=host=localhost -e REPORT_BROWSER="$id" -e REPORT_TENANT="$id" -e REPORT_AUDIENCE="$id" control
           trap 'docker logs control && docker stop control' EXIT
-          curl --retry 12 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8000/healthz -o "$RUNNER_TEMP/health"
+          pid=$(docker inspect -f '{{.State.Pid}}' control)
+          probe() { sudo nsenter -t "$pid" -n -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs curl "$@"; }
+          probe --retry 12 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8000/healthz -o "$RUNNER_TEMP/health"
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/health"
-          curl -fsS http://127.0.0.1:8000/ | grep 'main.js'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/readyz)" = 503
+          probe -fsS http://127.0.0.1:8000/ | grep 'main.js'
+          test "$(probe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/readyz)" = 503
       - name: Exercise installed runner without write access to source
         run: |
           git archive HEAD dataforge pyproject.toml LICENSE README.md services/reports/Runner.Dockerfile | docker build -f services/reports/Runner.Dockerfile -t runner -
