@@ -2,7 +2,7 @@
 
 > DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
 
-When evaluating a repair, distinguish the value an agent proposes from the value DataForge actually writes. On the core CSV write path, `SafetyFilter`, the Z3-backed `SMTVerifier`, and the independent `DirectVerifier` check proposals against the applicable rules. The engine journals writes for reversal and can emit an offline-verifiable in-toto/DSSE attestation bound to the journal head. A passing check establishes consistency with its premises. Assess correction accuracy against independently known values.
+Check the installed command or server mode before acting. Determine the intended record, evidence, authority and downstream result separately. Independent proposals may apply in part. Changes that must land together need an exact approval. A dry run can still involve a hosted model if agent repair is selected. Read back results independently and preserve the recovery state for the actual writer.
 
 ## Core Documentation
 
@@ -17,7 +17,7 @@ When evaluating a repair, distinguish the value an agent proposes from the value
 - [SMT Verifier Specification](specs/SPEC_smt_verifier.md): Formal definitions of Z3 SMT encoding, independent direct verification, and `unsat_core` witnesses.
 - [Safety & Auto-Apply Specification](specs/SPEC_safety.md): Safety constitution, provenance escalations, and write-authority rules.
 - [Repair Attestation Specification](specs/SPEC_repair_attestation.md): Portable in-toto / DSSE repair attestation predicate and normative verification checks.
-- [Transactions Specification](specs/SPEC_transactions.md): Atomic file writes, hash-chained transaction journal, and byte-identical rollback.
+- [Transactions Specification](specs/SPEC_transactions.md) covers journaled writes and conditional recovery.
 - [MCP Server Specification](specs/SPEC_mcp_server.md): Model Context Protocol tool schemas, untrusted provenance defaults, and context-safe pagination.
 - [Benchmark Report](BENCHMARK_REPORT.md): Generated benchmark tables across error classes and datasets.
 - [Attestation Conformance Gate](scripts/ci/attestation_conformance.py): Cross-runtime attestation verification across Python, TypeScript, and Java.
@@ -25,8 +25,9 @@ When evaluating a repair, distinguish the value an agent proposes from the value
 
 ## Agent Guardrail & Ecosystem Surfaces
 
-- [Agent Verification Skill](.agents/skills/dataforge-verify/SKILL.md): Concise workflow for AI coding and data agents using DataForge MCP or CLI tools.
-- [MCP Server](dataforge-mcp/README.md): Model Context Protocol server exposing read-only profiling, dry-run verification, and gated write tools.
+- [Project instructions](AGENTS.md) route contributors to engineering guidance and product decisions.
+- [Agent Verification Skill](.agents/skills/dataforge-verify/SKILL.md) guides proposal review, authorized execution and recovery.
+- [MCP Server](dataforge-mcp/README.md) describes server modes, optional writes, model access and client limits.
 - [Evaluation Suite & Harbor Exporter](packages/dataforge-evals/README.md): Contamination-aware evaluation harness, planted-bug precision suite, and Harbor task exporter.
 - [dbt Integration](packages/dataforge-dbt/README.md): Schema translation and verification dispatch for dbt projects.
 - [Agent Patterns](packages/dataforge-agent-patterns/README.md): Reference patterns for wrapping autonomous data-editing agents with DataForge guardrails.

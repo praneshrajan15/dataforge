@@ -18,7 +18,10 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from dataforge.transactions.files import atomic_write_bytes, source_path_lock
+from dataforge.transactions.conservation import check_csv
+from dataforge.transactions.files import atomic_write_bytes, lock_path_for, source_path_lock
+from dataforge.transactions.pending import pending_write
+from dataforge.transactions.strict_json import Instruction, decode
 
 _DIGEST = r"^[0-9a-f]{64}$"
 
@@ -36,7 +39,7 @@ class ApprovedEdit(BaseModel):
     new_value: str
 
 
-class ApprovedBatch(BaseModel):
+class ApprovedBatch(Instruction):
     """One target with one unambiguous, ordered set of edits."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -122,9 +125,11 @@ def _record_path(state_root: Path, batch_id: str) -> Path:
 
 
 def _read_record(path: Path, batch_id: str) -> tuple[ApprovedBatch, dict[str, object]]:
+    if path.resolve() != path:
+        raise ValueError("The local approval must not be redirected.")
     if not path.is_file():
         raise ValueError(f"No local approval for batch {batch_id}.")
-    record = json.loads(path.read_bytes())
+    record = decode(path.read_bytes())
     if not isinstance(record, dict) or "batch" not in record or "status" not in record:
         raise ValueError("The local approval record is incomplete.")
     batch = ApprovedBatch.model_validate(record["batch"])
@@ -268,6 +273,8 @@ def _execute_csv(
         raise ValueError("This batch has no recorded write to undo.")
 
     with source_path_lock(target):
+        if target.resolve() != target or _read_record(path, batch.sha256())[1] != record:
+            raise ValueError("The approval or its target changed before execution.")
         current = target.read_bytes()
         current_digest = hashlib.sha256(current).hexdigest()
         if status == "reverted" or (status == "applied" and not undo):
@@ -295,6 +302,7 @@ def _execute_csv(
                 expected_sha256=batch.source_sha256,
                 preserve_fields=authority is not None,
             )
+            check_csv(current, result, batch.edits)
             if check_source is not None:
                 check_source()
             record["before_bytes"] = base64.b64encode(current).decode("ascii")
@@ -302,14 +310,21 @@ def _execute_csv(
             record["status"] = "apply_pending"
         _save_record(path, record)
         try:
-            atomic_write_bytes(target, result)
-            if record.get("source_authorization") is not None and target.read_bytes() != result:
-                raise BatchOutcomeUnknownError(
-                    "The target readback differs from the journaled result. "
-                    "Check batch-status before continuing."
-                )
-            record["status"] = "reverted" if undo else "applied"
-            _save_record(path, record)
+            effect = "undo-batch" if undo else "apply-batch"
+            with pending_write(
+                target, batch.sha256(), effect, current, result, path,
+                precondition=check_source,
+            ):
+                atomic_write_bytes(target, result)
+                if target.read_bytes() != result:
+                    raise BatchOutcomeUnknownError(
+                        "The target readback differs from the journaled result. "
+                        "Check batch-status before continuing."
+                    )
+                record["status"] = "reverted" if undo else "applied"
+                _save_record(path, record)
+                if _read_record(path, batch.sha256())[1] != record:
+                    raise BatchOutcomeUnknownError("Unable to confirm approval journal readback.")
         except OSError as exc:
             raise BatchOutcomeUnknownError(
                 "CSV operation stopped after recording its intent. Check the target and "
@@ -392,11 +407,12 @@ def inspect_csv_batch(batch_id: str, *, state_root: Path) -> dict[str, str | Non
         target = Path(batch.target)
         if batch.backend != "csv" or target.resolve() != target:
             raise ValueError("Batch status requires the original resolved CSV target.")
-        with source_path_lock(target):
+        with source_path_lock(target, inspection=True):
             observed = hashlib.sha256(target.read_bytes()).hexdigest()
+            held = os.path.lexists(lock_path_for(target).with_suffix(".pending"))
         recorded_after = record.get("after_sha256")
         receipt_status = str(record["status"])
-        pending = receipt_status in {"apply_pending", "undo_pending"}
+        pending = held or receipt_status in {"apply_pending", "undo_pending"}
         return {
             "status": "unresolved" if pending else receipt_status,
             "recorded_phase": receipt_status,

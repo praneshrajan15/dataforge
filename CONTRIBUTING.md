@@ -11,44 +11,42 @@ what evidence would justify choosing DataForge. Use the same standard for a
 roadmap item, an RFC, an integration or a change in write authority.
 [Product decisions](PRODUCT.md#product-decisions)
 
-1. Read `.cursor/rules/dataforge.md`.
-2. Read `CLAUDE.md`.
-3. Check the relevant spec under `specs/`.
-4. Check `specs/QUESTIONS.md` for unresolved design questions.
+Use [project instructions](AGENTS.md) for task scope and local constraints.
+For changes to behavior, consult the relevant contract in `specs/` and any
+applicable open questions in [QUESTIONS.md](specs/QUESTIONS.md). Resolve
+material uncertainty before relying on it or extending write authority.
 
 ## Workflow
 
-For hosted previews and releases, use the existing Azure account and
-subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
+1. Work on a focused branch from the correct base. Check which revision
+   contains the affected caller and preserve unrelated work.
+2. For a behavior change, reproduce the failure in a test first. Make the
+   smallest change that satisfies the contract. Preserve meaningful coverage.
+   When the contract itself is wrong, update its spec, test and rationale together.
+3. Keep public interfaces, examples and their specs in sync. For guidance-only
+   changes, check the actual instructions, links and affected examples.
+4. Select checks by the surface changed. The [Makefile](Makefile) defines
+   lint, type, mapped tests and regression targets. Include the independent
+   receiver or recovery check for write paths. Respect local execution limits.
+   On the owner's laptop, use GitHub-hosted Actions for project checks.
+   Inspect trigger paths and the tested revision. Report pending checks.
+5. Inspect the outgoing diff and commits. Use a concise imperative subject
+   with a Conventional Commit prefix, for example `fix(mcp): describe staging writes`.
 
-1. Create a branch from `main`.
-2. Find or write the spec for your change in `specs/SPEC_<module>.md`.
-3. Write the failing test first for behavior changes.
-4. Implement the smallest change that satisfies the spec.
-5. Run the relevant gates:
-
-```bash
-make lint
-make type
-make test-mapped FILE=<your_source_file>
-python -m pytest tests/regression/ -x
-```
-
-6. Update documentation if public behavior, commands, interfaces, or release
-   evidence changed.
-7. Commit with a Conventional Commit message.
+Hosting changes require authorization and the existing Azure subscription.
+Use the [deployment runbook](playground/web/DEPLOY.md) for rollout or rollback.
 
 ## Code Standards
 
 - Python 3.11 / 3.12 (`requires-python = ">=3.11,<3.13"`).
 - Type hints on every public parameter and return value.
 - Useful Google-style docstrings for public functions, classes, and modules.
-- `dataforge/` is the canonical product package, and the only one.
+- `dataforge/` is the canonical core package. Keep adapters separately scoped.
 - Do not make the repository root importable, and do not add loose root-level `.py`
   modules. The `data_quality_env` compatibility package that used to live here was
   deleted on 2026-08-27; both rules are now enforced by
   `tests/regression/test_env.py`.
-- No `print()` in library code; use `logging`. CLI output uses `rich`.
+- Use `logging` in libraries. Reserve `rich` for human-facing CLI output and keep machine output parseable.
 - No global mutable state and no silent catch-all exceptions.
 - No TODO/FIXME comments in merged code.
 
@@ -70,7 +68,7 @@ keep it scoped to that package/surface instead of core runtime dependencies.
 
 ## Reporting Bugs
 
-Open a GitHub issue with:
+When authorized to file an issue, remove sensitive data and include the following.
 
 1. What you expected.
 2. What happened, including the traceback.

@@ -1,0 +1,257 @@
+{
+  "schema": 1,
+  "scope": "Synthetic offline, CPython 3.11 and 3.12 on Ubuntu 24.04. Conditional on successful qualification of the exact SHA.",
+  "editions": {
+    "dataforge-07": [
+      "0.1.5",
+      "dataforge",
+      "dataforge15"
+    ],
+    "dataforge-07-dbt": [
+      "0.1.2",
+      "dataforge-dbt",
+      "dataforge15-dbt"
+    ],
+    "dataforge-07-mcp": [
+      "0.1.4",
+      "dataforge-mcp",
+      "dataforge15-mcp"
+    ],
+    "dataforge-07-evals": [
+      "0.1.0",
+      "dataforge-evals",
+      "dataforge15-evals"
+    ],
+    "dataforge-07-agent-patterns": [
+      "0.1.0"
+    ],
+    "dataforge-reporting-engine": [
+      "0.1.0.dev0",
+      "reporting-engine",
+      "reporting-service"
+    ]
+  },
+  "effects": [
+    {
+      "id": "core",
+      "status": "qualified",
+      "commands": [
+        "repair",
+        "verify-apply"
+      ],
+      "caller": "run_repair_pipeline, verify_and_apply, apply_transaction",
+      "operator": "data steward",
+      "authority": "declared column constraints, explicit apply and required confirmations",
+      "protectedState": "eligible CSV cells only, preserve every other value and structure",
+      "reader": "independent CSV reader and attestation verifier",
+      "recovery": "revert a matching version or hold",
+      "checks": [
+        "test_boundary",
+        "test_engine_repair",
+        "test_verify_and_apply",
+        "test_conservation",
+        "installed_csv_delivery"
+      ]
+    },
+    {
+      "id": "audit",
+      "status": "qualified",
+      "commands": [
+        "audit",
+        "revert"
+      ],
+      "caller": "verify_transaction_log, revert_transaction",
+      "operator": "data steward",
+      "authority": "local journal, matching result, verified snapshot",
+      "protectedState": "original bytes and later edits",
+      "reader": "reopened CSV and recovery audit",
+      "recovery": "hold interrupted writes, preserve v1 verdict",
+      "checks": [
+        "test_recovery",
+        "test_legacy_journal_revert",
+        "test_transactions"
+      ]
+    },
+    {
+      "id": "exact",
+      "status": "qualified",
+      "commands": [
+        "approve-batch",
+        "apply-batch",
+        "undo-batch",
+        "batch-status"
+      ],
+      "caller": "record_approval, execute_approved_batch",
+      "operator": "approval owner",
+      "authority": "private reviewed digest, resolved target and old values",
+      "protectedState": "all reviewed edits together, untouched rows and identifiers",
+      "reader": "separate CSV reader or fresh DuckDB connection",
+      "recovery": "undo-batch with matching post-state, hold unknown CSV outcome",
+      "checks": [
+        "installed_approved_batch"
+      ]
+    },
+    {
+      "id": "dbt",
+      "status": "qualified",
+      "commands": [],
+      "caller": "dataforge-dbt apply-batch",
+      "operator": "warehouse operator",
+      "authority": "approved DuckDB database, schema and relation",
+      "protectedState": "other tables, keys, totals and later changes",
+      "reader": "reopened SQL relation",
+      "recovery": "operator undo-batch",
+      "checks": [
+        "installed_approved_batch",
+        "installed_dbt_binding"
+      ]
+    },
+    {
+      "id": "mcp",
+      "status": "qualified",
+      "commands": [],
+      "caller": "stdio dataforge_apply_approved_batch",
+      "operator": "approval owner",
+      "authority": "separate private approval root, explicit data roots, exact digest",
+      "protectedState": "other paths and edits",
+      "reader": "CSV client outside server",
+      "recovery": "operator undo-batch",
+      "checks": [
+        "installed_approved_batch"
+      ]
+    },
+    {
+      "id": "invoice",
+      "status": "experimental",
+      "commands": [
+        "reconcile-csv",
+        "verify-invoice-report"
+      ],
+      "caller": "optional stdio dataforge_reconcile_csv and dataforge_verify_invoice_report",
+      "operator": "invoice controller",
+      "authority": "local issuer, edition, basis and exact source contract",
+      "protectedState": "key, currency, revision, unrelated fields and prior publication",
+      "reader": "independent CSV and staged or delivered receipt",
+      "recovery": "guarded undo-batch for CSV, withhold mismatched report",
+      "checks": [
+        "test_invoice_reconciliation",
+        "test_invoice_report"
+      ]
+    },
+    {
+      "id": "inspection",
+      "status": "experimental",
+      "commands": [
+        "profile",
+        "schema",
+        "constraints",
+        "attest"
+      ],
+      "caller": "read_csv, attest verify, schema init and constraint review",
+      "operator": "data steward",
+      "authority": "read access and explicit output destination",
+      "protectedState": "CSV, JSONL, NDJSON and Parquet inputs remain intact, no mined authority",
+      "reader": "operator and certificate consumer",
+      "recovery": "discard drafts, keep original",
+      "checks": [
+        "installed_csv_delivery",
+        "test_recovery"
+      ]
+    },
+    {
+      "id": "v2",
+      "status": "experimental",
+      "commands": [
+        "report"
+      ],
+      "caller": "dataforge report autonomous understand, reporting-engine v2-discover v2-follow v2-rules v2-explain v2-changes",
+      "operator": "reporting controller",
+      "authority": "signed objective, named issuers, grants, scoped catalog and current deadline",
+      "protectedState": "earlier editions, membership, independent recipients, prior decisions",
+      "reader": "CSV, recalculated XLSX and PostgreSQL readers",
+      "recovery": "authorized corrective edition, never reverse a business action",
+      "checks": [
+        "guards",
+        "incident"
+      ]
+    },
+    {
+      "id": "service",
+      "status": "historical",
+      "commands": [],
+      "caller": "reporting-service recipient observer broker, reporting-engine activate discover follow status coverage explain impact verify propose",
+      "operator": "lab owner",
+      "authority": "legacy lab mandate",
+      "protectedState": "archived evidence and protocols",
+      "reader": "synthetic observer",
+      "recovery": "preserve previous revisions",
+      "checks": [
+        "contracts",
+        "coverage_cases"
+      ]
+    },
+    {
+      "id": "extras",
+      "status": "experimental",
+      "commands": [],
+      "caller": "dataforge-evals mock, dataforge_agent_patterns Python",
+      "operator": "test author",
+      "authority": "isolated synthetic fixtures",
+      "protectedState": "no operational mutation",
+      "reader": "mock evaluation and rollback consumer",
+      "recovery": "discard disposable state",
+      "checks": [
+        "installed_package_smoke"
+      ]
+    },
+    {
+      "id": "surfaces",
+      "status": "deferred",
+      "commands": [
+        "watch",
+        "quickstart",
+        "measure-on-my-table",
+        "calibrate",
+        "bench",
+        "release"
+      ],
+      "caller": "optional agents, interactive review, demos, models, training and registry utilities",
+      "operator": "project owner",
+      "authority": "separate qualification required",
+      "protectedState": "source data, credentials and external effects",
+      "reader": "outside approved workflow",
+      "recovery": "do not operate",
+      "checks": [
+        "excluded"
+      ]
+    },
+    {
+      "id": "adapters",
+      "status": "deferred",
+      "commands": [],
+      "caller": "dbt macro 0.1.0, dbt apply, run-dbt and export, warehouse URIs and general MCP profile, detect_errors, verify_fix, apply_repairs, verify_and_apply, review_rank, agent_repair, revert and HTTP transport",
+      "operator": "integration owner",
+      "authority": "separate scope required",
+      "protectedState": "other relations, staging and provider access",
+      "reader": "outside approved workflow",
+      "recovery": "use dedicated local operator for recovery",
+      "checks": [
+        "excluded"
+      ]
+    },
+    {
+      "id": "legacy",
+      "status": "historical",
+      "commands": [],
+      "caller": "report issue forecast readiness discover simulate investigate inspect connect activate poll run follow verify recover reconcile-checkpoint allow-reinstatement disconnect, earlier autonomous protocols, cloud service, previous releases and studies",
+      "operator": "installation owner",
+      "authority": "original contract only",
+      "protectedState": "original evidence and prior users",
+      "reader": "version-specific caller",
+      "recovery": "retain edition-specific instructions",
+      "checks": [
+        "excluded"
+      ]
+    }
+  ]
+}

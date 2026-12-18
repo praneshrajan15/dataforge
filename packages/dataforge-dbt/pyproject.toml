@@ -13,7 +13,6 @@ classifiers = [
 ]
 dependencies = [
     "dataforge_07>=0.1.1,<0.2",
-    "dbt-duckdb>=1.8,<1.11",
     "duckdb>=1.1",
     "pydantic>=2.7",
     "PyYAML>=6.0",
@@ -25,7 +24,9 @@ Repository = "https://github.com/Praneshrajan137/dataforge"
 Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
 
 [project.optional-dependencies]
+adapter = ["dbt-duckdb>=1.8,<1.11"]
 dev = [
+    "dbt-duckdb>=1.8,<1.11",
     "pytest>=8.2",
     "ruff>=0.16.2,<0.17",
     # Was mypy>=1.10,<1.20, which would have conflicted with the root package's resolved

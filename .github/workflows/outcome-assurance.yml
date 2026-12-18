@@ -1,0 +1,90 @@
+name: Reporting outcome assurance
+on:
+  push:
+    branches: [codex/report-outcome-assurance]
+    paths:
+      - .github/workflows/outcome-assurance.yml
+      - dataforge/reports/assurance/**
+      - dataforge/reports/autonomous/**
+      - dataforge/cli/report.py
+      - experiments/outcome_assurance/**
+      - pyproject.toml
+permissions:
+  contents: read
+jobs:
+  freeze:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      mode: ${{ steps.freeze.outputs.mode }}
+      groups: ${{ steps.freeze.outputs.groups }}
+      starts: ${{ steps.freeze.outputs.starts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: experiments/outcome_assurance
+      - id: freeze
+        run: |
+          digest=$(git ls-tree -r HEAD -- dataforge pyproject.toml experiments/report_repair experiments/standing_reports experiments/outcome_assurance tests/reports/cases/weekly/history.json .github/workflows/outcome-assurance.yml | grep -v 'experiments/outcome_assurance/seal.sha256$' | sha256sum | cut -d' ' -f1)
+          echo "FINGERPRINT $digest"
+          file=experiments/outcome_assurance/seal.sha256
+          if test -s "$file"; then
+            test "$(cat "$file")" = "$digest"
+            echo 'starts=["supplied","catalog"]' >> "$GITHUB_OUTPUT"
+            echo mode=scored >> "$GITHUB_OUTPUT"
+            echo 'groups=["sql","csv","xlsx","linked"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'starts=["catalog"]' >> "$GITHUB_OUTPUT"
+            echo mode=practice >> "$GITHUB_OUTPUT"
+            echo 'groups=["linked"]' >> "$GITHUB_OUTPUT"
+          fi
+  test:
+    needs: freeze
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.freeze.outputs.groups) }}
+        start: ${{ fromJSON(needs.freeze.outputs.starts) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dataforge/
+            /pyproject.toml
+            /README.md
+            /LICENSE
+            /tests/reports/cases/weekly/history.json
+            /experiments/report_repair/
+            /experiments/standing_reports/
+            /experiments/outcome_assurance/
+      - name: Prepare dependencies
+        run: |
+          echo "$GITHUB_SHA $ImageVersion"
+          mkdir -m 755 /tmp/assurance
+          python3 -m venv /tmp/assurance/env
+          /tmp/assurance/env/bin/pip install --disable-pip-version-check --no-cache-dir '.[standing]' 'ruff>=0.16.2,<0.17'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-calc python3-uno
+          test -x /usr/lib/postgresql/16/bin/initdb
+          /tmp/assurance/env/bin/pip list --disable-pip-version-check
+          soffice --version
+      - name: Check admissions and existing controls
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_ACTIONS=true \
+            PATH="/tmp/assurance/env/bin:/usr/lib/postgresql/16/bin:/usr/bin:/bin" \
+            bash experiments/standing_reports/admit.sh ${{ matrix.group }}
+      - name: Run isolated installations
+        run: |
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/assurance GITHUB_ACTIONS=true \
+            PATH="/tmp/assurance/env/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash experiments/outcome_assurance/isolate.sh ${{ needs.freeze.outputs.mode }} ${{ matrix.group }} ${{ matrix.start }}
+      - name: Check sources
+        if: always()
+        run: /tmp/assurance/env/bin/ruff check --isolated dataforge/reports/assurance dataforge/reports/autonomous experiments/outcome_assurance

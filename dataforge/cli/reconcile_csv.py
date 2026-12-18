@@ -34,6 +34,7 @@ def reconcile_csv(
         receipt = reconcile_invoice_csv(
             policy,
             state_root=state_root,
+            contract_path=contract,
             mode="apply" if apply else "preview",
             expected_target_sha256=expect_target_sha256,
         )

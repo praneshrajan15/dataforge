@@ -1,0 +1,48 @@
+# Operate the offline candidate
+
+Use [the support index](support.json) with the **Installed safety qualification** run for the exact source revision. A qualified row requires both installed Python jobs and the restore job to pass. An incomplete run leaves that revision unqualified. The candidate is unpublished. Older distributions retain their original contracts.
+
+To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), choose **Run workflow** and select `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after one day. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
+
+## One repair from start to finish
+
+The data steward owns the premise. This synthetic file describes a single approved city per state. That premise would be inappropriate for a general address book. In this fixture nine rows say `boston` and the last says `bostonn`. The authority for repair comes from the declared functional dependency and the operator's decision to apply it.
+
+In the hosted Ubuntu 24.04 qualification job, with the exact core wheel installed in the active isolated environment, run the following from the checked-out revision. Keep project execution on the authorized hosted runner.
+
+```bash
+python -I docs/operator/walkthrough.py
+```
+
+The script creates a disposable directory, previews, checks the unchanged bytes, applies the declared repair and reopens the CSV with a separate reader. Expect row 10 to contain `10,MA,boston`, nine unchanged rows and identical original and recovered SHA-256 values. It inspects both the journal and pending state before reverting. No credentials, hosted models or network are required by the exercise.
+
+For the complete check use [the workflow](../../.github/workflows/qualification.yml). It acquires dependencies and operating system tools before network isolation. It builds six distributions, including the core wheel from its source archive. A separate hosted machine installs the saved wheels, rechecks the signed incident and compares the observed outcomes. A wheel hash identifies its bytes. A version number alone cannot identify this build.
+
+## Authorize exactly one kind of effect
+
+| Operator | Before writing | Verify and recover |
+|---|---|---|
+| Data steward | Preview `repair` or `verify-apply` with `--dry-run`. Supply declared premises, an explicit apply request and any required confirmations. Use unique keys or zero-based rows. | Inspect applied and held edits separately. Reopen the file, verify the attestation against that copy and retain the journal and snapshot. Use `revert` only against the recorded result. |
+| Approval owner | Review every cell, absolute target, old value and digest with `approve-batch`. Use a separate private state root. | Execute the recorded digest with `apply-batch`. Check all fields. Use `batch-status` for CSV and `undo-batch` for exact batches. Keep later edits intact. |
+| Warehouse operator | Pin the DuckDB file, schema, relation and key. Use `dataforge-dbt apply-batch` with the reviewed profile. | Reopen the relation and verify rows by key including protected rows. Use the same state root for operator undo. Never restore the whole database over unrelated work. |
+| MCP operator | Use a dedicated stdio session with explicit `--allowed-root` and separate `--approval-root`. Keep approvals, snapshots and data directories operator-controlled. | Expose only `dataforge_apply_approved_batch` for the exact workflow. Stop the server before changing roots or permissions. Verify receipt independently. Perform recovery through the operator CLI. |
+| Invoice controller | Pin supplier, edition, amount basis, source digest, target and revision in the local authorization. Preview `reconcile-csv` and require the previewed target digest on apply. | Verify staged and delivered files separately with `verify-invoice-report`. Missing recipient evidence holds delivery. Restart optional MCP invoice sessions after contract changes. |
+
+Keep exclusive control of the workspace. DataForge coordinates cooperating writers with a path lock. It cannot exclude third-party writers that ignore this lock or a hostile administrator. Keep secrets, journals, approvals and snapshots outside reader access. A journal hash chain detects changes against a trusted head. It does not authenticate the issuer. CSV repairs preserve logical fields and column order. Quoting and line endings may change. Revert restores the original bytes. JSONL, NDJSON and Parquet are inspection-only on this file repair path.
+
+## When a write stops
+
+1. Stop writers. Preserve the target and its entire adjacent `.dataforge` directory plus the private approval directory. Keep the original paths, permissions and digests. Never delete a pending marker to enable a retry.
+2. Use `dataforge audit <txn-id> --recovery --json` from the target directory. For a CSV batch use `dataforge batch-status <digest> --state-root <private-directory>`. Inspect the recorded phase and observed file separately.
+3. An unconfirmed, missing, divergent or unreadable state needs explicit reconciliation. Even a match to the intended digest leaves an interrupted operation unconfirmed. A verified ordinary journal alone cannot lift a hold. A legacy v1 journal remains unverified even when byte-checked recovery succeeds.
+4. Have the data steward compare the preserved original, intended fields, independent reader copy, later edits and current authority. Record the disposition and supporting digests. If the result cannot be established, keep the target quarantined. Where reconstruction is authorized, create a separately reviewed copy from a verified source, preserve all intervening edits, issue fresh authority and verify the new reader before switching. Retain the interrupted tree intact. No automated reset or inferred approval is provided.
+
+## Recurring reports
+
+The reporting controller uses the isolated synthetic installation only. The [incident driver](../../scripts/ci/qualification/incident.sh) requires the disposable PostgreSQL and Calc environment created by the workflow. The worker proposes from authorized snapshots. Only the recipient may promote a certified edition. Use `dataforge report autonomous understand <workspace> discover` for a proposal and `follow --once` for a single worker response. Inspect `rules`, `explain` and `changes` with the review principal. Their standalone counterparts use the `reporting-engine v2-*` commands.
+
+Check recipient, period, publication identity, predecessor, due time, authority and every business key. March group membership changes from A 0 and B 1 to A 1 and B 0, with total 1. March local and February stay unchanged. A withdrawal reopens dependent work. Preserve earlier signed receipts. Verify CSV, the recalculated workbook and the SQL reader after each correction. If permission expires or the evidence changes, stop and obtain a fresh authorized snapshot. Escalate opposing feasible answers with the missing distinction. Correct an earlier delivery through a separately authorized linked edition. Never execute a business decision from a reassessment.
+
+## Installation limits
+
+The [dependency notes](dependencies.md) describe the isolated compiler exception and the scope of the checks. General MCP, provider calls, warehouse credentials, dbt rebuilds, deployment and remote publication are outside this procedure. The hosted replay demonstrates synthetic restoration. Live disaster recovery and independent human operation remain untested.

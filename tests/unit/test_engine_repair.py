@@ -437,7 +437,7 @@ def test_duplicate_transaction_id_is_rejected(tmp_path: Path) -> None:
         create_repair_transaction(csv_path, [_premised_fix(table)], source_bytes, txn_id=txn_id)
 
 
-def test_apply_failure_restores_original_bytes(
+def test_apply_failure_preserves_pending_evidence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -453,7 +453,13 @@ def test_apply_failure_restores_original_bytes(
     with pytest.raises(OSError, match="journal append failed"):
         apply_transaction(csv_path, [_premised_fix(table)], source_bytes)
 
-    assert csv_path.read_bytes() == source_bytes
+    assert csv_path.read_bytes() != source_bytes
+    assert _lock_path_for(csv_path).with_suffix(".pending").is_file()
+    with pytest.raises(TransactionApplyError, match="Unconfirmed"):
+        with source_path_lock(csv_path):
+            pytest.fail("pending write admitted")
+    snapshot, = (tmp_path / ".dataforge" / "snapshots").glob("*.bin")
+    assert snapshot.read_bytes() == source_bytes
 
 
 def test_source_path_lock_times_out_and_reuses_an_unheld_guard(tmp_path: Path) -> None:

@@ -1,16 +1,7 @@
-"""Guardrail-value proof: an untrusted agent cannot corrupt data through verify_and_apply.
+"""Exercise an external writer under a numeric rule and check its limits.
 
-This is the verification-layer thesis made measurable. We feed a realistic batch of
-externally-proposed fixes from an *untrusted* agent -- some correct, some corrupting,
-some stale, some invalid -- and prove that:
-
-  * ONLY the schema-proven-correct fixes are applied,
-  * every corrupting/stale/invalid proposal is blocked with an honest reason,
-  * the applied set is self-certifying, and
-  * the whole batch is byte-for-byte reversible.
-
-Net trust metric: an agent with an arbitrary mix of good and bad proposals yields
-zero corruptions -- the file only ever moves to a proven-correct state or not at all.
+The mixed fixture distinguishes eligible, malformed, stale and unknown targets.
+A separate comparison shows why eligibility cannot decide the correct score.
 """
 
 from __future__ import annotations
@@ -29,6 +20,30 @@ def _csv(tmp_path: Path) -> Path:
     source = tmp_path / "readings.csv"
     source.write_text("id,score\n1,10\n2,20\n3,30\n4,40\n", encoding="utf-8")
     return source
+
+
+def test_numeric_rule_cannot_choose_between_two_valid_scores(tmp_path: Path) -> None:
+    """Keep business truth outside the premise and compare on the same snapshot."""
+    source = _csv(tmp_path)
+    before = source.read_bytes()
+    eligible = []
+    for value in ("15", "25"):
+        result = verify_and_apply(
+            VerifyAndApplyRequest(
+                source_path=source,
+                fixes=[
+                    ExternalFix(row=0, column="score", expected_old_value="10", new_value=value)
+                ],
+                mode="dry_run",
+                schema=_SCHEMA,
+                confirm_escalations=True,
+            )
+        )
+        assert not result.receipt.applied
+        assert source.read_bytes() == before
+        if result.receipt.verifier_verdict == "accept":
+            eligible.append(value)
+    assert eligible == ["15", "25"]
 
 
 def test_untrusted_agent_batch_yields_zero_corruptions(tmp_path: Path) -> None:
@@ -58,7 +73,7 @@ def test_untrusted_agent_batch_yields_zero_corruptions(tmp_path: Path) -> None:
     )
     receipt = result.receipt
 
-    # Only the two proven-correct fixes were applied.
+    # These are the two intended scores for this fixture.
     applied = {(f.row, f.column, f.new_value) for f in receipt.applied_fixes}
     assert applied == {(0, "score", "15"), (1, "score", "25")}
     assert all(f.verification_strength == "proven" for f in receipt.applied_fixes)
@@ -72,7 +87,7 @@ def test_untrusted_agent_batch_yields_zero_corruptions(tmp_path: Path) -> None:
     assert len(receipt.applied_fixes) == 2
     assert len(receipt.suggested_fixes) == 3
 
-    # The applied set is self-certifying ...
+    # Check receipt integrity and replay against the declared rule.
     post = source.read_bytes()
     assert verify_certificate(receipt.model_dump(mode="json"), data_bytes=post).ok
     assert reverify_certificate(receipt.model_dump(mode="json"), data_bytes=post, schema=_SCHEMA).ok

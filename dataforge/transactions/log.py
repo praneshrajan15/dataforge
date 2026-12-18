@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import hashlib
 import json
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,7 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from dataforge.transactions.files import private_file_opener
+from dataforge.transactions.files import fsync_parent_directory, private_file_opener
+from dataforge.transactions.strict_json import decode
 from dataforge.transactions.txn import RepairTransaction
 
 LEGACY_SCHEMA_VERSION = 1
@@ -169,6 +171,9 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
                 )
             )
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        fsync_parent_directory(path)
     except OSError as exc:
         raise TransactionLogError(f"Could not write transaction log '{path}': {exc}") from exc
 
@@ -176,14 +181,18 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
 def _read_records(log_path: Path) -> list[dict[str, Any]]:
     """Read non-empty JSONL records from a transaction log."""
     records: list[dict[str, Any]] = []
-    for line_number, raw_line in enumerate(log_path.read_text(encoding="utf-8").splitlines(), 1):
+    try:
+        lines = log_path.read_text(encoding="utf-8").split("\n")
+    except (UnicodeError, OSError) as exc:
+        raise TransactionLogError("Cannot read the transaction journal.") from exc
+    for line_number, raw_line in enumerate(lines, 1):
         if not raw_line.strip():
             continue
         try:
-            payload = json.loads(raw_line)
-        except json.JSONDecodeError as exc:
+            payload = decode(raw_line)
+        except ValueError as exc:
             raise TransactionLogError(
-                f"Malformed JSON at {log_path}:{line_number}: {exc.msg}"
+                f"Malformed JSON at {log_path}:{line_number}: {exc}"
             ) from exc
         if not isinstance(payload, dict):
             raise TransactionLogError(f"Malformed transaction event at {log_path}:{line_number}.")
@@ -318,6 +327,8 @@ def append_created_transaction(
         if log_root is None
         else log_root.resolve() / ".dataforge" / "transactions" / f"{transaction.txn_id}.jsonl"
     )
+    if log_path.resolve() != log_path:
+        raise TransactionLogError("Refusing a redirected journal directory.")
     _write_jsonl_line(log_path, _v2_created_record(transaction), create=True)
     return log_path
 
@@ -429,6 +440,8 @@ def find_transaction_log(txn_id: str, *, search_root: Path | None = None) -> Pat
     Raises:
         TransactionLogError: If no log or multiple logs are found.
     """
+    if not re.fullmatch(r"txn-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}", txn_id):
+        raise TransactionLogError("Invalid transaction identifier.")
     root = (search_root or Path.cwd()).resolve()
     direct_candidate = root / ".dataforge" / "transactions" / f"{txn_id}.jsonl"
     if direct_candidate.exists():
@@ -505,11 +518,13 @@ def verify_transaction_log(
             errors=("Transaction log contained no events.",),
         )
 
-    versions = {record.get("schema_version") for record in records}
+    versions = {
+        r["schema_version"] if type(r.get("schema_version")) is int else None for r in records
+    }
     if versions == {LEGACY_SCHEMA_VERSION}:
         try:
             transaction = load_transaction(resolved_log_path)
-        except TransactionLogError as exc:
+        except (TransactionLogError, ValueError, KeyError, TypeError) as exc:
             return TransactionAuditReport(
                 verdict=TransactionAuditVerdict.MALFORMED,
                 log_path=str(resolved_log_path),
@@ -551,7 +566,10 @@ def verify_transaction_log(
     previous_hash: str | None = None
     resolved_txn_id: str | None = None
     head_sha256: str | None = None
+    sequence = ("created", "applied", "reverted")
     for expected_index, record in enumerate(records):
+        if expected_index >= len(sequence) or record.get("event_type") != sequence[expected_index]:
+            errors.append(f"Invalid transaction phase at event {expected_index}.")
         if record.get("event_index") != expected_index:
             errors.append(f"Event {expected_index} has event_index {record.get('event_index')!r}.")
         if record.get("previous_event_sha256") != previous_hash:
@@ -594,7 +612,7 @@ def verify_transaction_log(
 
     try:
         transaction = load_transaction(resolved_log_path)
-    except TransactionLogError as exc:
+    except (TransactionLogError, ValueError, KeyError, TypeError) as exc:
         errors.append(str(exc))
 
     if errors:

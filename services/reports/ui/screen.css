@@ -1,0 +1,65 @@
+*{box-sizing:border-box}
+:root{font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:#1c322e;background:#f5f6f2;--line:#d6dfd9;--muted:#516761;--pine:#0e5e48}
+body,h1,h2,p,ol{margin:0}
+main,header>div{width:min(1080px,92%);margin:auto}
+header{background:#132f2b;color:white}
+header>div,.heading,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{height:68px;font-weight:650;font-size:19px}
+header span{border-left:1px solid #668983;padding-left:16px;font-weight:400;font-size:14px;color:#dbe9e3}
+header button{margin-left:auto;background:none;color:white;border-color:#65837c}
+main{padding:42px 0 84px}
+.heading>div{margin-right:auto}
+small{font-size:12px;letter-spacing:.11em;color:var(--muted);font-weight:650;text-transform:uppercase}
+h1,h2{letter-spacing:-.035em;line-height:1.15;font-weight:590;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,48px);margin-top:6px}
+h2{font-size:26px;margin:10px 0}
+p{max-width:68ch;color:#3f5650;margin:12px 0 20px}
+button,input{background:white;color:inherit;font:inherit;font-size:14px;min-height:42px;border-radius:7px;border:1px solid #9eafa9;padding:9px 16px}
+button,summary{font-weight:600;cursor:pointer}
+button:hover:enabled{box-shadow:inset 0 0 0 2px currentColor}
+button:disabled{opacity:.52;cursor:default}
+.primary{background:var(--pine);border-color:var(--pine);color:white}
+.outline{background:transparent}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #c27213;outline-offset:4px}
+.notice,[role=alert]{padding:13px 18px;background:#fff0cf;color:#703f05;max-width:none;border-left:3px solid #bf7113}
+[role=alert],.danger{color:#89251b}
+.metrics{display:flex;gap:clamp(20px,7vw,88px);margin:30px 0;border-block:1px solid var(--line);padding:22px 0}
+.metrics span{font-size:14px;color:var(--muted)}
+.metrics b{display:block;font:550 30px/1.3 system-ui;color:#18322c;font-variant-numeric:tabular-nums}
+.work{display:grid;grid-template-columns:minmax(204px,28%) minmax(0,1fr);gap:24px}
+nav{min-width:0}
+nav button{text-align:left;display:block;width:100%;padding:14px 18px;font-size:17px;border:1px solid transparent;background:transparent;text-transform:capitalize;overflow-wrap:anywhere}
+nav button[aria-pressed=true]{background:#e0eee8;border-color:#a5c9b6}
+nav span{display:block;font-weight:500;font-size:14px;margin-top:4px;text-transform:none}
+nav span:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin:0 7px 2px 0}
+.attention{color:#824300}.neutral{color:#385971}.good{color:#0c6447}
+article,.box{background:white;border:1px solid var(--line);border-radius:12px;padding:clamp(20px,3vw,38px);overflow-wrap:anywhere}
+.welcome{max-width:640px;margin:8vh auto;padding:clamp(24px,5vw,56px)}
+.welcome p{font-size:18px;line-height:1.65}
+dl{display:grid;grid-template-columns:28% 1fr;font-size:14px;border-block:1px solid var(--line);padding:12px 0;margin:22px 0;gap:9px}
+dt,time{color:var(--muted)}dd{margin:0}
+summary{font-size:14px;color:var(--pine)}
+article details,.box,section{margin-top:24px}
+.box{padding:20px 26px}
+form{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:end}
+label{font-size:14px}
+input{display:block;width:100%;margin-top:6px}
+.follow{display:flex;align-items:center;gap:12px;cursor:pointer}
+.follow input{flex:0 0 20px;height:20px;min-height:20px;margin:0;accent-color:var(--pine)}
+section{padding-top:12px}
+ol{padding:0;list-style:none}
+li{display:grid;grid-template-columns:2fr 1fr 2fr;font-size:14px;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+li strong{text-transform:capitalize}
+code{display:block;font-size:13px;color:#304f46;overflow-wrap:anywhere;margin-top:8px}
+@media(max-width:700px){
+ header span{display:none}
+ main{padding-top:24px}
+ .heading{gap:8px}
+ .heading>div{width:100%;margin-bottom:10px}
+ .work,form,li{grid-template-columns:1fr;gap:8px}
+ nav{display:grid;gap:4px}
+ .metrics{gap:12px;justify-content:space-between;padding:14px 0;margin:22px 0}
+ .metrics span{max-width:32%}
+ dl{grid-template-columns:1fr;gap:3px}dd{margin-bottom:8px}
+ .actions button{width:100%}
+}

@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "feed": "weekly",
+  "issuer": "eta",
+  "basis": "sa-and-nsa",
+  "edition": "2026-09-24",
+  "roster": [
+    {
+      "series": "sa",
+      "period": "2026-09-05",
+      "issued": 206000,
+      "rule": {
+        "source": "sa",
+        "op": "adjust",
+        "width": 1,
+        "step": 7,
+        "denominator": 1
+      }
+    },
+    {
+      "series": "sa",
+      "period": "2026-09-12",
+      "issued": 196000,
+      "rule": {
+        "source": "sa",
+        "op": "adjust",
+        "width": 1,
+        "step": 7,
+        "denominator": 1
+      }
+    },
+    {
+      "series": "mean4",
+      "period": "2026-09-05",
+      "issued": 206000,
+      "rule": {
+        "source": "sa",
+        "op": "adjust",
+        "width": 4,
+        "step": 7,
+        "rounding": "exact",
+        "denominator": 4
+      }
+    },
+    {
+      "series": "mean4",
+      "period": "2026-09-12",
+      "issued": 203250,
+      "rule": {
+        "source": "sa",
+        "op": "adjust",
+        "width": 4,
+        "step": 7,
+        "rounding": "exact",
+        "denominator": 4
+      }
+    },
+    {
+      "series": "nsa",
+      "period": "2026-09-05",
+      "issued": 176916,
+      "rule": {
+        "source": "nsa",
+        "op": "replace",
+        "width": 1,
+        "step": 7,
+        "denominator": 1
+      }
+    },
+    {
+      "series": "nsa",
+      "period": "2026-09-12",
+      "issued": 152286,
+      "rule": {
+        "source": "nsa",
+        "op": "replace",
+        "width": 1,
+        "step": 7,
+        "denominator": 1
+      }
+    }
+  ],
+  "max_edits": 6
+}

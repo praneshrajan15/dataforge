@@ -1,0 +1,30 @@
+name: Expanded language admission
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths: [.github/workflows/scope-admission.yml, experiments/understanding/guards.py]
+permissions:
+  contents: read
+jobs:
+  counterexample:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packages/reporting-engine
+            experiments/understanding
+            experiments/continuity
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' 'setuptools>=75' wheel
+      - run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i HOME="$RUNNER_TEMP" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/wheels" \
+            PATH="$RUNNER_TEMP/env/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          pip install ./packages/reporting-engine
+          PYTHONPATH=experiments/continuity python -B experiments/understanding/guards.py
+          STOP

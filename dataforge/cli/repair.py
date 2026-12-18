@@ -636,7 +636,9 @@ def repair(
         except Exception as exc:
             _print_error(
                 f"Agent repair failed: {exc}",
-                hint="The source file was restored to its pre-apply bytes." if apply else None,
+                hint="Outcome unconfirmed. Check the target and journal before retry or undo."
+                if apply
+                else None,
             )
             raise typer.Exit(code=1 if apply else 2) from exc
         return
@@ -714,7 +716,9 @@ def repair(
     except Exception as exc:
         _print_error(
             f"Failed to apply repairs: {exc}" if apply else f"Failed to repair: {exc}",
-            hint="The source file was restored to its pre-apply bytes." if apply else None,
+            hint="Outcome unconfirmed. Check the target and journal before retry or undo."
+            if apply
+            else None,
         )
         raise typer.Exit(code=1 if apply else 2) from exc
 

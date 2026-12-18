@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from dataforge import cli
@@ -167,3 +168,42 @@ def test_verify_apply_requires_exactly_one_mode(tmp_path: Path) -> None:
 
     result = runner.invoke(app, ["verify-apply", str(csv_path), "--fixes", str(fixes_path)])
     assert result.exit_code == 2
+
+
+def test_lost_response_does_not_claim_a_restore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An exception may happen after the real transaction has already committed."""
+    from dataforge.engine import repair
+
+    source = tmp_path / "t.csv"
+    schema = tmp_path / "schema.json"
+    fixes = tmp_path / "fixes.json"
+    _write_csv(source)
+    _write_schema(schema)
+    _write_fixes(fixes, [{"row": 0, "column": "score", "new_value": "15"}])
+    original = repair.verify_and_apply
+
+    def interrupted(request: repair.VerifyAndApplyRequest) -> None:
+        assert original(request).receipt.applied
+        raise OSError("lost response")
+
+    monkeypatch.setattr(repair, "verify_and_apply", interrupted)
+    result = runner.invoke(
+        app,
+        [
+            "verify-apply",
+            str(source),
+            "--schema",
+            str(schema),
+            "--fixes",
+            str(fixes),
+            "--apply",
+            "--confirm-escalations",
+        ],
+    )
+    assert result.exit_code == 1
+    assert source.read_text(encoding="utf-8") == "id,score\n1,15\n2,20\n3,30\n"
+    assert "lost response" in result.output
+    assert "restored" not in result.output.lower()
+    assert "unconfirmed" in result.output.lower()

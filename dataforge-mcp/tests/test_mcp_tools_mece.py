@@ -22,12 +22,12 @@ from dataforge_mcp.tools import (
 from dataforge.attestation import verify_attestation
 
 _READ_TOOLS = {
-    "dataforge_profile",
     "dataforge_detect_errors",
     "dataforge_verify_fix",
     "dataforge_review_rank",
 }
 _WRITE_TOOLS = {
+    "dataforge_profile",  # stage_to_disk can persist the issue payload
     "dataforge_apply_repairs",
     "dataforge_verify_and_apply",
     "dataforge_agent_repair",
@@ -64,13 +64,18 @@ class TestMcpMeceAndAnnotations:
         tools = server._tool_manager.list_tools()
 
         assert len(tools) == 8
+        assert {tool.name for tool in tools} == _READ_TOOLS | _WRITE_TOOLS
         seen_descriptions: set[str] = set()
         for tool in tools:
             assert tool.description and len(tool.description.strip()) >= 40
             assert tool.description not in seen_descriptions
             seen_descriptions.add(tool.description)
             assert tool.annotations is not None
-            assert tool.annotations.destructiveHint is False
+            # Replacing values or restoring bytes is more than an additive update.
+            # The profile staging path can also replace an existing file.
+            assert tool.annotations.destructiveHint is (tool.name in _WRITE_TOOLS)
+            uses_provider = tool.name in {"dataforge_agent_repair", "dataforge_review_rank"}
+            assert tool.annotations.openWorldHint is uses_provider
             if tool.name in _READ_TOOLS:
                 assert tool.annotations.readOnlyHint is True
                 assert tool.annotations.idempotentHint is True
@@ -78,6 +83,20 @@ class TestMcpMeceAndAnnotations:
                 assert tool.name in _WRITE_TOOLS
                 assert tool.annotations.readOnlyHint is False
                 assert tool.annotations.idempotentHint is False
+
+    def test_approval_server_only_offers_the_bound_write(self, tmp_path: Path) -> None:
+        data = tmp_path / "data"
+        data.mkdir()
+        configure_mcp_security(enable_apply=False, allowed_roots=[data])
+        server = create_server(approval_root=tmp_path / "state")
+        tools = server._tool_manager.list_tools()
+        assert [tool.name for tool in tools] == ["dataforge_apply_approved_batch"]
+        hints = tools[0].annotations
+        assert hints is not None
+        assert hints.readOnlyHint is False
+        assert hints.destructiveHint is True
+        assert hints.openWorldHint is False
+        assert hints.idempotentHint is True
 
 
 class TestZeroTrustVerifyFixAndUnsatCore:

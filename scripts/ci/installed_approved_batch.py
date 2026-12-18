@@ -182,8 +182,9 @@ def check_core(tmp):
 
 
 def check_csv_interruption(tmp):
-    target, state = tmp / "interrupted.csv", tmp / "interrupted-state"
+    state = tmp / "interrupted-state"
     for position in ("before", "after"):
+        target = tmp / f"interrupted-{position}.csv"
         target.write_bytes(CSV)
         plan = csv_plan(target)
         plan["review_id"] = position
@@ -258,9 +259,25 @@ async def check_mcp(tmp):
     )
     async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
         await session.initialize()
-        names = {tool.name for tool in (await session.list_tools()).tools}
+        listing = (await session.list_tools()).tools
+        names = {tool.name for tool in listing}
         tool = "dataforge_apply_approved_batch"
         assert names == {tool}
+        assert set(listing[0].inputSchema["required"]) == {"path", "digest"}
+        assert listing[0].annotations.idempotentHint
+        assert not listing[0].annotations.readOnlyHint
+        outside = tmp / "outside.csv"
+        outside.write_bytes(CSV)
+        link = tables / "alias.csv"
+        link.symlink_to(outside)
+        forbidden = await session.call_tool(tool, {"path": str(link), "digest": digest})
+        assert mcp_result(forbidden)["status"] == "held" and outside.read_bytes() == CSV
+        approval = state / "approved-batches" / f"{digest}.json"
+        removed = approval.with_suffix(".withdrawn")
+        approval.rename(removed)
+        denied = await session.call_tool(tool, {"path": str(target), "digest": digest})
+        assert mcp_result(denied)["status"] == "held" and target.read_bytes() == CSV
+        removed.rename(approval)
         wrong = await session.call_tool(tool, {"path": str(other), "digest": digest})
         assert mcp_result(wrong)["status"] == "held" and other.read_bytes() == CSV
         target.write_bytes(CSV.replace(b"B,40", b"B,45"))

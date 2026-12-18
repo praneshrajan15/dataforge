@@ -1,0 +1,74 @@
+name: Agent contracts
+
+on:
+  push:
+    branches: [codex/agent-contracts]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.agents/skills/dataforge-verify/**'
+      - '.cursor/rules/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
+      - 'PRODUCT.md'
+      - 'llms.txt'
+      - 'dataforge-mcp/**'
+      - 'dataforge/cli/verify_apply.py'
+      - 'dataforge/cli/repair.py'
+      - 'dataforge/engine/repair.py'
+      - 'dataforge/stores/repair.py'
+      - 'specs/SPEC_mcp_server.md'
+      - 'tests/unit/test_agent_geo_surface.py'
+      - '.github/workflows/agent-contracts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install core, client and test dependencies
+        run: |
+          python -m pip install -e . -e './dataforge-mcp[dev]' 'pytest-xdist>=3.8' \
+            'duckdb>=1' 'pyarrow>=16' 'hypothesis>=6.100' 'ruff>=0.16.2,<0.17'
+          python -m pip check
+      - name: Exercise proposal, receipt, ambiguity and recovery examples
+        run: |
+          python -m pytest -q --tb=short \
+            tests/unit/test_agent_geo_surface.py tests/unit/test_claude_md_scope.py \
+            tests/unit/test_cli_verify_apply.py tests/unit/test_cli_repair.py \
+            tests/unit/test_future_ready_architecture.py::TestStage4KeyAddressedWhereAndWarehouseVerifyApply \
+            tests/unit/test_duckdb_revert_integrity.py tests/unit/test_claim_comparability_guard.py \
+            tests/integration/test_approved_batch.py tests/integration/test_external_agent_guardrail.py \
+            tests/integration/test_guardrail_attestation.py
+      - name: Check MCP through the client and server
+        if: "!cancelled()"
+        run: python -m pytest -q --tb=short dataforge-mcp/tests
+      - name: Check guidance against evidence
+        if: matrix.python == '3.12' && !cancelled()
+        run: |
+          python scripts/ci/docs_truth.py --check
+          python scripts/ci/readme_truth.py --candidate
+          dataforge report --help
+      - name: Check affected Python sources
+        if: matrix.python == '3.12' && !cancelled()
+        run: |
+          files=(dataforge/cli/{repair,verify_apply}.py dataforge-mcp/dataforge_mcp/{server,tools}.py
+            dataforge-mcp/tests/test_{mcp_tools_mece,server_integration,tools}.py
+            tests/unit/test_{agent_geo_surface,cli_verify_apply,future_ready_architecture}.py
+            tests/integration/test_external_agent_guardrail.py)
+          ruff check "${files[@]}"
+          ruff format --diff "${files[@]}"

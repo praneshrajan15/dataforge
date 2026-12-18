@@ -12,9 +12,7 @@ Scope, stated honestly (this is defense-in-depth, not one silver bullet):
   in this repo has been classified, and that each one able to touch user data names the
   gate protecting it. They are a regex scan, so a write reached through an alias,
   ``getattr``, or an entry point will not appear.
-* ``test_raw_byte_writer_is_not_public`` pins the one write that CANNOT be gated:
-  ``_apply_fixes_to_csv`` takes ``CellFix``, which has no provenance, and performs no
-  journalling or locking. Privacy, not a gate, is what keeps it off other surfaces.
+* ``test_raw_byte_writer_is_not_public`` prevents reintroducing the old unjournaled CSV writer.
 * The RUNTIME no-corruption / reversibility guarantee is the real safety net:
   ``tests/property/test_no_corruption_invariant.py`` (a correct cell is never changed;
   nothing unproven is auto-applied on ANY write surface) and
@@ -114,6 +112,7 @@ _SCAN_ROOTS: dict[str, Path] = {
     "dbt": REPO_ROOT / "packages" / "dataforge-dbt" / "dataforge_dbt",
     "evals": REPO_ROOT / "packages" / "dataforge-evals" / "dataforge_evals",
     "patterns": REPO_ROOT / "packages" / "dataforge-agent-patterns" / "src",
+    "report": REPO_ROOT / "packages" / "reporting-engine" / "src" / "reporting_engine",
 }
 
 
@@ -129,6 +128,46 @@ class WritePrimitive:
 
 
 _WRITE_PRIMITIVE_REGISTRY: tuple[WritePrimitive, ...] = (
+    WritePrimitive(
+        "dataforge:cli/report.py", "unlink", "metadata",
+        "Disconnect removes local runner flags and preserves history.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/stage.py", "open_write", "scratch",
+        "Exclusive creation of candidate.csv before verifying staged cells.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/assurance/worker.py", "sql_mutate", "metadata",
+        "Legacy signed publication requests, gaps and reconciliation.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/investigation/transport.py", "sql_mutate", "metadata",
+        "Legacy grant, inquiry budget and delivery requests in the disposable lab.",
+    ),
+    WritePrimitive(
+        "dataforge:reports/autonomous/worker.py", "sql_mutate", "user_data",
+        "Synthetic obligations, reservations, receipts and observations.",
+        gate="Scoped installation, calendar and guarded receipt transaction.",
+    ),
+    WritePrimitive(
+        "report:ports.py", "sql_mutate", "metadata",
+        "Legacy mandate pin, evidence inquiries, attempts, gaps and reconciliation.",
+    ),
+    WritePrimitive(
+        "report:registry.py", "sql_mutate", "user_data",
+        "Prior reporting protocol, dashboard, archive and decisions.",
+        gate="Registry admission and signed delivery proof in the synthetic installation.",
+    ),
+    WritePrimitive(
+        "report:services.py", "sql_mutate", "user_data",
+        "Legacy service facts, receipts and assessments.",
+        gate="Recipient checks evidence and ownership before transactional publication.",
+    ),
+    WritePrimitive(
+        "report:understanding/receiver.py", "sql_mutate", "user_data",
+        "Scoped inquiries, editions, SQL rows and reader observations.",
+        gate="Pinned mandate, fresh inventory and context, certified proof and physical readback.",
+    ),
     # ---- user data: the writes that can damage what the user gave us ----
     WritePrimitive(
         "dataforge:transactions/files.py",
@@ -299,11 +338,12 @@ _WRITE_PRIMITIVE_REGISTRY: tuple[WritePrimitive, ...] = (
         "Exports Harbor / Terminal-Bench 2.0 benchmark task bundles to an explicit output dir.",
     ),
     WritePrimitive(
-        "mcp:tools.py",
-        "write_text",
-        "metadata",
-        "Writes context-safe full-issue staging JSON under .dataforge/staging/ when "
-        "stage_to_disk=True; never touches user CSVs.",
+        "dataforge:transactions/pending.py", "open_write", "metadata",
+        "Exclusive creation of a private operation intent while holding the target lock.",
+    ),
+    WritePrimitive(
+        "dataforge:transactions/pending.py", "unlink", "metadata",
+        "Remove a completed intent after acknowledgement and independent readback.",
     ),
     # ---- scratch: temp dirs and packaged fixtures, never user data ----
     WritePrimitive(
@@ -437,9 +477,7 @@ def test_raw_byte_writer_is_not_public() -> None:
         for path in DATAFORGE_PKG.rglob("*.py")
         if "_apply_fixes_to_csv(" in path.read_text(encoding="utf-8")
     }
-    assert callers == {"engine/repair.py"}, (
-        f"The raw byte-writer must only be used inside engine/repair.py; found {callers}"
-    )
+    assert not callers, f"An unjournaled writer was reintroduced at {callers}"
 
 
 def test_pipeline_writes_are_journaled_and_reversible(tmp_path: Path) -> None:

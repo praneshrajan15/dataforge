@@ -35,7 +35,7 @@ _CSV = b"id,state,city\n1,MA,boston\n2,MA,bostonn\n"
 def _fix() -> ProposedFix:
     return ProposedFix(
         fix=CellFix(
-            row=2,
+            row=1,
             column="city",
             old_value="bostonn",
             new_value="boston",

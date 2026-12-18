@@ -1,0 +1,37 @@
+name: Notice interpretation diagnostics
+on:
+  push:
+    branches: [codex/report-rule-discovery]
+    paths:
+      - .github/workflows/notice-probes.yml
+      - experiments/notice_probes/**
+      - packages/reporting-engine/src/reporting_engine/discovery.py
+      - packages/reporting-engine/src/reporting_engine/derive_text.py
+      - experiments/rule_discovery/maintained.py
+permissions:
+  contents: read
+jobs:
+  interpret:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    strategy:
+      fail-fast: false
+      matrix:
+        residue: [0,1,2,3,4,5,6,7,8,9]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            experiments/notice_probes
+            experiments/rule_discovery
+            packages/reporting-engine/src
+      - name: Check all notice indexes on separate counterexamples
+        run: |
+          for collection in first second third unseen; do
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
+            PYTHONPATH="$PWD/experiments/rule_discovery:$PWD/packages/reporting-engine/src" \
+            python3 -u experiments/notice_probes/sweep.py "$collection" ${{ matrix.residue }}
+          done

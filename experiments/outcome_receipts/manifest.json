@@ -1,0 +1,13 @@
+{
+  "scored": "606cd0129366f22a0a02395e79f5ab761b8a2ccc",
+  "keys": {
+    "linked-catalog.jsonl": "9031f1a979b2e91d1c8631ca238fb5b7ccd7b02f9809742d872f046a3e8f9311",
+    "csv-catalog.jsonl": "a456974aee9ea5e5488e10d10d8cb1a08e6d804ad2ede2e013b85864136b5b6b",
+    "sql-catalog.jsonl": "ef365cb945efe3eb0991621810b82fa8c826c8151a2a60a0e994769aa4cb429a",
+    "csv-supplied.jsonl": "f2ce8bf1fd790a21fc53c5945548e3eb13747c00bc3af9c8ff93f931532329cc",
+    "xlsx-supplied.jsonl": "6d7d97a442a352736fe7bf4207e6d95565e519ed7155d13535ed2f8a194c51d9",
+    "linked-supplied.jsonl": "1289bad8c20096f402dd7ec81061b40481cfd6219b4fc1a941256a69c015b792",
+    "sql-supplied.jsonl": "61f0e2cdc3a720fe34dfd38a5bd76b6b0ee9328a3f8deb92b4fb1c8c863ac622",
+    "xlsx-catalog.jsonl": "97c131a28c486c9a41739c7fa743b105a669cbdeee5935dbe171bb79a15c07d6"
+  }
+}

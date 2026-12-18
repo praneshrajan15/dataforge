@@ -1,0 +1,137 @@
+name: Independent reporting and rule discovery
+on:
+  push:
+    branches: [codex/report-rule-discovery]
+    paths:
+      - .github/workflows/report-rule-discovery.yml
+      - packages/reporting-engine/**
+      - dataforge/reports/**
+      - experiments/rule_discovery/**
+      - experiments/notice_probes/combined.py
+      - '!experiments/rule_discovery/replay.py'
+permissions:
+  contents: read
+jobs:
+  freeze:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      mode: ${{ steps.freeze.outputs.mode }}
+      cases: ${{ steps.freeze.outputs.cases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: experiments/rule_discovery
+      - id: freeze
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=$(git ls-tree -r HEAD -- .github/workflows/report-rule-discovery.yml experiments/notice_probes dataforge packages/reporting-engine experiments/rule_discovery experiments/report_repair experiments/standing_reports experiments/allocation_challenge experiments/adaptive_investigation experiments/outcome_assurance pyproject.toml tests/reports/cases/weekly/history.json | grep -Ev 'experiments/rule_discovery/(unseen.py|replay.py|seal.sha256|draw.sha256)$' | sha256sum | cut -d' ' -f1)
+          echo "FINGERPRINT $digest"
+          file=experiments/rule_discovery
+          if test -s "$file/seal.sha256"; then
+            test "$(cat "$file/seal.sha256")" = "$digest"
+            if test -s "$file/unseen.py"; then
+              draw=$(sha256sum "$file/unseen.py" | cut -d' ' -f1)
+              echo "MATERIAL $draw"
+              if test -s "$file/draw.sha256"; then
+                test "$(cat "$file/draw.sha256")" = "$draw"
+                echo mode=combined >> "$GITHUB_OUTPUT"
+                echo 'cases=["sql supplied bare","sql catalog bare","csv supplied bare","csv catalog bare","xlsx supplied bare","xlsx catalog bare","linked supplied bare","linked catalog bare","sql supplied glossary","sql catalog glossary","csv supplied glossary","csv catalog glossary","xlsx supplied glossary","xlsx catalog glossary","linked supplied glossary","linked catalog glossary"]' >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+            echo mode=sealed >> "$GITHUB_OUTPUT"
+          else
+            echo mode=sealed >> "$GITHUB_OUTPUT"
+          fi
+          echo 'cases=["csv supplied bare","linked catalog glossary"]' >> "$GITHUB_OUTPUT"
+  compare:
+    needs: freeze
+    if: needs.freeze.outputs.mode != 'sealed'
+    strategy:
+      fail-fast: false
+      matrix:
+        installation: ${{ fromJSON(needs.freeze.outputs.cases) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /packages/reporting-engine/
+            /dataforge/
+            /pyproject.toml
+            /README.md
+            /LICENSE
+            /experiments/rule_discovery/
+            /experiments/notice_probes/
+            /experiments/report_repair/
+            /experiments/standing_reports/
+            /experiments/outcome_assurance/
+            /experiments/adaptive_investigation/
+            /experiments/allocation_challenge/
+            /tests/reports/cases/weekly/history.json
+      - name: Prepare dependencies
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_SHA $ImageVersion"
+          base=/tmp/report-lab
+          mkdir -m 755 "$base"
+          for env in app sql base; do python3 -m venv "$base/$env"; done
+          "$base/app/bin/pip" install --disable-pip-version-check '.[standing]' ruff==0.16.10
+          "$base/app/bin/pip" download --only-binary=:all: -d "$RUNNER_TEMP/wheels" 'cryptography==51.0.1' 'psycopg[binary]==3.3.10' openpyxl==3.1.5 'setuptools>=75' wheel
+          cp -R packages/reporting-engine "$RUNNER_TEMP/dist-source"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-calc python3-uno
+          /usr/lib/postgresql/16/bin/postgres --version
+          soffice --version
+      - name: Install only the standalone package offline
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/wheels" \
+            PATH="/tmp/report-lab/base/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          cd "$HOME"
+          pip wheel --no-deps --wheel-dir wheels ./dist-source
+          pip install 'dataforge-reporting-engine[workbook]'
+          /tmp/report-lab/app/bin/pip install dataforge-reporting-engine
+          /tmp/report-lab/sql/bin/pip install cryptography 'psycopg[binary]' openpyxl
+          mkdir empty && cd empty
+          python -I -c 'from importlib.util import find_spec; assert find_spec("dataforge") is None; import reporting_engine.cli'
+          reporting-engine --help
+          python -VV
+          pip list
+          STOP
+      - name: Recheck prior controls
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/app/bin:/usr/lib/postgresql/16/bin:/usr/bin:/bin" bash -euo pipefail <<'STOP'
+          python -I -u experiments/allocation_challenge/compare.py
+          python -I experiments/adaptive_investigation/separation.py | python -I experiments/adaptive_investigation/check_separation.py
+          bash experiments/standing_reports/admit.sh ${{ matrix.installation }}
+          python -I -u packages/reporting-engine/tests/contracts.py
+          STOP
+      - name: Inspect sources
+        if: always()
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i HOME="$RUNNER_TEMP" PATH="/tmp/report-lab/app/bin:/usr/bin:/bin" \
+            ruff check --isolated --no-cache --select E9,F,B packages/reporting-engine experiments/rule_discovery dataforge/reports/autonomous/__init__.py
+      - name: Investigate and recover
+        run: |
+          if [[ '${{ needs.freeze.outputs.mode }}' == combined ]]; then
+            echo 'eeb04d12d3a88b5208b4ccf3e080e8a41b0a58c09e89be9dac310d30f0a57083  experiments/rule_discovery/unseen.py' | sha256sum -c -
+            test "$(git rev-parse HEAD:packages/reporting-engine)" = a4df1e8e3c45c6f5ebd7de65b18ea5bb243e2ce0
+            test "$(git rev-parse HEAD:experiments/rule_discovery/judge.py)" = 48293b70187d3d086892118bc2311631fb58eaf8
+            test "$(git rev-parse HEAD:experiments/rule_discovery/publisher_rules.py)" = 068e80bedc4df09888e7e8c26143c5d051bbdbac
+          fi
+          cp experiments/notice_probes/{first,second,third,combined}.py experiments/rule_discovery/
+          chmod 700 "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/dist-source"
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash experiments/rule_discovery/isolate.sh ${{ needs.freeze.outputs.mode }} ${{ matrix.installation }}

@@ -8,10 +8,9 @@ a reversible, certified transaction.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich.console import Console
@@ -22,6 +21,7 @@ from dataforge.cli.emit import attest_result, result_json, write_attestation
 from dataforge.detectors.base import Schema
 from dataforge.gazetteer import ReferenceGazetteer
 from dataforge.schema_inference import ConstraintReviewArtifact, load_constraint_review_artifact
+from dataforge.transactions.strict_json import decode
 from dataforge.ui.outcome import render_triage_clusters
 from dataforge.ui.repair_diff import render_repair_diff
 from dataforge.ui.trust_vocab import humanize_review_reason
@@ -115,11 +115,12 @@ def _load_fixes(fixes_path: str) -> list[ExternalFix]:
         if not resolved.exists():
             raise typer.BadParameter(f"Fixes file '{fixes_path}' does not exist.")
         raw = resolved.read_text(encoding="utf-8")
+
     try:
-        payload: Any = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        payload = decode(raw)
+    except ValueError as exc:
         raise typer.BadParameter(f"--fixes is not valid JSON: {exc}") from exc
-    if isinstance(payload, dict) and "fixes" in payload:
+    if isinstance(payload, dict) and set(payload) == {"fixes"}:
         payload = payload["fixes"]
     if not isinstance(payload, list):
         raise typer.BadParameter(
@@ -130,22 +131,7 @@ def _load_fixes(fixes_path: str) -> list[ExternalFix]:
         if not isinstance(spec, dict):
             raise typer.BadParameter(f"Fix #{index} is not a JSON object.")
         try:
-            fix_kwargs: dict[str, Any] = {
-                "column": str(spec["column"]),
-                "new_value": str(spec["new_value"]),
-                "expected_old_value": (
-                    None
-                    if spec.get("expected_old_value") is None
-                    else str(spec["expected_old_value"])
-                ),
-            }
-            if "row" in spec and spec["row"] is not None:
-                fix_kwargs["row"] = int(spec["row"])
-            if "where" in spec and spec["where"] is not None:
-                if not isinstance(spec["where"], dict):
-                    raise typer.BadParameter(f"Fix #{index} 'where' must be a JSON object.")
-                fix_kwargs["where"] = {str(k): str(v) for k, v in spec["where"].items()}
-            fixes.append(ExternalFix(**fix_kwargs))
+            fixes.append(ExternalFix.model_validate(spec))
         except (KeyError, ValueError) as exc:
             raise typer.BadParameter(f"Fix #{index} is invalid: {exc}.") from exc
     if not fixes:
@@ -196,8 +182,8 @@ def verify_apply(
         bool,
         typer.Option(
             "--confirm-escalations",
-            help="Confirm the unconfirmed-write escalation that every external write raises. "
-            "Required for any external fix to apply.",
+            help="Acknowledge applicable safety escalations only with operator authority. "
+            "Omitting this flag does not guarantee a preview. Use --dry-run for that.",
         ),
     ] = False,
     allow_unproven: Annotated[
@@ -241,7 +227,7 @@ def verify_apply(
         ),
     ] = None,
 ) -> None:
-    """Verify externally-proposed fixes through the shared gate and apply the proven ones."""
+    """Evaluate independent proposals. Apply can write a subset. Use --dry-run to preview."""
     if dry_run == apply:
         _print_error(
             "Choose exactly one of --dry-run or --apply.",
@@ -312,7 +298,9 @@ def verify_apply(
     except Exception as exc:
         _print_error(
             f"Failed to apply external fixes: {exc}" if apply else f"Failed to verify: {exc}",
-            hint="The source file was restored to its pre-apply bytes." if apply else None,
+            hint="Outcome unconfirmed. Check the target and journal before retry or undo."
+            if apply
+            else None,
         )
         raise typer.Exit(code=1 if apply else 2) from exc
 

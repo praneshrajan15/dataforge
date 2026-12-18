@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -133,6 +134,30 @@ class TestDataForgeMcpTools:
         ranked = dataforge_review_rank(str(csv_path), max_cells=0)
 
         assert ranked == []
+        assert csv_path.read_bytes() == before
+
+    def test_review_rank_can_send_row_context_without_writing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from dataforge import ReviewRanker
+        from dataforge.agent.messages import Message
+
+        prompts: list[str] = []
+
+        def capture(messages: list[Message]) -> str:
+            prompts.append(messages[-1]["content"])
+            return "yes"
+
+        monkeypatch.setattr(
+            "dataforge_mcp.tools.ReviewRanker",
+            partial(ReviewRanker, model="synthetic", completion_fn=capture),
+        )
+        csv_path = tmp_path / "amounts.csv"
+        _write_repairable_csv(csv_path)
+        before = csv_path.read_bytes()
+        dataforge_review_rank(str(csv_path), max_cells=1)
+        assert prompts
+        assert set(json.loads(prompts[0])["row"]) == {"id", "amount"}
         assert csv_path.read_bytes() == before
 
     def test_review_rank_result_carries_no_applicable_value(self) -> None:
@@ -292,6 +317,7 @@ class TestDataForgeMcpTools:
         assert receipt.txn_id is not None
         assert receipt.reversible is True
         assert receipt.proposer == "agent-x"
+        assert not receipt.preview_fixes
         assert [(f.row, f.column, f.new_value) for f in receipt.applied_fixes] == [
             (3, "amount", "102")
         ]
@@ -309,6 +335,7 @@ class TestDataForgeMcpTools:
         )
         assert receipt.applied is False
         assert csv_path.read_bytes() == original
+        assert not receipt.applied_fixes and not receipt.preview_fixes
         assert "floor_cannot_verify" in {s.review_reason for s in receipt.suggested_fixes}
 
     def test_verify_and_apply_compare_and_set_rejects_stale(self, tmp_path: Path) -> None:

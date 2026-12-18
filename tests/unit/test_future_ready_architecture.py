@@ -5,8 +5,7 @@ Covers:
    singleton wrong-value attack rejection, and engine/MCP gazetteer authority unification.
 2. Stage 2: Resolved foreign-key RelationshipConstraint -> AcceptedValues compilation
    via resolve_schema_relationships and schema_from_dbt_manifest(reference_tables=...).
-3. Stage 3: Polyglot tabular I/O (.csv, .parquet, .jsonl) with native atomic apply,
-   in-toto attestation data_identity verification, and byte-identical revert.
+3. Stage 3: Inspection across formats, CSV apply, attestation and byte-identical revert.
 4. Stage 4: Key-addressed ExternalFix(where=...) resolution (unique match vs 0-match
    and multi-match rejection) and warehouse://duckdb verify_and_apply + attestation parity.
 5. Stage 5: Premise-coverage diagnostics (uncovered_columns, weak_only_columns) in
@@ -41,6 +40,7 @@ from dataforge import (
 from dataforge.attestation import verify_attestation
 from dataforge.cli.emit import attest_result
 from dataforge.domain.premise import authoritative_columns
+from dataforge.engine.repair import TransactionApplyError
 from dataforge.repairers.base import ProposedFix
 from dataforge.table import Table, table_to_jsonl_bytes, table_to_parquet_bytes
 from dataforge.transactions.log import TransactionAuditVerdict
@@ -227,9 +227,9 @@ class TestStage2ResolvedForeignKeyRelationships:
 
 
 class TestStage3PolyglotTabularIO:
-    """Prove native .parquet and .jsonl read, atomic repair, attestation, and byte-identical revert."""
+    """Exercise an identical authorized correction on each advertised input format."""
 
-    @pytest.mark.parametrize("ext", [".parquet", ".jsonl"])
+    @pytest.mark.parametrize("ext", [".csv", ".parquet", ".jsonl", ".ndjson"])
     def test_polyglot_apply_attest_audit_and_byte_identical_revert(
         self, tmp_path: Path, ext: str
     ) -> None:
@@ -241,9 +241,13 @@ class TestStage3PolyglotTabularIO:
                 {"id": "3", "zip": "10001", "city": "NEW YROK"},
             ],
         )
-        target_path = tmp_path / f" shipments{ext}".strip()
+        target_path = tmp_path / f"shipments{ext}"
         if ext == ".parquet":
             target_path.write_bytes(table_to_parquet_bytes(initial_table))
+        elif ext == ".csv":
+            target_path.write_bytes(
+                b"id,zip,city\n1,10001,NEW YORK\n2,10001,NEW YORK\n3,10001,NEW YROK\n"
+            )
         else:
             target_path.write_bytes(table_to_jsonl_bytes(initial_table))
 
@@ -256,14 +260,17 @@ class TestStage3PolyglotTabularIO:
             columns={"id": "int", "zip": "str", "city": "str"},
             functional_dependencies=(FunctionalDependency(determinant=("zip",), dependent="city"),),
         )
-        result = run_repair_pipeline(
-            RepairPipelineRequest(
-                source_path=target_path,
-                mode="apply",
-                schema=schema,
-                confirm_escalations=True,
-            )
+        assert read_table(target_path).cell(2, "city") == "NEW YROK"
+        request = RepairPipelineRequest(
+            source_path=target_path, mode="apply", schema=schema, confirm_escalations=True
         )
+        if ext != ".csv":
+            with pytest.raises(TransactionApplyError, match="inspection-only"):
+                run_repair_pipeline(request)
+            assert target_path.read_bytes() == pre_bytes
+            assert not list((tmp_path / ".dataforge" / "transactions").glob("*.jsonl"))
+            return
+        result = run_repair_pipeline(request)
         assert result.receipt.applied is True
         assert result.receipt.fixes_count == 1
         assert result.receipt.source_sha256 == pre_sha256
@@ -276,7 +283,7 @@ class TestStage3PolyglotTabularIO:
             "NEW YORK",
         ]
 
-        # Attestation data_identity check passes against the native Parquet/JSONL post-state bytes!
+        # Check the attestation against bytes reopened by the reader.
         att = attest_result(result, source_path=target_path, schema_path=None)
         assert "attestation" in att
         ver = verify_attestation(att["attestation"], data_bytes=target_path.read_bytes())
@@ -287,7 +294,7 @@ class TestStage3PolyglotTabularIO:
         audit = verify_transaction_log(result.receipt.txn_id, search_root=tmp_path)
         assert audit.verdict == TransactionAuditVerdict.VERIFIED
 
-        # Revert restores byte-for-byte identical Parquet/JSONL file.
+        # Revert restores the original CSV bytes.
         reverted_txn = revert_transaction(result.receipt.txn_id, search_root=tmp_path)
         assert reverted_txn.reverted_at is not None
         assert target_path.read_bytes() == pre_bytes
@@ -451,16 +458,25 @@ class TestStage4KeyAddressedWhereAndWarehouseVerifyApply:
         assert len(bad_mcp.suggested_fixes) == 1
         assert bad_mcp.suggested_fixes[0].review_reason == "verifier_rejected"
 
-        # Exact gazetteer value on singleton row must be verified and applied
+        # Even a verified reference value cannot authorize an unsupported file write.
+        original = target_jsonl.read_bytes()
+        edits = [
+            {"where": {"order_id": "O-99"}, "column": "city", "new_value": "SAN FRANCISCO"},
+        ]
+        with pytest.raises(TransactionApplyError, match="inspection-only"):
+            tool_verify_and_apply(
+                path=str(target_jsonl),
+                fixes=edits,
+                mode="apply",
+                gazetteer_path=str(gaz_parquet),
+                confirm=True,
+            )
+        assert target_jsonl.read_bytes() == original
+        target_csv = tmp_path / "orders.csv"
+        target_csv.write_bytes(b"order_id,zip,city\nO-99,94107,LOS ANGELES\n")
         good_mcp = tool_verify_and_apply(
-            path=str(target_jsonl),
-            fixes=[
-                {
-                    "where": {"order_id": "O-99"},
-                    "column": "city",
-                    "new_value": "SAN FRANCISCO",
-                }
-            ],
+            path=str(target_csv),
+            fixes=edits,
             mode="apply",
             gazetteer_path=str(gaz_parquet),
             confirm=True,
@@ -468,7 +484,8 @@ class TestStage4KeyAddressedWhereAndWarehouseVerifyApply:
         assert good_mcp.applied is True
         assert good_mcp.fixes_count == 1
         assert good_mcp.attestation is not None
-        assert verify_attestation(good_mcp.attestation, data_bytes=target_jsonl.read_bytes()).ok
+        assert read_table(target_csv).cell(0, "city") == "SAN FRANCISCO"
+        assert verify_attestation(good_mcp.attestation, data_bytes=target_csv.read_bytes()).ok
 
         # 2. MCP warehouse://duckdb verify_and_apply with where selector and attestation
         db_path = tmp_path / "mcp_wh.duckdb"
@@ -483,6 +500,19 @@ class TestStage4KeyAddressedWhereAndWarehouseVerifyApply:
             encoding="utf-8",
         )
         wh_uri = f"warehouse://duckdb/{db_path.as_posix()}?table=items&key=sku"
+        preview = tool_verify_and_apply(
+            path=wh_uri,
+            fixes=[{"where": {"sku": "S2"}, "column": "region", "new_value": "US-WEST"}],
+            mode="dry_run",
+            schema_path=str(schema_json),
+            confirm=True,
+        )
+        with duckdb.connect(str(db_path), read_only=True) as conn:
+            assert conn.execute("SELECT region FROM items WHERE sku = 'S2'").fetchone() == (
+                "INVALID",
+            )
+        assert not preview.applied and not preview.applied_fixes
+        assert [fix.new_value for fix in preview.preview_fixes] == ["US-WEST"]
         wh_mcp = tool_verify_and_apply(
             path=wh_uri,
             fixes=[{"where": {"sku": "S2"}, "column": "region", "new_value": "US-WEST"}],
@@ -491,6 +521,13 @@ class TestStage4KeyAddressedWhereAndWarehouseVerifyApply:
             confirm=True,
         )
         assert wh_mcp.applied is True
+        assert not wh_mcp.preview_fixes
+        assert [fix.new_value for fix in wh_mcp.applied_fixes] == ["US-WEST"]
+        with duckdb.connect(str(db_path), read_only=True) as conn:
+            assert conn.execute("SELECT * FROM items ORDER BY sku").fetchall() == [
+                ("S1", "US-EAST"),
+                ("S2", "US-WEST"),
+            ]
         assert wh_mcp.fixes_count == 1
         assert wh_mcp.attestation is not None
         assert verify_attestation(wh_mcp.attestation).ok

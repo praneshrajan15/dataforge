@@ -1,0 +1,46 @@
+name: Reconstruct synthetic investigations
+on:
+  push:
+    branches: [codex/adaptive-evidence-investigation]
+    paths:
+      - .github/workflows/investigation-receipts.yml
+      - experiments/investigation_receipts/**
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /experiments/investigation_receipts/
+            /experiments/adaptive_investigation/seal.sha256
+            /experiments/adaptive_investigation/check_separation.py
+      - name: Check sealed tree and prepare dependencies
+        run: |
+          echo "$GITHUB_SHA $ImageVersion"
+          digest=$(git ls-tree -r HEAD -- dataforge pyproject.toml experiments/report_repair experiments/standing_reports experiments/outcome_assurance experiments/adaptive_investigation experiments/allocation_challenge tests/reports/cases/weekly/history.json .github/workflows/adaptive-investigation.yml | grep -v 'experiments/adaptive_investigation/seal.sha256$' | sha256sum | cut -d' ' -f1)
+          echo "FINGERPRINT $digest"
+          test "$digest" = "$(cat experiments/adaptive_investigation/seal.sha256)"
+          test "$digest" = "d887891f0455e3ffb41d86fc8ec285fb7602274d6a8dfafd27daa1c398a4de49"
+          python3 -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install --disable-pip-version-check cryptography==51.0.1 ruff==0.16.10
+      - name: Authenticate original receipts and recalculate each decision
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/audit/bin:/usr/bin:/bin" \
+            python -I -u experiments/investigation_receipts/review.py
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/audit/bin:/usr/bin:/bin" \
+            python -I -u experiments/adaptive_investigation/check_separation.py < experiments/investigation_receipts/proofs.jsonl
+      - name: Inspect verifier
+        if: always()
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/audit/bin:/usr/bin:/bin" \
+            ruff check --isolated --no-cache experiments/investigation_receipts/review.py

@@ -9,13 +9,29 @@ import stat
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 
 class SourceLockError(RuntimeError):
     """Raised when a source file lock cannot be acquired."""
+
+
+_replacement_check: ContextVar[Callable[[Path], None] | None] = ContextVar(
+    "replacement_check", default=None
+)
+
+
+@contextmanager
+def check_replacement(check: Callable[[Path], None]) -> Iterator[None]:
+    """Run the active file intent check immediately before the atomic rename."""
+    token = _replacement_check.set(check)
+    try:
+        yield
+    finally:
+        _replacement_check.reset(token)
 
 
 def private_file_opener(path: str, flags: int) -> int:
@@ -24,11 +40,13 @@ def private_file_opener(path: str, flags: int) -> int:
 
 
 def fsync_parent_directory(path: Path) -> None:
-    """Best-effort fsync of a path's parent directory after atomic replacement."""
+    """Propagate durability failures on POSIX, including a failed directory open."""
     parent = path.resolve().parent
     try:
         fd = os.open(parent, os.O_RDONLY)
     except OSError:
+        if os.name == "posix":
+            raise
         return
     try:
         os.fsync(fd)
@@ -100,6 +118,9 @@ def atomic_write_bytes(path: Path, payload: bytes) -> None:
             if os.name == "posix":
                 _preserve_access(resolved, fd)
             os.fsync(fd)
+        check = _replacement_check.get()
+        if check is not None:
+            check(resolved)
         os.replace(temp_path, resolved)
         fsync_parent_directory(resolved)
     finally:
@@ -128,9 +149,12 @@ def source_path_lock(
     source_path: Path,
     *,
     timeout_seconds: float = 5.0,
+    inspection: bool = False,
 ) -> Iterator[None]:
     """Hold the OS lock until its descriptor closes, including on process exit."""
     lock_path = lock_path_for(source_path)
+    if lock_path.resolve() != lock_path:
+        raise SourceLockError("Refusing a redirected DataForge lock or metadata directory.")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout_seconds
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
@@ -153,6 +177,11 @@ def source_path_lock(
             raise SourceLockError(
                 f"An older DataForge lock exists at {legacy}. Stop older writers and verify "
                 "that no process holds this target before an operator clears its legacy lock."
+            )
+        pending = lock_path.with_suffix(".pending")
+        if not inspection and os.path.lexists(pending):
+            raise SourceLockError(
+                f"Unconfirmed file operation. Preserve {pending} and reconcile before writing."
             )
         yield
     finally:

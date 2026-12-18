@@ -1,0 +1,11 @@
+{
+  "window": {"mean": 377576556, "months": 6, "divisor": 2400, "unit": 1000},
+  "min_histories": 2,
+  "scenarios": [
+    {"name":"prior","changes":[{"id":"a","delta":-936}]},
+    {"name":"combined","changes":[{"id":"a","delta":-936},{"id":"b","delta":-1}]},
+    {"name":"second","changes":[{"id":"c","delta":-938}]},
+    {"name":"third","changes":[{"id":"d","delta":-939}]},
+    {"name":"fourth","changes":[{"id":"e","delta":-940}]}
+  ]
+}

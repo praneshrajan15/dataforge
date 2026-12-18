@@ -1,8 +1,26 @@
 # DataForge Architecture
 
-Last updated 10 December 2026.
+Last updated 17 December 2026.
 
 DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
+
+The separate `standing` extra supports the [offline report worker](specs/SPEC_standing_reports.md).
+It uses cryptography for Ed25519 verification, SQLGlot for structural comparison
+of a restricted PostgreSQL projection, openpyxl for reading and writing OOXML,
+and psycopg for transaction isolation and historical readback. Recalculation
+uses the hosted runner's LibreOffice and system UNO interpreter. The worker
+imports these libraries on invocation. It has no HTTP or cloud adapter.
+
+The optional `reports` extra uses psycopg 3 for transactional PostgreSQL COPY,
+versioned import and a separate read-only consumer connection. Its binary extra
+provides libpq for isolated runners. The base CLI requires no PostgreSQL client.
+The same extra uses Azure Identity and the Blob SDK for managed identity,
+conditional uploads and immutable version reads. Tenacity is required by the
+existing inference provider module when the runner opts into model investigation.
+The [report recovery reference](docs/report-recovery.md) uses cryptography to
+authenticate source observations and binds local decisions to a reviewed release.
+Its separate FastAPI service holds coordination metadata, never the source rows.
+
 Detectors locate suspect cells and repairers propose values. Verification decides
 which proposals the stated premises support, and transaction records let operators
 inspect and reverse writes. This separation lets engineers measure where a correct

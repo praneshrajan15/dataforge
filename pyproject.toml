@@ -39,6 +39,14 @@ Repository = "https://github.com/Praneshrajan137/dataforge"
 Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
 
 [project.optional-dependencies]
+standing = ["cryptography>=50", "psycopg[binary]>=3.2,<4", "openpyxl==3.1.5", "sqlglot>=26,<31"]
+reports = [
+    "cryptography>=50",
+    "psycopg[binary]>=3.2,<4",
+    "azure-identity>=1.19,<2",
+    "azure-storage-blob>=12.25,<13",
+    "tenacity>=8.3",
+]
 bench = [
     "pandas>=2.2",
     "httpx>=0.27",
@@ -200,7 +208,7 @@ openenv = [
     "hyppo>=0.5.2",
 ]
 all = [
-    "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,train,openenv]",
+    "dataforge_07[bench,causal,dev,eval,pandas,playground,providers,reports,train,openenv]",
 ]
 
 [project.scripts]
@@ -222,6 +230,7 @@ include = ["dataforge", "dataforge.*"]
 
 [tool.setuptools.package-data]
 dataforge = [
+    "reports/*.sql",
     "py.typed",
     "fixtures/*.csv",
     "fixtures/*.yaml",
@@ -264,6 +273,12 @@ exclude = [
 
 [[tool.mypy.overrides]]
 module = ["torch", "torch.*", "transformers", "transformers.*"]
+ignore_missing_imports = true
+
+# The reference workflow type-checks against the installed reports extra.
+# Ordinary CLI development environments may omit both adapters.
+[[tool.mypy.overrides]]
+module = ["psycopg", "psycopg.*", "azure.identity", "azure.storage.blob", "azure.core"]
 ignore_missing_imports = true
 
 # `mcp` ships in the separate `dataforge-mcp` distribution and is deliberately NOT a

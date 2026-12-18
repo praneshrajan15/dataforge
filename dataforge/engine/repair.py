@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from dataforge.calibration import (
     AbstentionPolicy,
@@ -73,9 +73,11 @@ from dataforge.table import (
 from dataforge.table import (
     read_csv as read_table_csv,
 )
+from dataforge.transactions.conservation import check_csv, records
 from dataforge.transactions.files import (
     SourceLockError,
     atomic_write_bytes,
+    fsync_parent_directory,
     lock_path_for,
     private_file_opener,
 )
@@ -83,14 +85,19 @@ from dataforge.transactions.files import (
     source_path_lock as transaction_source_path_lock,
 )
 from dataforge.transactions.log import (
+    TransactionAuditVerdict,
     append_applied_event,
     append_created_transaction,
     cache_dir_for,
+    load_transaction,
     sha256_bytes,
     sha256_file,
     snapshot_path_for,
+    verify_transaction_log,
 )
-from dataforge.transactions.txn import CellFix, RepairTransaction, generate_txn_id
+from dataforge.transactions.pending import pending_write
+from dataforge.transactions.strict_json import Instruction
+from dataforge.transactions.txn import CellFix, RepairTransaction, TxnId, generate_txn_id
 from dataforge.triage_clusters import CausalCluster, cluster_repairs
 from dataforge.verifier import SMTVerifier, VerificationResult, VerificationVerdict
 from dataforge.verifier.differential import differential_verify
@@ -170,10 +177,6 @@ class UnprovenWriteError(RepairEngineError):
 
     It is NOT enforced at these paths, each for a stated reason:
 
-    * :func:`_apply_fixes_to_csv` -- the raw byte-writer beneath
-      :func:`apply_transaction`. It takes ``CellFix``, which carries no provenance, so
-      strength is not merely unchecked but *undecidable* there. It is private and called
-      only from this module; that, not a gate, is what keeps it off other surfaces.
     * ``dataforge.transactions.revert.revert_transaction`` -- restores bytes this tool
       previously recorded, so there is no new value to prove. Gated instead by audit-log
       verification and a post-state hash match.
@@ -547,9 +550,21 @@ def enforce_table_conservation(before_df: TableLike, after_df: TableLike) -> Non
         )
 
 
-def _csv_bytes_after_fixes(path: Path, fixes: list[CellFix]) -> bytes:
+def _snapshot_table(path: Path, payload: bytes) -> Table:
+    if path.suffix.lower() != ".csv":
+        return read_csv(path)
+    header, *rows = records(payload)
+    return Table(header, (dict(zip(header, row, strict=True)) for row in rows))
+
+
+def _csv_bytes_after_fixes(
+    path: Path, fixes: list[CellFix], *, original: bytes | None = None
+) -> bytes:
     """Validate fixes against a CSV and return the mutated CSV bytes."""
-    df = read_csv(path)
+    if path.suffix.lower() != ".csv":
+        raise TransactionApplyError("This file format is inspection-only. Apply requires CSV.")
+    before = original if original is not None else path.read_bytes()
+    df = _snapshot_table(path, before)
     before_df = copy_table(df)
     for fix in fixes:
         if fix.operation != "update":
@@ -568,29 +583,9 @@ def _csv_bytes_after_fixes(path: Path, fixes: list[CellFix]) -> bytes:
         set_cell_value(df, fix.row, fix.column, fix.new_value)
 
     enforce_table_conservation(before_df, df)
-    return table_to_bytes(df, path)
-
-
-def _apply_fixes_to_csv(path: Path, fixes: list[CellFix]) -> str:
-    """Atomically write a CSV with ordered cell fixes applied; return post-state SHA-256.
-
-    PRIVATE ON PURPOSE. This is the raw byte-writer beneath :func:`apply_transaction`,
-    and it is deliberately not part of the public surface:
-
-    * It takes ``CellFix``, which carries no ``provenance``, so the proven-only gate is
-      not merely unchecked here but *undecidable*.
-    * It performs no journalling, no source snapshot and no source lock, so a write
-      through it is **irreversible** -- there is nothing to revert to.
-
-    Both properties are fine for the inner step of a transaction that has already taken
-    the snapshot and the lock. They are not fine as a public API -- and it WAS public
-    (exported in ``dataforge.engine.__all__``) until 2026-08-09. ``PRODUCT.md`` forbids
-    surfaces creating parallel write semantics; exporting the raw byte-writer of a
-    transactional engine is exactly that. Callers want :func:`apply_transaction`.
-    """
-    payload = _csv_bytes_after_fixes(path, fixes)
-    _atomic_write_bytes(path, payload)
-    return hashlib.sha256(payload).hexdigest()
+    payload = table_to_bytes(df, path)
+    check_csv(before, payload, fixes)
+    return payload
 
 
 def _lock_path_for(source_path: Path) -> Path:
@@ -639,8 +634,12 @@ def create_repair_transaction(
     """Create an unapplied transaction journal and immutable source snapshot."""
     resolved_path = path.resolve()
     transaction_id = txn_id or generate_txn_id()
+    TypeAdapter(TxnId).validate_python(transaction_id)
     snapshot_path = snapshot_path_for(resolved_path, transaction_id)
+    if snapshot_path.resolve() != snapshot_path:
+        raise TransactionApplyError("Refusing a redirected snapshot directory.")
     _write_snapshot_once(snapshot_path, source_bytes)
+    fsync_parent_directory(snapshot_path)
 
     transaction = RepairTransaction(
         txn_id=transaction_id,
@@ -665,7 +664,7 @@ def enforce_snapshot_recoverable(transaction: RepairTransaction) -> None:
     Reversibility is the strongest promise in ``PRODUCT.md`` -- stronger than proven-only,
     because a reversible wrong write costs a revert while an irreversible one costs the
     data. On this path it was achieved by *ordering*: ``create_repair_transaction`` writes
-    the snapshot and journal before ``_apply_fixes_to_csv`` runs, so a correct sequence
+    the snapshot and journal before replacing the file, so a correct sequence
     yields a recoverable state. Ordering is not a precondition, though. Nothing checked
     that the snapshot reached disk intact, and the failure mode is silent in the worst
     direction: a truncated or missing snapshot is indistinguishable from a good one until
@@ -711,7 +710,7 @@ def apply_transaction(
     allow_unproven_autoapply: bool = False,
     batch_context: SafetyContext | None = None,
 ) -> str:
-    """Journal, snapshot, atomically apply fixes, and restore bytes on failure.
+    """Apply verified fixes and hold the file on uncertain acknowledgement.
 
     Enforces the proven-only invariant before touching disk (see
     :func:`enforce_proven_only`). The defaults are the safe ones, so an existing
@@ -723,14 +722,30 @@ def apply_transaction(
     because authority is per-column: a schema that declares one column's type says
     nothing about any other column.
     """
-    enforce_proven_only(
-        fixes,
-        covered_columns=covered_columns,
-        allow_unproven_autoapply=allow_unproven_autoapply,
-    )
-    enforce_constraint_checkable_only(fixes)
+    return _commit_transaction(
+        path, fixes, source_bytes, txn_id=txn_id, covered_columns=covered_columns,
+        allow_unproven_autoapply=allow_unproven_autoapply, batch_context=batch_context,
+    )[0]
+
+
+def _commit_transaction(
+    path: Path,
+    fixes: list[ProposedFix],
+    source_bytes: bytes,
+    *,
+    txn_id: str | None = None,
+    covered_columns: frozenset[str],
+    allow_unproven_autoapply: bool,
+    batch_context: SafetyContext | None,
+) -> tuple[str, str]:
+    fixes = list(fixes)
     resolved_path = path.resolve()
     with source_path_lock(resolved_path):
+        enforce_proven_only(
+            fixes, covered_columns=covered_columns,
+            allow_unproven_autoapply=allow_unproven_autoapply,
+        )
+        enforce_constraint_checkable_only(fixes)
         current_bytes = resolved_path.read_bytes()
         if current_bytes != source_bytes:
             raise TransactionApplyError(
@@ -753,6 +768,9 @@ def apply_transaction(
         if not permitted:
             raise CumulativeBudgetError(cumulative_reason or "Cumulative write budget exceeded.")
         del exposure
+        payload = _csv_bytes_after_fixes(
+            resolved_path, [proposal.fix for proposal in fixes], original=current_bytes,
+        )
         with repair_stage_span("transaction_create", fixes_count=len(fixes)):
             transaction, log_path = create_repair_transaction(
                 resolved_path,
@@ -761,22 +779,24 @@ def apply_transaction(
                 txn_id=txn_id,
             )
         enforce_snapshot_recoverable(transaction)
-        try:
-            with repair_stage_span("transaction_apply", fixes_count=len(fixes)):
-                post_sha256 = _apply_fixes_to_csv(
-                    resolved_path,
-                    [proposal.fix for proposal in fixes],
-                )
-                append_applied_event(log_path, transaction.txn_id, post_sha256=post_sha256)
-        except Exception as exc:
-            _atomic_write_bytes(resolved_path, source_bytes)
-            if sha256_file(resolved_path) != transaction.source_sha256:
-                raise TransactionApplyError(
-                    "Apply failed and the source file could not be restored to original bytes."
-                ) from exc
-            raise
-
-    return transaction.txn_id
+        if (verify_transaction_log(transaction.txn_id, log_path=log_path).verdict
+                != TransactionAuditVerdict.VERIFIED or load_transaction(log_path) != transaction):
+            raise TransactionApplyError("The created journal does not match this transaction.")
+        with repair_stage_span("transaction_apply", fixes_count=len(fixes)), pending_write(
+            resolved_path, transaction.txn_id, "apply", current_bytes, payload, log_path,
+            precondition=lambda: enforce_snapshot_recoverable(transaction),
+        ):
+            _atomic_write_bytes(resolved_path, payload)
+            observed = resolved_path.read_bytes()
+            if observed != payload:
+                raise TransactionApplyError("Source readback failed. Preserve the pending write.")
+            post_sha256 = sha256_bytes(observed)
+            append_applied_event(log_path, transaction.txn_id, post_sha256=post_sha256)
+            report = verify_transaction_log(transaction.txn_id, log_path=log_path)
+            if (report.verdict != TransactionAuditVerdict.VERIFIED or report.event_count != 2
+                    or load_transaction(log_path).post_sha256 != post_sha256):
+                raise TransactionApplyError("Apply event unconfirmed. Reconcile before writing.")
+        return transaction.txn_id, post_sha256
 
 
 def _build_retry_context(issue: Issue, attempts: list[RepairAttempt]) -> RetryContext:
@@ -1950,7 +1970,7 @@ def run_repair_pipeline(
     to_verification_schema = getattr(request.gazetteer, "to_verification_schema", None)
     if callable(to_verification_schema):
         effective_schema = to_verification_schema(effective_schema)
-    df = read_csv(source_path)
+    df = _snapshot_table(source_path, source_bytes) if request.mode == "apply" else read_csv(source_path)
     # Narrow which FDs may raise issues BEFORE detection. This is the only place the
     # queue-volume cost of an inferred FD can be controlled; the auto-apply guard below
     # runs too late to prevent flags.
@@ -2134,7 +2154,7 @@ def run_repair_pipeline(
         accepted_fixes = []
         reason = batch_disposition.reason
     elif request.mode == "apply" and accepted_fixes:
-        txn_id = apply_transaction(
+        txn_id, post_sha256 = _commit_transaction(
             source_path,
             accepted_fixes,
             source_bytes,
@@ -2142,7 +2162,6 @@ def run_repair_pipeline(
             allow_unproven_autoapply=request.allow_unproven_autoapply,
             batch_context=SafetyContext(confirm_escalations=request.confirm_escalations),
         )
-        post_sha256 = sha256_file(source_path)
         applied = True
         reason = f"Applied {len(accepted_fixes)} fix(es)."
     elif request.create_dry_run_transaction:
@@ -2331,7 +2350,7 @@ def run_repair_pipeline(
     )
 
 
-class ExternalFix(BaseModel):
+class ExternalFix(Instruction):
     """A single cell edit proposed by an external actor (agent, tool, or human).
 
     ``expected_old_value`` is an optional compare-and-set precondition: when set,
@@ -2383,14 +2402,14 @@ def _resolve_external_fix_row(
     return external.model_copy(update={"row": matched_row}), True
 
 
-class VerifyAndApplyRequest(BaseModel):
+class VerifyAndApplyRequest(Instruction):
     """Input contract for verifying and applying externally-proposed fixes.
 
     External values are UNTRUSTED: each proposed fix runs the same safety
     constitution and prove-gate as an internal repair, is applied only inside a
     reversible, hash-chained transaction, and yields the same self-verifying
     certificate. A fix auto-applies only when it (a) clears the unconfirmed-write
-    escalation (``confirm_escalations``) and (b) is proven -- verified against an
+    escalation (``confirm_untrusted_write``) and (b) is proven -- verified against an
     authoritative schema. Without a schema it is held for review unless the
     explicit ``allow_unproven_autoapply`` opt-in is set.
     """
@@ -2402,6 +2421,7 @@ class VerifyAndApplyRequest(BaseModel):
     constraints: ConstraintReviewArtifact | None = None
     constraints_artifact_sha256: str | None = None
     proposer: str = Field(default="external", min_length=1)
+    confirm_untrusted_write: bool = False
     confirm_escalations: bool = False
     allow_unproven_autoapply: bool = False
     require_independent_agreement: bool = True
@@ -2496,7 +2516,7 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
     to_verification_schema = getattr(request.gazetteer, "to_verification_schema", None)
     if callable(to_verification_schema):
         effective_schema = to_verification_schema(effective_schema)
-    df = read_csv(source_path)
+    df = _snapshot_table(source_path, source_bytes) if request.mode == "apply" else read_csv(source_path)
     working_df = copy_table(df)
     columns = set(column_names(df))
     total_rows = row_count(df)
@@ -2519,7 +2539,10 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
 
     safety_filter = SafetyFilter()
     verifier = SMTVerifier()
-    safety_context = SafetyContext(confirm_escalations=request.confirm_escalations)
+    safety_context = SafetyContext(
+        confirm_untrusted_write=request.confirm_untrusted_write,
+        confirm_escalations=request.confirm_escalations,
+    )
 
     verified: list[ProposedFix] = []
     invalid_target: list[ProposedFix] = []
@@ -2731,7 +2754,7 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
         auto = []
         reason = batch_disposition.reason
     elif request.mode == "apply" and auto:
-        txn_id = apply_transaction(
+        txn_id, post_sha256 = _commit_transaction(
             source_path,
             auto,
             source_bytes,
@@ -2739,7 +2762,6 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
             allow_unproven_autoapply=request.allow_unproven_autoapply,
             batch_context=safety_context,
         )
-        post_sha256 = sha256_file(source_path)
         applied = True
         reason = f"Applied {len(auto)} proven external fix(es) proposed by {request.proposer!r}."
     elif auto:

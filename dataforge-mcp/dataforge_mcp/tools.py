@@ -314,6 +314,8 @@ def _apply_is_enabled() -> bool:
 
 def _allowed_roots() -> tuple[Path, ...]:
     """Return configured allowed filesystem roots for MCP file access."""
+    if _ALLOWED_ROOTS is not None:
+        return _ALLOWED_ROOTS
     raw_roots = os.environ.get("DATAFORGE_MCP_ALLOWED_ROOTS", "")
     if raw_roots.strip():
         return tuple(
@@ -321,8 +323,6 @@ def _allowed_roots() -> tuple[Path, ...]:
             for root in raw_roots.split(os.pathsep)
             if root.strip()
         )
-    if _ALLOWED_ROOTS is not None:
-        return _ALLOWED_ROOTS
     return (Path.cwd().resolve(),)
 
 
@@ -489,9 +489,15 @@ def dataforge_profile(
         )
         digest12 = hashlib.sha256(payload_text.encode("utf-8")).hexdigest()[:12]
         staging_dir = csv_path.parent / ".dataforge" / "staging"
-        staging_dir.mkdir(parents=True, exist_ok=True)
+        if staging_dir.resolve() != staging_dir:
+            raise ValueError("Refusing redirected staging.")
+        staging_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         staged_file = staging_dir / f"profile_{csv_path.stem}_{digest12}.json"
-        staged_file.write_text(payload_text, encoding="utf-8")
+        from dataforge.transactions.files import atomic_write_bytes
+
+        if staged_file.resolve() != staged_file:
+            raise ValueError("Refusing redirected staging file.")
+        atomic_write_bytes(staged_file, payload_text.encode("utf-8"))
         staging_path = str(staged_file)
 
     start = max(0, offset)
@@ -585,7 +591,7 @@ def dataforge_detect_errors(
 
 
 def dataforge_verify_fix(fix_spec: dict[str, Any]) -> VerifyFixResult:
-    """Dry-check one candidate cell fix via SafetyFilter and N-version differential verification."""
+    """Check one current cell. Use differential verification when a schema is supplied."""
     path, schema, proposed = _proposed_fix_from_spec(fix_spec)
     df = read_csv(path)
     fix = proposed.fix
@@ -635,14 +641,8 @@ def dataforge_verify_fix(fix_spec: dict[str, Any]) -> VerifyFixResult:
 def dataforge_review_rank(path: str, max_cells: int = 25) -> list[RankedCellResult]:
     """Order a review queue by how likely each flagged cell is a real error.
 
-    Read-only triage, not repair. Detected cells are scored by a grounded
-    yes/no LLM vote and returned highest-score-first, so a human reviews likely
-    true errors before false positives. Measured on a flooded queue this lifted
-    review precision from ~5% to ~41%; on an already-precise queue it adds
-    nothing, so firing it is an explicit choice rather than an automatic one.
-
-    Nothing here can write: a score carries no candidate value, and this tool
-    never touches the transaction or apply path.
+    Scoring can send a flagged cell and its entire row to a model provider.
+    The returned score has no write authority. No repair is applied.
 
     Args:
         path: CSV file to triage.
@@ -683,17 +683,9 @@ def dataforge_apply_repairs(
 ) -> TxnReceipt:
     """Detect, verify, and optionally apply DataForge repairs to a CSV file.
 
-    ``schema_path`` supplies the declared premise. It is optional and defaults to none, which
-    preserves the previous behaviour -- and that behaviour is abstention: with no premise the
-    engine holds every proposal, because "no declared premise, no write" is a product
-    invariant, not a configuration choice.
-
-    Until 2026-08-27 this tool passed ``schema=None`` unconditionally, so it could not write
-    anything at all. That was invisible while `decimal_shift` still bypassed the premise gate;
-    when that detector was removed for rewriting 263,428 correct values on a fourth corpus,
-    the tool's three write tests started failing and the real defect surfaced -- the agent
-    surface had no way to *supply* the premise the write path requires. Passing a schema is how
-    an MCP client reaches the repair the product actually stands behind.
+    The tool redetects candidates from the file. Use a declared premise
+    or supported reference for the intended repair. Explicitly select
+    dry_run for a preview. A previous verify_fix call queues nothing.
     """
     csv_path = _resolve_csv_path(path)
     if mode not in {"dry_run", "apply"}:
@@ -793,6 +785,7 @@ class VerifyAndApplyReceipt(BaseModel):
     revert_command: str | None = None
     proposer: str
     applied_fixes: list[FixResult] = Field(default_factory=list)
+    preview_fixes: list[FixResult] = Field(default_factory=list)
     suggested_fixes: list[SuggestedFixResult] = Field(default_factory=list)
     triage_clusters: list[dict[str, Any]] = Field(default_factory=list)
     gazetteer_sha256: str | None = None
@@ -811,20 +804,7 @@ class VerifyAndApplyReceipt(BaseModel):
 
 
 def _build_external_fix(spec: dict[str, Any]) -> ExternalFix:
-    fix_kwargs: dict[str, Any] = {
-        "column": str(spec["column"]),
-        "new_value": str(spec["new_value"]),
-        "expected_old_value": (
-            None if spec.get("expected_old_value") is None else str(spec["expected_old_value"])
-        ),
-    }
-    if "row" in spec and spec["row"] is not None:
-        fix_kwargs["row"] = int(spec["row"])
-    if "where" in spec and spec["where"] is not None:
-        if not isinstance(spec["where"], dict):
-            raise ValueError("ExternalFix 'where' must be a JSON object mapping column->value.")
-        fix_kwargs["where"] = {str(k): str(v) for k, v in spec["where"].items()}
-    return ExternalFix(**fix_kwargs)
+    return ExternalFix.model_validate(spec)
 
 
 def dataforge_verify_and_apply(
@@ -839,16 +819,16 @@ def dataforge_verify_and_apply(
     gazetteer_key: list[str] | None = None,
     gazetteer_value: list[str] | None = None,
 ) -> VerifyAndApplyReceipt:
-    """Verify externally-proposed cell fixes and apply only the proven ones.
+    """Evaluate caller-supplied edits. Eligible edits may be applied independently.
 
-    Each fix (``{"row"? | "where"?, "column", "new_value", "expected_old_value"?}``) runs the
-    same safety constitution and prove gate as an internal repair. A fix is
-    auto-applied only when it clears the unconfirmed-write escalation (``confirm``)
-    and is proven -- verified against an authoritative ``schema_path``. Without a
-    schema, fixes are held for review unless ``allow_unproven`` is set. Every
-    applied change is reversible and certified; held/rejected fixes are returned in
-    ``suggested_fixes`` with an honest review reason. ``expected_old_value`` is an
-    optional compare-and-set precondition that rejects stale writes.
+    Use one row or unique where selector, a column and a new value per edit.
+    Supply expected_old_value to detect stale values. A schema can constrain
+    a target without identifying its intended value. Reference matches may be
+    classified as deterministic. Preview explicitly with dry_run. The confirm
+    flag acknowledges escalations and cannot substitute for write authority.
+
+    Compare preview_fixes, applied_fixes and suggested_fixes with the requested
+    edits. Check attestation or attestation_unavailable and read back the target.
     """
     from dataforge.stores import (
         is_table_store_uri,
@@ -932,7 +912,10 @@ def dataforge_verify_and_apply(
         verifier_verdict=receipt.verifier_verdict,
         revert_command=receipt.revert_command,
         proposer=proposer,
-        applied_fixes=[_verified_fix_to_result(fix) for fix in result.fixes],
+        applied_fixes=[_verified_fix_to_result(fix) for fix in receipt.applied_fixes],
+        preview_fixes=[_verified_fix_to_result(fix) for fix in result.fixes]
+        if mode == "dry_run"
+        else [],
         suggested_fixes=[
             SuggestedFixResult(
                 row=candidate.row,
@@ -1019,26 +1002,12 @@ def dataforge_agent_repair(
     confirm_escalations: bool = False,
     allow_unproven_autoapply: bool = False,
 ) -> AgentRepairReceipt:
-    """Run the verified autonomous agent: deterministic floor then LLM residual.
+    """Propose deterministic repairs, then handle remaining issues under a policy.
 
-    The agent applies the deterministic repairers first (high-accuracy floor), then an
-    autonomous policy resolves the remaining issues. Every candidate passes the safety
-    constitution and the verifier, and every write is committed through a reversible
-    transaction.
-
-    An agent value is LLM-derived, so it auto-applies only when it is *proven* --
-    verified against an authoritative ``schema_path``. Without a schema it is checked
-    only by the advisory inferred guard, so it is held and returned in ``held_fixes``
-    rather than written, unless ``allow_unproven_autoapply`` is set.
-
-    ``held_fixes`` carries two distinct kinds of withheld fix, and ``verifier_reason``
-    distinguishes them. A fix may be held because it is **not proven** (the case above), or
-    because the whole batch exceeded the safety constitution's blast-radius budget -- in
-    which case the fixes are verified and provable but withheld for volume, ``safety_verdict``
-    is ``escalate``, and re-issuing the work in smaller batches or passing
-    ``confirm_escalations`` will clear it. Until 2026-09-09 that second kind was dropped
-    entirely: the caller saw ``fixes_count=0`` with an empty review queue and no way to tell
-    a clean table from a refused one.
+    The hosted policy may transmit data even in dry_run. Inspect held_fixes,
+    verifier_reason and safety_verdict when nothing was written. Distinguish
+    insufficient evidence from a batch held for size. Preserve authorization
+    boundaries and coupled changes when resolving an escalation.
 
     Args:
         path: CSV path (must be under an allowed MCP root).
@@ -1144,10 +1113,19 @@ def dataforge_agent_repair(
 
 def dataforge_revert(txn_id: str) -> RevertReceipt:
     """Revert a previously applied DataForge repair transaction."""
+    from dataforge.transactions.log import find_transaction_log, load_transaction, verify_transaction_log
+
     transaction = None
     last_error: Exception | None = None
     for root in _allowed_roots():
         try:
+            log = _ensure_under_allowed_root(find_transaction_log(txn_id, search_root=root))
+            entry = load_transaction(log)
+            if entry.source_kind != "file":
+                raise ValueError("Use the local operator for relation recovery.")
+            _ensure_under_allowed_root(Path(entry.source_path))
+            _ensure_under_allowed_root(Path(entry.source_snapshot_path))
+            verdict = verify_transaction_log(txn_id, log_path=log).verdict.value
             transaction = revert_transaction(txn_id, search_root=root)
             break
         except TransactionLogError as exc:
@@ -1162,5 +1140,5 @@ def dataforge_revert(txn_id: str) -> RevertReceipt:
         source_path=transaction.source_path,
         restored=transaction.reverted_at is not None,
         reverted_at=transaction.reverted_at.isoformat() if transaction.reverted_at else None,
-        reason="Source restored successfully.",
+        reason=f"Source restored. Journal verdict {verdict}.",
     )

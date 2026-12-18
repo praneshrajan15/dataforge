@@ -171,6 +171,11 @@ def attest_result(
         if is_warehouse_target
         else (source_path.read_bytes() if source_path.is_file() else None)
     )
+    if not is_warehouse_target:
+        from dataforge.transactions.log import sha256_bytes
+
+        if data_bytes is None or sha256_bytes(data_bytes) != receipt.post_sha256:
+            return {"attestation_unavailable": "File changed after verified readback."}
     witnesses = (
         {}
         if is_warehouse_target

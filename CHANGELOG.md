@@ -1,5 +1,18 @@
 # Changelog
 
+## Source candidate — unreleased
+
+- Check CSV structure and every protected field before journaled file replacement.
+  Reject duplicate JSON fields, invalid selectors and unrecognized preconditions.
+  Keep Parquet, JSONL and NDJSON available for inspection only in this repair path.
+- Inspect interrupted file operations with `audit <txn-id> --recovery --json`.
+  Preserve pending evidence and refuse further writes to the same target until reconciled.
+  Verify undo snapshots before exposing bytes and verify exact approvals by readback.
+- Separate the DuckDB dispatcher from optional dbt compilation. Install the adapter
+  separately only for appropriately isolated, trusted projects. See [dependency notes](docs/operator/dependencies.md).
+- Add an [offline exercise](docs/operator/README.md), installed distribution checks
+  and signed corrective reporting replay. No package versions or release status changed.
+
 ## 0.2.0
  - 2026-07-15 (unreleased)
 

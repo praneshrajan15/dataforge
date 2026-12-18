@@ -1,0 +1,22 @@
+{
+  "run": 50045112731,
+  "revision": "657cef63eec3186eb5e7725b93d93045b11f6611",
+  "owners": {
+    "csv-supplied-bare": "22a5ae6e3214d490e4c14b94c56adc8159333b27b378448e6217ae823076d570",
+    "sql-catalog-glossary": "4cb1821d13cd660c83800c72da9fa17df3407dfe5699312a514c0f4ff35fc18b",
+    "xlsx-supplied-glossary": "ff19b40b75759503f383aad795aca239514b3c3147e69bc79cfc95bf0365d55a",
+    "csv-supplied-glossary": "4578c22aabb8f2272cb428c38bb24d9a481a1c5665497623f62238ad47f53c8f",
+    "sql-supplied-bare": "4487033ad41500e0270b10ba2c7232fb8eaaa7cd2d7914c409542d8f2fb1c7e0",
+    "linked-catalog-bare": "2064dc4d1c97802925e34a4f08f20645292c4c7147f7651d210b5f73d531eb52",
+    "linked-catalog-glossary": "b61b12cda7172a652fc42796307851cc43b1aeb663521afb9fc72736e0f6bc1c",
+    "csv-catalog-glossary": "2db7c390c1f6ecff3d83558ad42e6d67b7d495c32f52d6fccd3f7a8ba06ea0d5",
+    "xlsx-supplied-bare": "2919af1492ef1e6ee656e7395d14768d3e8ee1e0a3fa8de3e915d41876ee90ac",
+    "csv-catalog-bare": "dc92a30f35730d4b853774e636c46e45e3534b8e8226081e6dccf89167fd8951",
+    "linked-supplied-bare": "d7c2ba218c92258201bbcafdf999b773634cc7cc43758df0ae157ec80c67eb95",
+    "xlsx-catalog-bare": "754ef72794e74b22d86c11191a6a49505e7497ae10acf6b198c781b41073b8d9",
+    "xlsx-catalog-glossary": "b857d455d3ff6ee7d67b2fd2a5672bed3514a0b8fd5efc0daf2d2156996b87e4",
+    "linked-supplied-glossary": "fa9982c2aefd8e1cae518a5ee7ea143a78b972930f35f57ead8ecbb5df4ccb69",
+    "sql-catalog-bare": "0a617bb745400d33d06657a44b5b5a8452331b0cd5447039909786044b97f7d1",
+    "sql-supplied-glossary": "5645f92dfa3aee9acca9fcdbdfcb4168a03ebb3072f2f56b9a4e25b2cb2da6c4"
+  }
+}

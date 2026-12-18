@@ -12,7 +12,6 @@ from rich.panel import Panel
 
 from dataforge.transactions.log import (
     TransactionAuditVerdict,
-    sha256_file,
     verify_transaction_log,
 )
 from dataforge.transactions.revert import TransactionRevertError, revert_transaction
@@ -111,7 +110,6 @@ def revert(
                 )
             )
             raise typer.Exit(code=0)
-        source_path = Path(transaction.source_path)
         typer.echo(
             json.dumps(
                 {
@@ -120,7 +118,7 @@ def revert(
                     "txn_id": transaction.txn_id,
                     "source_path": transaction.source_path,
                     "expected_source_sha256": transaction.source_sha256,
-                    "restored_source_sha256": sha256_file(source_path),
+                    "restored_source_sha256": transaction.source_sha256,
                     "reverted_at": transaction.reverted_at.isoformat()
                     if transaction.reverted_at is not None
                     else None,

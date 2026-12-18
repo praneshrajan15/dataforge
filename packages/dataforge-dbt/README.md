@@ -40,8 +40,11 @@ For development from this source checkout:
 python -m pip install -e ".[dev]"
 ```
 
-The package installs the integration plus the supported `dbt-duckdb` adapter
-path for the free local integration-test warehouse.
+The source candidate installs the dispatcher and DuckDB. Exact approvals
+work without the dbt compiler. The optional `adapter` and `dev` extras include
+dbt-duckdb for compiling projects. Keep compilation in a separate environment
+with trusted fixtures. The operator qualification excludes these extras and
+`--run-dbt`, which can rebuild models even before a preview.
 
 ### 2. Add the dbt package
 

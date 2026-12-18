@@ -21,7 +21,7 @@ from dataforge.cli.repair import (
     _resolve_escalation,
 )
 from dataforge.detectors.base import Issue, Schema, Severity
-from dataforge.engine.repair import _apply_fixes_to_csv
+from dataforge.engine.repair import _csv_bytes_after_fixes
 from dataforge.repairers.base import ProposedFix, RepairAttempt
 from dataforge.safety import SafetyContext, SafetyResult, SafetyVerdict
 from dataforge.schema_inference import (
@@ -145,7 +145,7 @@ class TestRepairCommand:
         _write_repairable_csv(csv_path)
 
         with pytest.raises(ValueError, match="Column 'missing'"):
-            _apply_fixes_to_csv(
+            _csv_bytes_after_fixes(
                 csv_path,
                 [
                     CellFix(
@@ -159,7 +159,7 @@ class TestRepairCommand:
             )
 
         with pytest.raises(ValueError, match="Row 99"):
-            _apply_fixes_to_csv(
+            _csv_bytes_after_fixes(
                 csv_path,
                 [
                     CellFix(
@@ -173,7 +173,7 @@ class TestRepairCommand:
             )
 
         with pytest.raises(ValueError, match="stale fix"):
-            _apply_fixes_to_csv(
+            _csv_bytes_after_fixes(
                 csv_path,
                 [
                     CellFix(
@@ -187,7 +187,7 @@ class TestRepairCommand:
             )
 
         with pytest.raises(ValueError, match="Unsupported repair operation"):
-            _apply_fixes_to_csv(
+            _csv_bytes_after_fixes(
                 csv_path,
                 [
                     CellFix(
@@ -328,23 +328,21 @@ class TestRepairCommand:
     ) -> None:
         monkeypatch.chdir(tmp_path)
         csv_path = tmp_path / "data.csv"
-        # The half-migrated one: the mutated bytes below were already switched to the
-        # premised (state,city) shape while the fixture was left as the shifted table.
         schema_path = _write_premised_repairable(csv_path)
         original_bytes = csv_path.read_bytes()
+        from dataforge.transactions.files import atomic_write_bytes
 
-        def fake_apply(path: Path, fixes: list[object]) -> str:
-            log_files = list((tmp_path / ".dataforge" / "transactions").glob("*.jsonl"))
-            assert len(log_files) == 1
+        def observe(path: Path, payload: bytes) -> None:
+            assert len(list((tmp_path / ".dataforge" / "transactions").glob("*.jsonl"))) == 1
+            assert len(list((tmp_path / ".dataforge" / "locks").glob("*.pending"))) == 1
             assert path.read_bytes() == original_bytes
-            mutated = b"id,state,city\n1,MA,boston\n"
-            path.write_bytes(mutated)
-            return hashlib.sha256(mutated).hexdigest()
+            atomic_write_bytes(path, payload)
 
-        with patch("dataforge.engine.repair._apply_fixes_to_csv", side_effect=fake_apply):
+        with patch("dataforge.engine.repair._atomic_write_bytes", side_effect=observe) as writer:
             result = runner.invoke(
                 app, ["repair", str(csv_path), "--apply", "--schema", str(schema_path)]
             )
+        writer.assert_called_once()
 
         assert result.exit_code == 0, result.output
         assert "Transaction ID" in result.output
@@ -488,24 +486,26 @@ class TestRepairCommand:
         assert result.exit_code == 1
         assert "verifier rejected" in result.output
 
-    def test_apply_failure_after_file_mutation_restores_source(
+    def test_unconfirmed_append_blocks_retry_and_preserves_evidence(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         monkeypatch.chdir(tmp_path)
         csv_path = tmp_path / "data.csv"
-        _write_repairable_csv(csv_path)
+        schema_path = _write_premised_repairable(csv_path)
         original_bytes = csv_path.read_bytes()
 
         def fake_append_applied(*args: object, **kwargs: object) -> None:
             raise OSError("append failed")
 
         with patch("dataforge.engine.repair.append_applied_event", side_effect=fake_append_applied):
-            result = runner.invoke(app, ["repair", str(csv_path), "--apply"])
+            result = runner.invoke(app, ["repair", str(csv_path), "--apply", "--schema", str(schema_path)])
 
-        assert result.exit_code == 1
-        assert csv_path.read_bytes() == original_bytes
+        assert result.exit_code != 0
+        assert csv_path.read_bytes() != original_bytes
+        marker, = (tmp_path / ".dataforge" / "locks").glob("*.pending")
+        assert json.loads(marker.read_bytes())["before"] == hashlib.sha256(original_bytes).hexdigest()
 
     def test_revert_not_applied_transaction_exits_one(
         self,
