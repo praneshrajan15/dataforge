@@ -2,6 +2,8 @@
 
 Use [the support index](support.json) with the **Installed safety qualification** run for the exact source revision. A qualified row requires both installed Python jobs and the restore job to pass. An incomplete run leaves that revision unqualified. The candidate is unpublished. Older distributions retain their original contracts.
 
+To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), choose **Run workflow** and select `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after one day. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
+
 ## One repair from start to finish
 
 The data steward owns the premise. This synthetic file describes a single approved city per state. That premise would be inappropriate for a general address book. In this fixture nine rows say `boston` and the last says `bostonn`. The authority for repair comes from the declared functional dependency and the operator's decision to apply it.

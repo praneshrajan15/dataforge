@@ -1,9 +1,5 @@
 # DataForge
 
-For the unpublished source candidate, see the [offline operator guide](docs/operator/README.md)
-and [support index](docs/operator/support.json). They describe the checked editions,
-file format limits, approval-only integrations and interrupted-write recovery.
-
 DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
 Today it can detect suspect cells, propose replacements, and automatically apply
 some repairs when a declared rule determines the value. It holds other proposals
@@ -11,6 +7,19 @@ for review and journals each write so it can be checked and reversed. A value
 can satisfy a constraint and still be wrong for the record.
 [How we choose product work](PRODUCT.md#product-decisions)
 · [Documentation](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/)
+
+## Choose a repair workflow
+
+The unpublished source candidate has an [offline operator guide](docs/operator/README.md)
+and a [support index](docs/operator/support.json). Check the installed revision
+and the authority for each effect before enabling writes.
+
+| Task | Start here |
+| --- | --- |
+| Repair a CSV under declared rules or verify a proposed edit | [Preview, apply and read back the result](docs/operator/README.md#one-repair-from-start-to-finish) |
+| Apply one reviewed set of changes through the CLI, DuckDB dispatcher or MCP | [Choose the operator and approval](docs/operator/README.md#authorize-exactly-one-kind-of-effect) |
+| Investigate an interrupted write | [Preserve the evidence and inspect recovery state](docs/operator/README.md#when-a-write-stops) |
+| Correct a recurring report without overwriting its history | [Experimental reporting](docs/operator/README.md#recurring-reports) |
 
 Deploy DataForge services only in the project's existing Azure account and
 subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
