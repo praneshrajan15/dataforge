@@ -124,6 +124,8 @@ def _record_path(state_root: Path, batch_id: str) -> Path:
 
 
 def _read_record(path: Path, batch_id: str) -> tuple[ApprovedBatch, dict[str, object]]:
+    if path.resolve() != path:
+        raise ValueError("The local approval must not be redirected.")
     if not path.is_file():
         raise ValueError(f"No local approval for batch {batch_id}.")
     record = json.loads(path.read_bytes())
@@ -270,6 +272,8 @@ def _execute_csv(
         raise ValueError("This batch has no recorded write to undo.")
 
     with source_path_lock(target):
+        if target.resolve() != target or _read_record(path, batch.sha256())[1] != record:
+            raise ValueError("The approval or its target changed before execution.")
         current = target.read_bytes()
         current_digest = hashlib.sha256(current).hexdigest()
         if status == "reverted" or (status == "applied" and not undo):

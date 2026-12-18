@@ -26,8 +26,12 @@ sha256sum *.whl *.tar.gz | tee "$HOME/out/sums"
 export PIP_FIND_LINKS="$PIP_FIND_LINKS $HOME/dist"
 cd "$HOME/check"
 cp "$q"/test_*.py .
+mkdir -p tests/support
+cp "$src/tests/support/tables.py" tests/support/
 cp "$src"/tests/unit/test_{verify_and_apply,cli_verify_apply,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
+pids=()
 for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals dataforge-07-agent-patterns; do
+    (
     echo "INSTALL $edition"
     env_for "$HOME/$edition"
     pip install -q --report "$HOME/out/$edition.json" "$edition"
@@ -39,14 +43,17 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
     esac
     if [[ $edition == dataforge-07 ]]; then
         dataforge15 --help >/dev/null
+        python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow
         python -I -m pytest -q --junitxml="$HOME/out/result.xml"
-        ! grep -Eq 'skipped="[1-9]' "$HOME/out/result.xml"
+        if grep -Eq 'skipped="[1-9]' "$HOME/out/result.xml"; then exit 1; fi
     else
         if [[ $edition == dataforge-07-dbt ]]; then python -I "$ci/installed_dbt_binding.py"; fi
         python -I "$ci/installed_package_smoke.py" --package "${edition//-/_}" --output "$HOME/out/$edition-smoke.json"
     fi
     echo "QUALIFIED $edition"
+    ) &
+    pids+=("$!")
 done
 env_for "$lab/base"
 pip install -q --report "$HOME/out/worker.json" 'dataforge-reporting-engine[workbook]'
@@ -60,3 +67,6 @@ pip install -q --report "$HOME/out/host.json" 'dataforge-07[standing]' dataforge
 pip check
 dataforge report autonomous understand --help >/dev/null
 echo "QUALIFIED standalone and host"
+failed=0
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+exit "$failed"

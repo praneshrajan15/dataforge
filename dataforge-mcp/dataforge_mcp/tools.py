@@ -314,6 +314,8 @@ def _apply_is_enabled() -> bool:
 
 def _allowed_roots() -> tuple[Path, ...]:
     """Return configured allowed filesystem roots for MCP file access."""
+    if _ALLOWED_ROOTS is not None:
+        return _ALLOWED_ROOTS
     raw_roots = os.environ.get("DATAFORGE_MCP_ALLOWED_ROOTS", "")
     if raw_roots.strip():
         return tuple(
@@ -321,8 +323,6 @@ def _allowed_roots() -> tuple[Path, ...]:
             for root in raw_roots.split(os.pathsep)
             if root.strip()
         )
-    if _ALLOWED_ROOTS is not None:
-        return _ALLOWED_ROOTS
     return (Path.cwd().resolve(),)
 
 
@@ -489,9 +489,15 @@ def dataforge_profile(
         )
         digest12 = hashlib.sha256(payload_text.encode("utf-8")).hexdigest()[:12]
         staging_dir = csv_path.parent / ".dataforge" / "staging"
-        staging_dir.mkdir(parents=True, exist_ok=True)
+        if staging_dir.resolve() != staging_dir:
+            raise ValueError("Refusing redirected staging.")
+        staging_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         staged_file = staging_dir / f"profile_{csv_path.stem}_{digest12}.json"
-        staged_file.write_text(payload_text, encoding="utf-8")
+        from dataforge.transactions.files import atomic_write_bytes
+
+        if staged_file.resolve() != staged_file:
+            raise ValueError("Refusing redirected staging file.")
+        atomic_write_bytes(staged_file, payload_text.encode("utf-8"))
         staging_path = str(staged_file)
 
     start = max(0, offset)
@@ -1107,10 +1113,19 @@ def dataforge_agent_repair(
 
 def dataforge_revert(txn_id: str) -> RevertReceipt:
     """Revert a previously applied DataForge repair transaction."""
+    from dataforge.transactions.log import find_transaction_log, load_transaction, verify_transaction_log
+
     transaction = None
     last_error: Exception | None = None
     for root in _allowed_roots():
         try:
+            log = _ensure_under_allowed_root(find_transaction_log(txn_id, search_root=root))
+            entry = load_transaction(log)
+            if entry.source_kind != "file":
+                raise ValueError("Use the local operator for relation recovery.")
+            _ensure_under_allowed_root(Path(entry.source_path))
+            _ensure_under_allowed_root(Path(entry.source_snapshot_path))
+            verdict = verify_transaction_log(txn_id, log_path=log).verdict.value
             transaction = revert_transaction(txn_id, search_root=root)
             break
         except TransactionLogError as exc:
@@ -1125,5 +1140,5 @@ def dataforge_revert(txn_id: str) -> RevertReceipt:
         source_path=transaction.source_path,
         restored=transaction.reverted_at is not None,
         reverted_at=transaction.reverted_at.isoformat() if transaction.reverted_at else None,
-        reason="Source restored successfully.",
+        reason=f"Source restored. Journal verdict {verdict}.",
     )

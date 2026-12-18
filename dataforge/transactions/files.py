@@ -134,6 +134,8 @@ def source_path_lock(
 ) -> Iterator[None]:
     """Hold the OS lock until its descriptor closes, including on process exit."""
     lock_path = lock_path_for(source_path)
+    if lock_path.resolve() != lock_path:
+        raise SourceLockError("Refusing a redirected DataForge lock or metadata directory.")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout_seconds
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
