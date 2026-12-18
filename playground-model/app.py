@@ -221,6 +221,7 @@ def _coerce_messages(messages_json: str) -> list[dict[str, str]]:
 
 def _load_model() -> tuple[Any, Any]:
     """Load (and cache) the tokenizer and model for this Space process."""
+    raise RuntimeError("Checkpoint loading is blocked pending independent shard-path verification.")
     if "model" not in _MODEL_CACHE:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer

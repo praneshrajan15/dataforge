@@ -1,15 +1,7 @@
 """Local model backend for the DataForge verified agent (offline by default).
 
-Loads a fine-tuned causal LM (the DataForge GRPO/SFT Qwen checkpoint by
-default) with transformers and exposes the same synchronous completion
-signature the hosted provider client uses, so a single agent loop drives both
-local and hosted policies.
-
-This module is intentionally import-light: heavy dependencies (``torch``,
-``transformers``) are imported lazily inside :func:`build_local_completion`,
-and the model is loaded once and reused. If the dependencies or the model are
-unavailable the loader raises, and the policy factory degrades to the
-deterministic policy rather than failing the run.
+Checkpoint loading is quarantined, including cached weights. The policy factory
+can still select a deterministic policy.
 
 Environment variables:
     DATAFORGE_AGENT_MODEL   Model id or local path (default: the DataForge
@@ -54,23 +46,8 @@ def _resolve_device(requested: str | None) -> str:
 
 
 def _load_model(model_id: str) -> tuple[Any, Any, str]:
-    """Load and cache the tokenizer/model, returning (tokenizer, model, device)."""
-    cached = _MODEL_CACHE.get(model_id)
-    if cached is not None:
-        return cached
-
-    import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-
-    device = _resolve_device(None)
-    tokenizer: Any = AutoTokenizer.from_pretrained(model_id)
-    dtype = torch.float16 if device == "cuda" else torch.float32
-    model: Any = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype)
-    model.to(device)
-    model.eval()
-
-    _MODEL_CACHE[model_id] = (tokenizer, model, device)
-    return tokenizer, model, device
+    """Block even cached weights until checkpoint resolution can be verified."""
+    raise RuntimeError("Checkpoint loading is blocked pending independent shard-path verification.")
 
 
 def build_local_completion(

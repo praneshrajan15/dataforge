@@ -48,7 +48,7 @@ class TestModelSpaceContract:
             if line
         ]
 
-        assert requirements == ["transformers", "accelerate", "torch"]
+        assert not [line for line in requirements if line and not line.startswith("#")]
         assert not list(SPACE_ROOT.rglob("*.safetensors"))
         assert not list(SPACE_ROOT.rglob("*.bin"))
 

@@ -33,7 +33,7 @@ DB = Connection[tuple[Any, ...]]
 def discover(db: DB, grant: Json) -> list[Json]:
     """Coverage comes from the owner calendar, source checkpoint and history together."""
     moment = live(db,grant,["read","retain"])
-    signed = db.execute("SELECT checkpoint FROM control").fetchone()[0]
+    signed = next(db.execute("SELECT checkpoint FROM control"))[0]
     head = authentic(signed,grant["publisher"])
     must(head["installation"] == grant["installation"],"checkpoint identity")
     nav = page(db,grant["root"],grant)
@@ -188,13 +188,13 @@ def reconcile(db: DB, grant: Json, events: list[Json]) -> None:
 
 
 def restricted_status(db: DB, grant: Json) -> Json | None:
-    tick,revoked = db.execute("SELECT tick(),revoked FROM control").fetchone()
+    tick,revoked = next(db.execute("SELECT tick(),revoked FROM control"))
     if not revoked and tick < grant["expires"]:
         return None
     must("audit" in grant["rights"] and tick < grant["audit_until"], "status rights ended")
-    counts = db.execute("SELECT (SELECT count(*) FROM requests),"
+    counts = next(db.execute("SELECT (SELECT count(*) FROM requests),"
                         "(SELECT count(*) FROM witnessed),(SELECT count(*) FROM leases),"
-                        "(SELECT count(*) FROM gaps)").fetchone()
+                        "(SELECT count(*) FROM gaps)"))
     return {"coverage":"unknown","state":"revoked" if revoked else "expired",
             "requests":counts[0],"observations":counts[1],"leases":counts[2],"holds":counts[3]}
 

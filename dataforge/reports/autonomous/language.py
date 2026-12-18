@@ -25,8 +25,9 @@ class Program:
             raw = reserve
         offset = self.divisor // 2 if self.rounding == "nearest" else 0
         include = {"open": 1-used, "all": 1, "none": 0, "closed": used}[self.adjust]
-        return ((raw + offset) // self.divisor - reserve * self.deduction
+        result: int = ((raw + offset) // self.divisor - reserve * self.deduction
                 + credit * include + self.manual * override)
+        return result
 
     def formula(self, base: str, reserve: str, credit: str, used: str, manual: str) -> str:
         amount = f"ROUND(({base})/{self.divisor},0)"

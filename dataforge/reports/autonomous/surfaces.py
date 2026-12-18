@@ -130,25 +130,31 @@ def workbook(body: bytes) -> openpyxl.Workbook:
     return book
 
 
+def _heading(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError("Expected a nonempty workbook label")
+    return value
+
+
 def book_input(raw: bytes, day: str) -> tuple[Amounts, Json]:
     book = workbook(raw)
     source, target = book.worksheets
-    names = [c.value for c in source[1]]
+    names = [_heading(c.value) for c in source[1]]
     binding = roles(names)
     require(set(binding) == {"id","period","base","reserve","credit","used","manual"}
             and target.max_column == 2 and source.max_row == target.max_row
-            and roles([c.value for c in target[1]]).keys() == {"id","value"},
+            and roles([_heading(c.value) for c in target[1]]).keys() == {"id","value"},
             "complete sheet structure")
     index = {role:names.index(label) + 1 for role,label in binding.items()}
     issued, originals = {}, {}
     for i in range(2, source.max_row + 1):
-        data = {k:source.cell(i,j).value for k,j in index.items()}
-        key = data["id"]
+        data: Json = {k:source.cell(i,j).value for k,j in index.items()}
+        key = _heading(data["id"])
         require(key == target.cell(i,1).value and data["period"] == day and key not in issued
                 and all(type(data[k]) is int for k in ("base","reserve","credit","manual","used")),
                 "unique aligned sheet record")
         ref = {k:source.title + "!" + get_column_letter(j) + str(i) for k,j in index.items()}
-        formula = target.cell(i,2).value
+        formula = _heading(target.cell(i,2).value)
         options = ["=" + ref["base"] + term + "+" + ref["credit"] + "+" + ref["manual"]
                    for term in ("", "-" + ref["reserve"])]
         require(formula in options, "recognizable original references and analyst term")
@@ -166,7 +172,7 @@ def book_result(raw: bytes, program: Program, rows: Entries, approved: Amounts, 
     source = book.worksheets[0]
     source.title = old.worksheets[0].title
     target = book.create_sheet(old.worksheets[1].title)
-    names = [c.value for c in old.worksheets[0][1]]
+    names = [_heading(c.value) for c in old.worksheets[0][1]]
     if program.adjust == "closed":
         names[names.index(graph["columns"]["used"])] = "pending"
         graph["columns"]["used"] = "pending"
@@ -175,7 +181,7 @@ def book_result(raw: bytes, program: Program, rows: Entries, approved: Amounts, 
     index = {role:names.index(label)+1 for role,label in graph["columns"].items()}
     formulas = {}
     for i in range(2,old.worksheets[0].max_row+1):
-        key = old.worksheets[1].cell(i,1).value
+        key = _heading(old.worksheets[1].cell(i,1).value)
         amounts, reserve, credit, used, manual = rows[key]
         require(manual == graph["manual"][key], "preserve analyst override")
         values = {"id": key, "period": day, "base": sum(amounts), "reserve": reserve,
@@ -192,7 +198,7 @@ def book_result(raw: bytes, program: Program, rows: Entries, approved: Amounts, 
         subprocess.run(["/usr/bin/python3", str(Path(__file__).with_name("calculate.py")),
                         str(path)], check=True, timeout=55)
         saved = openpyxl.load_workbook(path)
-        require({k:f.replace("'", "").replace("$", "") for k,f in
+        require({k:_heading(f).replace("'", "").replace("$", "") for k,f in
                  list(saved.worksheets[1].values)[1:]} == formulas, "saved cross-sheet references")
         data = path.read_bytes()
         require(read_book(data) == approved, "recalculated workbook values")

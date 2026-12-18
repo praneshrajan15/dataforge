@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 from itertools import product
 
-import z3
+import z3  # type: ignore[import-untyped]
 
 from ..autonomous.catalog import require
 

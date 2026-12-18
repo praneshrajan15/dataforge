@@ -84,6 +84,7 @@ class HfLocalAgent:
 
     def _load(self) -> tuple[Any, Any]:
         """Load tokenizer and model lazily."""
+        raise ProviderError("Checkpoint loading is blocked pending independent shard-path verification.", provider="hf-local")
         if self._tokenizer is not None and self._model is not None:
             return self._tokenizer, self._model
         if os.environ.get(LOCAL_INFERENCE_ENV) != "1":

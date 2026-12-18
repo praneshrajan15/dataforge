@@ -41,7 +41,8 @@ def connect(root: Path, readonly: bool = False) -> DB:
 
 
 def environment(db: DB) -> tuple[str, int, int, bool]:
-    return db.execute("SELECT * FROM environment").fetchone()
+    key, minute, epoch, revoked = next(db.execute("SELECT * FROM environment"))
+    return key, minute, epoch, revoked
 
 
 def load(db: DB, root: Path, action: str) -> tuple[Json, int, int]:
@@ -66,7 +67,7 @@ def reserve(db: DB, day: str, revision: int, proof: Json, parent: str, limit: in
     if existing:
         require(existing == (proof["release"],parent,cost), "matching reservation")
         return
-    spent = db.execute("SELECT coalesce(sum(cost),0) FROM reservations").fetchone()[0]
+    spent = next(db.execute("SELECT coalesce(sum(cost),0) FROM reservations"))[0]
     require(spent + cost <= limit, "remaining lifetime edit budget")
     db.execute("INSERT INTO reservations VALUES(%s,%s,%s,%s,%s)",
                (day,revision,proof["release"],parent,cost))
@@ -138,7 +139,7 @@ def deliver(db: DB, root: Path, grant: Json, release: Json, records: Catalog, ep
                 "complete current dependency chain")
         require(select(live, day) == release and parent_seal(db, day) == (previous,parent),
                 "current predecessor and signed source")
-        require(not acceptance(db, *key), "no historical execution")
+        require(not acceptance(db, day, rev), "no historical execution")
         if not grant["pinned"]:
             require(db.execute("SELECT 1 FROM pauses WHERE day=%s AND owner=current_user",
                                (day,)).fetchone(), "own active fence")
@@ -191,8 +192,8 @@ def reconcile(db: DB, root: Path, grant: Json, release: Json, records: Catalog, 
     else:
         require(accepted[0][2]["release"] == digest(encode({k:v for k,v in release.items() if k != "epoch"})),
                 "fresh immutable revision")
-        if db.execute("SELECT count(*) FROM observations WHERE day=%s AND revision=%s",
-                      (day,rev)).fetchone()[0] == len(grant["readers"]):
+        if next(db.execute("SELECT count(*) FROM observations WHERE day=%s AND revision=%s",
+                      (day,rev)))[0] == len(grant["readers"]):
             return
         attempt(db,day,rev,minute,"reconciled")
     seal, result = readback(root,grant,day,rev)
@@ -264,7 +265,7 @@ def report(db: DB, root: Path, grant: Json, minute: int, verify: bool, epoch: in
             gaps.append((day,str(exc)))
     if verify:
         required = set(db.execute("SELECT day::text,revision,recipient FROM receipts").fetchall())
-        for d,v,k in list(roster):
+        for d,v,_k in list(roster):
             required.update((d,i,reader) for i in range(1,v+1) for reader in grant["readers"])
         gaps.extend(sorted(required - roster))
     for day,rev,reader,due,state,fact,at,observed,values,seal in rows:

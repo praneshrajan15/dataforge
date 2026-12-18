@@ -59,7 +59,7 @@ def connection(root: Path) -> DB:
 
 
 def authority(db: DB) -> Json:
-    owner, packet = db.execute("SELECT owner,mandate FROM authority").fetchone()
+    owner, packet = next(db.execute("SELECT owner,mandate FROM authority"))
     grant = authentic(packet,owner)
     must(grant["installation"] == db.info.dbname and grant["type"] == "synthetic-v2",
          "mandate context")
@@ -67,16 +67,19 @@ def authority(db: DB) -> Json:
 
 
 def live(db: DB, grant: Json, rights: Sequence[str] = ()) -> int:
-    moment,revoked = db.execute("SELECT tick(),revoked FROM control").fetchone()
+    moment,revoked = next(db.execute("SELECT tick(),revoked FROM control"))
     must(not revoked and grant["opens"] <= moment < grant["expires"]
          and set(rights) <= set(grant["rights"]), "authorization")
+    if type(moment) is not int:
+        raise ValueError("Invalid authority clock")
     return moment
 
 
 def page(db: DB, url: str, grant: Json) -> Json:
     must(url.startswith("https://bureau.invalid/"), "permitted origin")
     row = db.execute("SELECT packet FROM pages WHERE url=%s", (url,)).fetchone()
-    must(row,"missing publication " + url)
+    if row is None:
+        raise ValueError("missing publication " + url)
     doc = authentic(row[0], grant["publisher"])
     must(doc["url"] == url and doc["installation"] == grant["installation"], "publisher identity")
     return doc
@@ -88,7 +91,7 @@ def retrieve(db: DB, grant: Json, ref: Json) -> Json:
     return item
 
 
-def decode_grid(header: Sequence[str], data: Iterable[Sequence[Any]], declaration: Json, grant: Json) -> Grid:
+def decode_grid(header: Sequence[Any], data: Iterable[Sequence[Any]], declaration: Json, grant: Json) -> Grid:
     must(len(header) == len(set(header)) == len(COLUMNS) and
          set(header) == set(declaration) and declaration in grant["dictionaries"],
          "owner-approved field meaning, scale and polarity")
@@ -121,8 +124,8 @@ def decode_grid(header: Sequence[str], data: Iterable[Sequence[Any]], declaratio
 
 
 def read_formats(db: DB, grant: Json, doc: Json) -> Grid:
-    header: Sequence[str]
-    rows: list[Sequence[Any]]
+    header: Sequence[Any]
+    rows: Sequence[Sequence[Any]]
     sources = doc["sources"]
     must(set(sources) == set(grant["formats"]), "authorized surfaces")
     sample = None

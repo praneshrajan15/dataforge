@@ -354,6 +354,7 @@ def _save_promotion_report(merged_dir: Path, report: dict[str, Any]) -> None:
 
 
 def main() -> int:
+    raise RuntimeError("Checkpoint loading is blocked pending independent shard-path verification.")
     os.environ["PYTHONUTF8"] = "1"
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
     started_at = time.time()

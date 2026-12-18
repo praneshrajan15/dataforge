@@ -2,11 +2,11 @@
 
 # /// script
 # dependencies = [
-#   "accelerate==1.13.0",
+#   "accelerate==1.16.0",
 #   "huggingface_hub==1.13.0",
 #   "pandas==2.3.3",
 #   "torch==2.11.0",
-#   "transformers==5.7.0",
+#   "transformers==5.27.1",
 # ]
 # ///
 """
@@ -285,12 +285,13 @@ def evaluate_model(
     model_id: str, tokenizer: Any, tasks: list[dict[str, Any]], token: str
 ) -> dict[str, Any]:
     """Load and evaluate one causal LM."""
+    raise RuntimeError("Checkpoint loading is blocked pending independent shard-path verification.")
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
         dtype=torch.float16,
         device_map="auto",
         token=token,
-        trust_remote_code=True,
+        trust_remote_code=False,
     )
     model.eval()
     device = next(model.parameters()).device
@@ -357,6 +358,7 @@ def evaluate_model(
 
 
 def main() -> None:
+    raise RuntimeError("Checkpoint loading is blocked pending independent shard-path verification.")
     started = time.time()
     token = os.environ.get("HF_TOKEN")
     if not token:
@@ -364,7 +366,7 @@ def main() -> None:
     api = HfApi(token=token)
     dataset_info = api.repo_info(DATASET_REPO, repo_type="dataset", token=token)
     model_info = api.repo_info(TARGET_MODEL_REPO, repo_type="model", token=token)
-    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL_ID, token=token, trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL_ID, token=token, trust_remote_code=False)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     tasks = build_eval_tasks()

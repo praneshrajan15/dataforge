@@ -46,6 +46,7 @@ def investigate(grant: Json, release: Json, records: Catalog, strategy: Strategy
     rows, scale, sources, events = observations(docs, day, grant["population"])
     pending = "pending" in sources[1]["used"].split("_")
     dependencies, issued = {}, None
+    layout: Json
     rights = {"read","retain","calculate","publish","edit"}
     if len(grant["readers"]) > 1:
         rights.add("link")

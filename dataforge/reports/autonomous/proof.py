@@ -5,11 +5,10 @@ from typing import Any, Literal
 from .language import Program
 from functools import lru_cache
 
-import z3 as z
+import z3 as z  # type: ignore[import-untyped]
 
 from .catalog import require
 
-Grid = list[list[Any]]
 Amounts = dict[str, int]
 Witness = tuple[list[Any], int]
 
@@ -18,8 +17,9 @@ Witness = tuple[list[Any], int]
 def expected(row: list[Any], policy: str, scale: int, pending: bool = False) -> int:
     parts, reserve, credit, used, override = row
     whole, remainder = divmod(sum(parts), scale)
-    return (whole + int(2 * remainder >= scale) + override
+    result: int = (whole + int(2 * remainder >= scale) + override
             + (credit if bool(used) == pending else 0) - (reserve if policy == "gross" else 0))
+    return result
 
 
 @lru_cache(maxsize=256)
@@ -65,7 +65,7 @@ def counterexample(program: Program, policy: str, scale: int, pending: bool = Fa
     return row, expected(row, policy, scale, pending)
 
 
-def prove(program: Program, rows: Grid, policy: str, scale: int, pending: bool = False) -> Amounts:
+def prove(program: Program, rows: dict[str, list[Any]], policy: str, scale: int, pending: bool = False) -> Amounts:
     require(counterexample(program, policy, scale, pending) is None, "valid universal expression")
     result = {key: expected(row, policy, scale, pending) for key, row in rows.items()}
     require(all(0 <= v == program.evaluate(rows[k]) for k, v in result.items()),

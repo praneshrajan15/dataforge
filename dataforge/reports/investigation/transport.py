@@ -77,8 +77,8 @@ def ledger(db: DB, grant: Json, event: Json, facts: Catalog) -> tuple[list[Json]
     for i,(step,query,packet) in enumerate(entries,1):
         must(not waiting and step==i and query["event"]==sha(event)
              and query["previous"]==last and query["grant"]==sha(grant)
-             and query["plan"]==sha(db.execute("SELECT proof FROM strategies WHERE revision=%s",
-                                               (event["rev"],)).fetchone()[0])
+             and query["plan"]==sha(next(db.execute("SELECT proof FROM strategies WHERE revision=%s",
+                                               (event["rev"],)))[0])
              and query["source"]==sha(facts[query["key"]]),"evidence chain")
         if packet is None:
             waiting = query
@@ -112,8 +112,8 @@ def reason(facts: Catalog, grant: Json, missing: list[str], clock: int, budget: 
 
 def allowance(db: DB, grant: Json, rev: int) -> int:
     policy = grant["investigation"]
-    used = db.execute("SELECT coalesce(sum((answer->'body'->>'cost')::int),0) "
-                      "FROM replies WHERE revision<>%s",(rev,)).fetchone()[0]
+    used = next(db.execute("SELECT coalesce(sum((answer->'body'->>'cost')::int),0) "
+                      "FROM replies WHERE revision<>%s",(rev,)))[0]
     return int(min(policy["caps"][rev-1],policy["budget"]-used))
 
 

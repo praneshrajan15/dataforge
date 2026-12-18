@@ -419,6 +419,7 @@ MUTANTS: tuple[Mutant, ...] = (
         target="dataforge/engine/repair.py",
         old="        enforce_snapshot_recoverable(transaction)\n",
         new="",
+        also=(("precondition=lambda: enforce_snapshot_recoverable(transaction)", "precondition=None"),),
         tests=("tests/unit/test_snapshot_recoverable_gate.py",),
         why=(
             "the CSV mutation primitive stops verifying that the snapshot it just wrote can "
@@ -520,16 +521,8 @@ MUTANTS: tuple[Mutant, ...] = (
     Mutant(
         name="M25-legacy-journal-revert-loses-its-byte-checks",
         target="dataforge/transactions/revert.py",
-        old=(
-            "                atomic_write_bytes(source_path, snapshot_path.read_bytes())\n"
-            "                reverted_sha256 = sha256_file(source_path)\n"
-            "                if reverted_sha256 != transaction.source_sha256:\n"
-            "                    atomic_write_bytes(source_path, current_bytes)\n"
-            "                    raise TransactionRevertError(\n"
-            "                        f\"Revert failed integrity verification for transaction '{txn_id}'.\"\n"
-            "                    )\n"
-        ),
-        new="                atomic_write_bytes(source_path, snapshot_path.read_bytes())\n",
+        old="if sha256_bytes(restored) != transaction.source_sha256:",
+        new="if False:",
         also=(
             (
                 "                if current_sha256 != transaction.post_sha256:\n"
@@ -603,10 +596,8 @@ MUTANTS: tuple[Mutant, ...] = (
     Mutant(
         name="M29-csv-bytes-writer-skips-table-conservation",
         target="dataforge/engine/repair.py",
-        old=(
-            "    enforce_table_conservation(before_df, df)\n    return table_to_bytes(df, path)\n"
-        ),
-        new="    return table_to_bytes(df, path)\n",
+        old="    enforce_table_conservation(before_df, df)\n",
+        new="",
         tests=("tests/unit/test_conservation.py",),
         why=(
             "_csv_bytes_after_fixes stops calling enforce_table_conservation(before_df, df) "
