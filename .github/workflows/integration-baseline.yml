@@ -1,0 +1,72 @@
+name: Inspect integration baseline
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths: [.github/workflows/integration-baseline.yml]
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.repository == 'praneshrajan15/dataforge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [contracts, tests, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 97dead1d92158d78c1ded9b35e9fc69b8b69c864
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Prepare dependencies
+        run: |
+          git rev-parse HEAD
+          mkdir "$RUNNER_TEMP/proof"
+          if [[ "${{ matrix.area }}" == frontend ]]; then
+            npm --prefix playground/web ci --ignore-scripts --no-fund --no-audit
+            npm --prefix services/reports/ui ci --ignore-scripts --no-fund --no-audit
+            for dir in playground/web services/reports/ui; do
+              npm --prefix "$dir" audit --json > "$RUNNER_TEMP/proof/${dir##*/}.json" || echo "Audit finding in $dir"
+            done
+          else
+            python -m pip install -q -U pip uv
+            uv --version
+            uv lock --check || echo "Lock is stale"
+            python -m pip install -q -e '.[dev]' -e './dataforge-mcp[dev]' -r docs/requirements.txt -r playground/api/requirements.txt
+            python -m pip check
+          fi
+      - name: Observe unchanged source in isolation
+        run: |
+          sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 PIP_NO_INDEX=1 bash -s' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" <<'OFFLINE'
+          set -u
+          failed=0
+          check() { echo "OBSERVE $*"; "$@" || { echo "FAILED $*"; failed=1; }; }
+          case "${{ matrix.area }}" in
+            frontend)
+              check npm --prefix playground/web run build
+              check npm --prefix playground/web run test:unit
+              check npm --prefix services/reports/ui run build ;;
+            contracts)
+              check make test-map-check
+              check make gate-population
+              check make claim-coverage
+              check make lint
+              check make type
+              check python scripts/ci/openapi_contract.py --check
+              check python scripts/ci/readme_truth.py --candidate
+              check mkdocs build -f docs/mkdocs.yml --strict ;;
+            tests)
+              check python -m pytest tests/ -q -n 3 --tb=short --cov=dataforge --cov-report=term:skip-covered --cov-report=xml:"${{ runner.temp }}/proof/coverage.xml" ;;
+          esac
+          exit "$failed"
+          OFFLINE
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: inspection-${{ matrix.area }}
+          path: ${{ runner.temp }}/proof
+          retention-days: 1
