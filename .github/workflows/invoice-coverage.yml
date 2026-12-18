@@ -1,15 +1,6 @@
 name: Invoice branch coverage
 on:
-  push:
-    branches: [codex/session-8-business-understanding]
-    paths:
-      - .github/workflows/invoice-coverage.yml
-      - experiments/invoice_boundary/**
-      - packages/reporting-engine/src/reporting_engine/admission.py
-      - packages/reporting-engine/src/reporting_engine/coverage.py
-      - packages/reporting-engine/src/reporting_engine/ports.py
-      - packages/reporting-engine/src/reporting_engine/cli.py
-      - packages/reporting-engine/tests/**
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

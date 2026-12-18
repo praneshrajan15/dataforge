@@ -4,16 +4,27 @@ import subprocess
 import sys
 import tempfile
 import time
+from importlib import import_module
 from pathlib import Path
+from typing import Protocol
 from uuid import uuid4
 
-import uno
-from com.sun.star.beans import PropertyValue
-from com.sun.star.connection import NoConnectException
+
+class Property(Protocol):
+    Name: str
+    Value: object
 
 
-def option(name: str, value: object) -> PropertyValue:
-    item = PropertyValue()
+# UNO registers its own Python importer when the system bridge is loaded.
+uno = import_module("uno")
+PropertyValue = __import__("com.sun.star.beans", fromlist=["PropertyValue"]).PropertyValue
+NoConnectException = __import__(
+    "com.sun.star.connection", fromlist=["NoConnectException"]
+).NoConnectException
+
+
+def option(name: str, value: object) -> Property:
+    item: Property = PropertyValue()
     item.Name, item.Value = name, value
     return item
 
@@ -22,15 +33,22 @@ def recalculate(files: list[str]) -> None:
     """Calculate, save to XLSX, close and reopen with all external updates disabled."""
     with tempfile.TemporaryDirectory() as profile:
         pipe = "pipe,name=" + uuid4().hex
-        process = subprocess.Popen([
-            "/usr/bin/soffice", "-env:UserInstallation=" + Path(profile).as_uri(),
-            "--headless", "--norestore", "--nodefault", "--nolockcheck",
-            "--accept=" + pipe + ";urp;StarOffice.ComponentContext",
-        ])
+        process = subprocess.Popen(
+            [
+                "/usr/bin/soffice",
+                "-env:UserInstallation=" + Path(profile).as_uri(),
+                "--headless",
+                "--norestore",
+                "--nodefault",
+                "--nolockcheck",
+                "--accept=" + pipe + ";urp;StarOffice.ComponentContext",
+            ]
+        )
         try:
             ctx = uno.getComponentContext()
             resolver = ctx.ServiceManager.createInstanceWithContext(
-                "com.sun.star.bridge.UnoUrlResolver", ctx)
+                "com.sun.star.bridge.UnoUrlResolver", ctx
+            )
             for _ in range(100):
                 try:
                     remote = resolver.resolve("uno:" + pipe + ";urp;StarOffice.ComponentContext")
@@ -40,9 +58,13 @@ def recalculate(files: list[str]) -> None:
             else:
                 raise RuntimeError("Calc unavailable")
             desktop = remote.ServiceManager.createInstanceWithContext(
-                "com.sun.star.frame.Desktop", remote)
-            flags = (option("Hidden", True), option("MacroExecutionMode", 0),
-                     option("UpdateDocMode", 0))
+                "com.sun.star.frame.Desktop", remote
+            )
+            flags = (
+                option("Hidden", True),
+                option("MacroExecutionMode", 0),
+                option("UpdateDocMode", 0),
+            )
             for path in files:
                 url = Path(path).resolve().as_uri()
                 doc = desktop.loadComponentFromURL(url, "_blank", 0, flags)

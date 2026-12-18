@@ -56,8 +56,11 @@ def audit(
     if recovery:
         from dataforge.transactions.pending import observe_pending
 
-        state = (observe_pending(txn_id, Path(report.log_path)) if report.log_path
-                 else {"state": "unknown"})
+        state = (
+            observe_pending(txn_id, Path(report.log_path))
+            if report.log_path
+            else {"state": "unknown"}
+        )
         typer.echo(json.dumps({**report.model_dump(mode="json"), "recovery": state}, indent=2))
         if state["state"] != "no_pending_record":
             raise typer.Exit(code=2)

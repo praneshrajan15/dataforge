@@ -101,12 +101,15 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
 
         try:
             with source_path_lock(source_path):
-                if (transaction.txn_id != txn_id or source_path.resolve() != source_path
-                        or log_path.resolve() != transaction_log_path_for(source_path, txn_id)
-                        or snapshot_path.resolve() != snapshot_path
-                        or snapshot_path.parent != snapshot_path_for(source_path, txn_id).parent
-                        or verify_transaction_log(txn_id, log_path=log_path) != audit_report
-                        or load_transaction(log_path) != transaction):
+                if (
+                    transaction.txn_id != txn_id
+                    or source_path.resolve() != source_path
+                    or log_path.resolve() != transaction_log_path_for(source_path, txn_id)
+                    or snapshot_path.resolve() != snapshot_path
+                    or snapshot_path.parent != snapshot_path_for(source_path, txn_id).parent
+                    or verify_transaction_log(txn_id, log_path=log_path) != audit_report
+                    or load_transaction(log_path) != transaction
+                ):
                     raise TransactionRevertError("Transaction or target changed before revert.")
                 current_bytes = source_path.read_bytes()
                 current_sha256 = sha256_bytes(current_bytes)
@@ -122,14 +125,19 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
                         f"Revert failed integrity verification for transaction '{txn_id}'."
                     )
 
-                with pending_write(source_path, txn_id, "revert", current_bytes, restored, log_path):
+                with pending_write(
+                    source_path, txn_id, "revert", current_bytes, restored, log_path
+                ):
                     atomic_write_bytes(source_path, restored)
                     if source_path.read_bytes() != restored:
                         raise TransactionRevertError("Revert readback failed. Reconcile the file.")
                     append_reverted_event(log_path, txn_id)
                     final = load_transaction(log_path)
-                    if (final.reverted_at is None or verify_transaction_log(
-                            txn_id, log_path=log_path).verdict != audit_report.verdict):
+                    if (
+                        final.reverted_at is None
+                        or verify_transaction_log(txn_id, log_path=log_path).verdict
+                        != audit_report.verdict
+                    ):
                         raise TransactionRevertError("Revert acknowledgement failed.")
         except SourceLockError as exc:
             raise TransactionRevertError(str(exc)) from exc

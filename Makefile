@@ -202,9 +202,5 @@ lock:
 	fi
 
 uv-lock:
-	@if command -v uv >/dev/null 2>&1; then \
-	  uv lock; \
-	  echo "uv.lock generated"; \
-	else \
-	  echo "uv not found; install from https://github.com/astral-sh/uv"; \
-	fi
+	uv lock
+	uv lock --check

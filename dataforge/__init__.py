@@ -70,12 +70,14 @@ if TYPE_CHECKING:
         store_from_uri,
     )
     from dataforge.table import read_csv
-    from dataforge.transactions.files import SourceLockError
+    from dataforge.transactions.files import SourceLockError, atomic_write_bytes
     from dataforge.transactions.log import (
         TransactionAuditReport,
         TransactionAuditVerdict,
         TransactionLogError,
+        find_transaction_log,
         journal_head_sha256_for,
+        load_transaction,
         verify_transaction_log,
     )
     from dataforge.transactions.revert import TransactionRevertError, revert_transaction
@@ -167,6 +169,9 @@ __all__ = [
     "run_table_store_repair",
     "run_table_store_verify_and_apply",
     "store_from_uri",
+    "atomic_write_bytes",
+    "find_transaction_log",
+    "load_transaction",
     "verify_transaction_log",
     "check_table_conservation",
     "cluster_repairs",
@@ -287,6 +292,9 @@ _PUBLIC_EXPORTS: dict[str, tuple[str, str]] = {
         "run_table_store_verify_and_apply",
     ),
     "store_from_uri": ("dataforge.stores", "store_from_uri"),
+    "atomic_write_bytes": ("dataforge.transactions.files", "atomic_write_bytes"),
+    "find_transaction_log": ("dataforge.transactions.log", "find_transaction_log"),
+    "load_transaction": ("dataforge.transactions.log", "load_transaction"),
     "verify_transaction_log": ("dataforge.transactions.log", "verify_transaction_log"),
     "check_table_conservation": ("dataforge.safety.conservation", "check_table_conservation"),
     "cluster_repairs": ("dataforge.triage_clusters", "cluster_repairs"),

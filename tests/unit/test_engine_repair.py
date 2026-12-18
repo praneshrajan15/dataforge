@@ -455,10 +455,9 @@ def test_apply_failure_preserves_pending_evidence(
 
     assert csv_path.read_bytes() != source_bytes
     assert _lock_path_for(csv_path).with_suffix(".pending").is_file()
-    with pytest.raises(TransactionApplyError, match="Unconfirmed"):
-        with source_path_lock(csv_path):
-            pytest.fail("pending write admitted")
-    snapshot, = (tmp_path / ".dataforge" / "snapshots").glob("*.bin")
+    with pytest.raises(TransactionApplyError, match="Unconfirmed"), source_path_lock(csv_path):
+        pytest.fail("pending write admitted")
+    (snapshot,) = (tmp_path / ".dataforge" / "snapshots").glob("*.bin")
     assert snapshot.read_bytes() == source_bytes
 
 

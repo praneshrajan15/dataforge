@@ -312,7 +312,12 @@ def _execute_csv(
         try:
             effect = "undo-batch" if undo else "apply-batch"
             with pending_write(
-                target, batch.sha256(), effect, current, result, path,
+                target,
+                batch.sha256(),
+                effect,
+                current,
+                result,
+                path,
                 precondition=check_source,
             ):
                 atomic_write_bytes(target, result)

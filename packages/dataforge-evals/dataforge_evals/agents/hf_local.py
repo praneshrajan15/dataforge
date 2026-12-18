@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any, cast
+from typing import Any
 
 from dataforge_evals.agents.base import AgentRunResult, AgentTask, AgentTaskInput, Fix, Usage
 from dataforge_evals.agents.provider_base import ProviderError
@@ -83,40 +83,11 @@ class HfLocalAgent:
         )
 
     def _load(self) -> tuple[Any, Any]:
-        """Load tokenizer and model lazily."""
-        if self._tokenizer is not None and self._model is not None:
-            return self._tokenizer, self._model
-        if os.environ.get(LOCAL_INFERENCE_ENV) != "1":
-            raise ProviderError(
-                "Local Hugging Face model inference is disabled for this workspace. "
-                f"Set {LOCAL_INFERENCE_ENV}=1 only in an approved remote runtime.",
-                provider="hf-local",
-            )
-        try:
-            import torch
-            from transformers import (
-                AutoModelForCausalLM,
-                AutoTokenizer,
-            )
-        except ImportError as exc:
-            raise ProviderError(
-                "hf-local requires transformers and torch. Install dataforge_07_evals[hf].",
-                provider="hf-local",
-            ) from exc
-
-        token = os.environ.get("HF_TOKEN") or None
-        tokenizer = AutoTokenizer.from_pretrained(self.model_id, token=token)
-        dtype = torch.float32 if self.device == "cpu" else torch.float16
-        model_kwargs: dict[str, Any] = {"torch_dtype": dtype, "token": token}
-        if self.device == "auto":
-            model_kwargs["device_map"] = "auto"
-        model = cast(Any, AutoModelForCausalLM.from_pretrained(self.model_id, **model_kwargs))
-        if self.device != "auto":
-            model = model.to(self.device)
-        model.eval()
-        self._tokenizer = tokenizer
-        self._model = model
-        return tokenizer, model
+        """Block artifact loading. Injected parser test doubles require no artifacts."""
+        raise ProviderError(
+            "Checkpoint loading disabled pending independent shard-path verification.",
+            provider="hf-local",
+        )
 
     def _prompt(self, tokenizer: Any, messages: list[dict[str, str]]) -> str:
         """Serialize chat messages using the tokenizer chat template when available."""

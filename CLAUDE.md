@@ -48,3 +48,16 @@ results in their own records.
   neither release floors nor evidence about a new workflow. See
   [detector evidence](docs/trust/bypass-allowlist-evidence.md) and
   [the effect of confirmation](docs/trust/fd-repair-yield-mechanism.md).
+
+## Engineering limits
+
+Tie each threshold to a measurable failure and an enforcing test. Retain the
+observed baseline and a counterexample that must fail. Replace a protection
+only after showing that its successor catches at least the same failures.
+Use deterministic work counts when wall-clock measurements vary by host.
+Resource and time limits bound execution costs. Expiration, missing evidence
+and an interrupted check must remain visible to the operator.
+
+Keep research-only dependencies in isolated profiles. A successful resolver
+cannot authorize checkpoint loading. Review the [security policy](SECURITY.md)
+before changing any installation or build path.

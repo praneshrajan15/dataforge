@@ -221,7 +221,7 @@ def _review(
                     completion_tokens=usage.completion_tokens,
                     usage_present=usage.present,
                 )
-                choice = TypeAdapter(Request | Finding).validate_json(text)
+                choice: Request | Finding = TypeAdapter(Request | Finding).validate_json(text)
                 if isinstance(choice, Request):
                     if choice.tool in observations or choice.tool not in endpoint.allowed:
                         raise Hold("Repeated or unauthorized query")

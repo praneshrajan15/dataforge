@@ -13,7 +13,7 @@ from pathlib import Path
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from dataforge.engine.repair import _apply_fixes_to_csv
+from dataforge.engine.repair import _csv_bytes_after_fixes
 from dataforge.transactions.log import append_applied_event, append_created_transaction
 from dataforge.transactions.revert import revert_transaction
 from dataforge.transactions.txn import CellFix, RepairTransaction
@@ -104,7 +104,8 @@ def test_revert_is_bytes_identical(csv_and_fixes: tuple[bytes, list[CellFix]]) -
         # Uses the private raw byte-writer deliberately: this test builds the journal
         # by hand to isolate the revert path, so it needs the write WITHOUT
         # apply_transaction's own journalling on top.
-        post_sha256 = _apply_fixes_to_csv(source_path, fixes)
+        source_path.write_bytes(_csv_bytes_after_fixes(source_path, fixes))
+        post_sha256 = _sha256_bytes(source_path.read_bytes())
         append_applied_event(log_path, txn.txn_id, post_sha256=post_sha256)
 
         reverted = revert_transaction(txn.txn_id, search_root=temp_path)

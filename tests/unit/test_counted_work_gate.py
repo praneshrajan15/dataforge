@@ -83,7 +83,9 @@ def test_counted_work_is_reproducible_across_runs(instrument: Any) -> None:
     If this fails, counted work is not a stable metric on this machine and the gate must not be
     trusted -- which is exactly the finding that disqualified wall clock.
     """
-    first = instrument.measure()["per_fix"]
+    payload = instrument.measure()
+    assert instrument._check(payload) == []
+    first = payload["per_fix"]
     second = instrument.measure()["per_fix"]
     assert first == second, (
         "counted work differed between two runs of identical code, so it cannot gate any better "

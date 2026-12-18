@@ -500,12 +500,16 @@ class TestRepairCommand:
             raise OSError("append failed")
 
         with patch("dataforge.engine.repair.append_applied_event", side_effect=fake_append_applied):
-            result = runner.invoke(app, ["repair", str(csv_path), "--apply", "--schema", str(schema_path)])
+            result = runner.invoke(
+                app, ["repair", str(csv_path), "--apply", "--schema", str(schema_path)]
+            )
 
         assert result.exit_code != 0
         assert csv_path.read_bytes() != original_bytes
-        marker, = (tmp_path / ".dataforge" / "locks").glob("*.pending")
-        assert json.loads(marker.read_bytes())["before"] == hashlib.sha256(original_bytes).hexdigest()
+        (marker,) = (tmp_path / ".dataforge" / "locks").glob("*.pending")
+        assert (
+            json.loads(marker.read_bytes())["before"] == hashlib.sha256(original_bytes).hexdigest()
+        )
 
     def test_revert_not_applied_transaction_exits_one(
         self,

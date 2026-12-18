@@ -11,13 +11,17 @@ from typing import Any
 
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _DAY = r"\d{1,2}(?:st|nd|rd|th)?"
-_MONTH = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
-          r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
 _DATE = re.compile(
     rf"\b(?:\d{{4}}-\d\d-\d\d|(?:{_DAY}\s+(?:of\s+)?{_MONTH}|{_MONTH}\s+{_DAY}),?\s+\d{{4}})\b"
 )
-_ISSUE = (r"issu(?:e|ed|ing|ance)|billing|billed|raised|dispatch(?:ed)?|invoiced|origination|"
-          r"sent|creation|created|generated|bill(?:ing)? (?:day|date)|invoice day")
+_ISSUE = (
+    r"issu(?:e|ed|ing|ance)|billing|billed|raised|dispatch(?:ed)?|invoiced|origination|"
+    r"sent|creation|created|generated|bill(?:ing)? (?:day|date)|invoice day"
+)
 _PAYMENT = (
     r"settle(?:s|d|ment)?|paid|pay(?:ment|s)|remit(?:ted|tance)?|clear(?:s|ed|ance|ing)|cash|"
     r"receipt|received|(?:funds|money) (?:arrive[ds]?|reach(?:es|ed)?|land[sed]*)"
@@ -96,25 +100,36 @@ def _date(token: str) -> str:
 
 def _basis(line: str) -> set[str]:
     """Separate a timing instruction from a field caption or an incidental date mention."""
-    if _has(r"for (?:reference|information) only|illustrative|example|unrelated|"
-            r"superseded example|historical note|draft|obsolete|retired",line):
+    if _has(
+        r"for (?:reference|information) only|illustrative|example|unrelated|"
+        r"superseded example|historical note|draft|obsolete|retired",
+        line,
+    ):
         return set()
-    if not (_ANCHOR.search(line) or _DATE.search(line) or
-            _has(r"(?:if|by|against|on|under|at|from|with) (?:the |each |its )?"
-                 r"(?:invoice|date|day|payment|issued|settled|settlement|event)",line)):
+    if not (
+        _ANCHOR.search(line)
+        or _DATE.search(line)
+        or _has(
+            r"(?:if|by|against|on|under|at|from|with) (?:the |each |its )?"
+            r"(?:invoice|date|day|payment|issued|settled|settlement|event)",
+            line,
+        )
+    ):
         return set()
     choices: set[str] = set()
     for m in _CLOCK.finditer(line):
         role = "issued" if m["issued"] else "settled"
-        before = line[:m.start()]
-        after = line[m.end():]
+        before = line[: m.start()]
+        after = line[m.end() :]
         if re.search(
             r"\b(?:not|never|ignore|ignoring|disregard|rather than|instead of|regardless of|except|"
             r"supersedes?|replaces?)\s+"
-            r"(?:(?:the|a|date|day|of|invoice|on|at|when|it|was|is|by|that)\s+)*$", before
+            r"(?:(?:the|a|date|day|of|invoice|on|at|when|it|was|is|by|that)\s+)*$",
+            before,
         ) or re.match(
             r"\s+(?:date\s+)?(?:(?:is|does|must|shall|should)\s+)?"
-            r"(?:not\b|never\b|irrelevant\b|ignored\b|(?:replaced|superseded) by\b)", after
+            r"(?:not\b|never\b|irrelevant\b|ignored\b|(?:replaced|superseded) by\b)",
+            after,
         ):
             role = "issued" if role == "settled" else "settled"
         choices.add(role)
@@ -129,7 +144,7 @@ def _role(phrase: str) -> str | None:
         return "gross"
     if _has(_HOLDBACK, phrase):
         return "reserve"
-    if _has(r"unique|distinct|identifier", phrase) and not _has(_MONEY,phrase):
+    if _has(r"unique|distinct|identifier", phrase) and not _has(_MONEY, phrase):
         return "key"
     if "key" in roles and not _has(r"amount|sum", phrase):
         return "key"
@@ -176,10 +191,15 @@ def _policy(ev: Evidence, phrase: str) -> list[str]:
         ev.factors.update(sign for sign, applies in ((-1, minus), (1, plus)) if applies)
         tags.append("adjustment")
     if _has(_WAIVER, phrase):
-        if _has(r"even if|even when|ignored|regardless|no exemptions?|no exceptions?|including exempt", phrase):
+        if _has(
+            r"even if|even when|ignored|regardless|no exemptions?|no exceptions?|including exempt",
+            phrase,
+        ):
             ev.waivers.add(False)
             tags.append("waiver")
-        elif _has(r"except|unless|unchanged|skip\w*|excluded|retain|keep\w*|bypass\w*|do not", phrase):
+        elif _has(
+            r"except|unless|unchanged|skip\w*|excluded|retain|keep\w*|bypass\w*|do not", phrase
+        ):
             ev.waivers.add(True)
             tags.append("waiver")
     return tags
@@ -194,9 +214,20 @@ def _learn(phrase: str, columns: dict[str, str]) -> tuple[str, str] | None:
     term = r"""["'\u201c\u2018]?([\w-]{2,30}(?:\s+[\w-]{1,30}){0,2})["'\u201d\u2019]?"""
     # Discourse prefixes belong to the document, never to the term itself.
     phrase = re.sub(r"^(?:in|for|within|under|throughout) [^,]{1,60},\s*", "", phrase)
-    phrase = re.sub(r"^(?:the |our )?(?:expression|label|shorthand|term|notation|code|word|symbol) +", "", phrase)
-    phrase = re.sub(r"^(?:we )?(?:use|write|read|take) (.+?) (?:to mean|for|as) (.+)$",
-                    r"\1 denotes \2",phrase) if "to mean" in phrase else phrase
+    phrase = re.sub(
+        r"^(?:the |our )?(?:expression|label|shorthand|term|notation|code|word|symbol) +",
+        "",
+        phrase,
+    )
+    phrase = (
+        re.sub(
+            r"^(?:we )?(?:use|write|read|take) (.+?) (?:to mean|for|as) (.+)$",
+            r"\1 denotes \2",
+            phrase,
+        )
+        if "to mean" in phrase
+        else phrase
+    )
     phrase = re.sub(r"^by (.+?) (?:we|i) mean ", r"\1 means ", phrase)
     phrase = re.sub(r"^(?:in|for|within|under) (?:the|our|these|this) [\w-]+ +", "", phrase)
     forward = re.fullmatch(
@@ -213,18 +244,29 @@ def _learn(phrase: str, columns: dict[str, str]) -> tuple[str, str] | None:
     else:
         return None
     # A restrictive adjective inside a noun group does not select an event.
-    predicate = re.sub(r"\b(?:the|each|a) (?:relevant|applicable|operative) (?=\w+)", "", definition)
+    predicate = re.sub(
+        r"\b(?:the|each|a) (?:relevant|applicable|operative) (?=\w+)", "", definition
+    )
     # Introductory language is not part of a local label. A bounded bare
     # identifier in the naming phrase has priority over its surrounding nouns.
     words = key.split()
-    if len(words)>1 and (words[0] in {"here","in","under","our","this","for","within"} or
-                         re.search(r"\d",words[-1])):
+    if len(words) > 1 and (
+        words[0] in {"here", "in", "under", "our", "this", "for", "within"}
+        or re.search(r"\d", words[-1])
+    ):
         key = words[-1]
-    if (key in columns or key in {"it","answer","this","there","that","date","which"}
-            or _role(key) or _ANCHOR.search(key) or
-            _has(r"apply|applies|decid\w*|govern\w*|control\w*|prevail\w*|supersed\w*|"
-                 r"chang\w*|in force|to use|takes effect|revis\w*|determin\w*",predicate)
-            or _DATE.search(phrase)):
+    if (
+        key in columns
+        or key in {"it", "answer", "this", "there", "that", "date", "which"}
+        or _role(key)
+        or _ANCHOR.search(key)
+        or _has(
+            r"apply|applies|decid\w*|govern\w*|control\w*|prevail\w*|supersed\w*|"
+            r"chang\w*|in force|to use|takes effect|revis\w*|determin\w*",
+            predicate,
+        )
+        or _DATE.search(phrase)
+    ):
         return None
     role = _role(definition)
     if role:
@@ -239,7 +281,9 @@ def _vocabulary(terms: dict[str, str]) -> re.Pattern[str] | None:
     return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, ordered)) + r")(?!\w)")
 
 
-def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[str, str]) -> Evidence:
+def parse(
+    documents: list[dict[str, str]], headers: list[str], glossary: dict[str, str]
+) -> Evidence:
     """Locate field captions and operative clauses without using source names as labels."""
     ev = Evidence()
     columns = {_normalize(h): h for h in headers}
@@ -272,38 +316,53 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
                 phrase = provided.sub(lambda m: aliases[m.group()], phrase)
             definition = None if field_name.search(phrase) else _learn(phrase, columns)
             if definition:
-                key, role = definition
-                definitions.setdefault(key, set()).add(role)
-                ev.fragments.append({"id":item["id"], "fragment":n, "text":raw.strip(),
-                                     "supports":[f"vocabulary:{key}"]})
+                key, meaning = definition
+                definitions.setdefault(key, set()).add(meaning)
+                ev.fragments.append(
+                    {
+                        "id": item["id"],
+                        "fragment": n,
+                        "text": raw.strip(),
+                        "supports": [f"vocabulary:{key}"],
+                    }
+                )
             else:
-                sources.append((item["id"],n,raw,phrase))
+                sources.append((item["id"], n, raw, phrase))
 
     # Identify parallel dictionary entries from contrasting examples. An
     # unknown local symbol can occupy the same slot in two otherwise equivalent
     # statements whose referents differ. Avoid treating a policy as a definition.
-    pairs = {}
-    for identity,n,raw,phrase in sources:
+    pairs: dict[str, list[tuple[str, int, str, str, str]]] = {}
+    for identity, n, raw, phrase in sources:
         if field_name.search(phrase) or _DATE.search(phrase) or _ANCHOR.search(phrase):
             continue
-        events = {m.lastgroup for m in _CLOCK.finditer(phrase)}
-        symbols = re.findall(r"\b(?=\w*[a-z])(?=\w*\d)\w{3,32}\b",phrase)
-        if len(events)!=1 or len(symbols)!=1:
+        events = {m.lastgroup for m in _CLOCK.finditer(phrase) if m.lastgroup}
+        symbols = re.findall(r"\b(?=\w*[a-z])(?=\w*\d)\w{3,32}\b", phrase)
+        if len(events) != 1 or len(symbols) != 1:
             continue
         key = symbols[0]
-        template = _CLOCK.sub("#",phrase.replace(key,"@"))
-        pairs.setdefault(template,[]).append((identity,n,raw,key,next(iter(events))))
+        template = _CLOCK.sub("#", phrase.replace(key, "@"))
+        pairs.setdefault(template, []).append((identity, n, raw, key, next(iter(events))))
     for group in pairs.values():
-        if len({symbol for *_,symbol,_event in group})!=len(group) or len({r[-1] for r in group})!=2:
+        if (
+            len({symbol for *_, symbol, _event in group}) != len(group)
+            or len({r[-1] for r in group}) != 2
+        ):
             continue
-        for identity,n,raw,symbol,event in group:
-            definitions.setdefault(symbol,set()).add(event)
-            ev.fragments.append({"id":identity,"fragment":n,"text":raw.strip(),
-                                 "supports":[f"parallel definition:{symbol}"]})
+        for identity, n, raw, symbol, event in group:
+            definitions.setdefault(symbol, set()).add(event)
+            ev.fragments.append(
+                {
+                    "id": identity,
+                    "fragment": n,
+                    "text": raw.strip(),
+                    "supports": [f"parallel definition:{symbol}"],
+                }
+            )
     # Conflicting local definitions stay unbound. Resolve single meanings independent of order.
     if len(definitions) > 256:
         raise ValueError("vocabulary limit")
-    local = {k:next(iter(v)) for k,v in definitions.items() if len(v)==1}
+    local = {k: next(iter(v)) for k, v in definitions.items() if len(v) == 1}
     vocab = _vocabulary(local)
     pending_references = []
     for identity, n, raw, phrase in sources:
@@ -313,14 +372,25 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
         if field_name.search(phrase):
             # Coordinated captions name both events before either physical field.
             names = field_name.findall(phrase)
-            if len(names)>1 and _has(r"respectively|in that order",phrase):
-                roles = [m.lastgroup for m in _CLOCK.finditer(field_name.sub(" ",phrase))]
-                if len(roles)==len(names) and set(roles)=={"issued","settled"}:
-                    for label,event in zip(names,roles,strict=True):
-                        ev.headers.setdefault(columns[label],set()).add(event)
+            if len(names) > 1 and _has(r"respectively|in that order", phrase):
+                events_in_order = [
+                    m.lastgroup for m in _CLOCK.finditer(field_name.sub(" ", phrase)) if m.lastgroup
+                ]
+                if len(events_in_order) == len(names) and set(events_in_order) == {
+                    "issued",
+                    "settled",
+                }:
+                    for label, event in zip(names, events_in_order, strict=True):
+                        ev.headers.setdefault(columns[label], set()).add(event)
                         tags.append(f"field:{event}")
-                ev.fragments.append({"id":identity,"fragment":n,"text":raw.strip(),
-                                     "supports":tags or ["coordinated caption"]})
+                ev.fragments.append(
+                    {
+                        "id": identity,
+                        "fragment": n,
+                        "text": raw.strip(),
+                        "supports": tags or ["coordinated caption"],
+                    }
+                )
                 continue
             segments = re.split(r"\s*[,|]\s*|\s+and\s+", phrase)
             if len(field_name.findall(phrase)) == 1:
@@ -339,10 +409,12 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
                 if unit and role in (*_MONEY_ROLES, None):
                     ev.scales.setdefault(header, set()).add(unit)
                     tags.append(f"scale:{header}")
-            if _DATE.search(phrase) or _has(r"control\w*|govern\w*|decid\w*|trigger\w*|basis|cutoff", phrase):
+            if _DATE.search(phrase) or _has(
+                r"control\w*|govern\w*|decid\w*|trigger\w*|basis|cutoff", phrase
+            ):
                 tags.extend(_policy(ev, phrase))
                 if not _CLOCK.search(phrase) and len(field_name.findall(phrase)) == 1:
-                    pending_references.append((identity,n,raw,phrase))
+                    pending_references.append((identity, n, raw, phrase))
         else:
             tags.extend(_policy(ev, phrase))
             unit = _scale(phrase)
@@ -353,14 +425,21 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
                     ev.scales.setdefault(target, set()).add(unit)
                     tags.append(f"scale:{target}")
         if tags:
-            ev.fragments.append({"id":identity, "fragment":n, "text":raw.strip(),
-                                 "supports":sorted(set(tags))})
-    for identity,n,raw,phrase in pending_references:
+            ev.fragments.append(
+                {"id": identity, "fragment": n, "text": raw.strip(), "supports": sorted(set(tags))}
+            )
+    for identity, n, raw, phrase in pending_references:
         name = columns[field_name.findall(phrase)[0]]
-        roles = ev.headers.get(name,set())
+        roles = ev.headers.get(name, set())
         if len(roles) == 1 and roles <= {"issued", "settled"}:
             expanded = field_name.sub(next(iter(roles)), phrase)
             ev.clocks.update(_basis(expanded))
-            ev.fragments.append({"id":identity, "fragment":n, "text":raw.strip(),
-                                 "supports":["basis",f"reference:{name}"]})
+            ev.fragments.append(
+                {
+                    "id": identity,
+                    "fragment": n,
+                    "text": raw.strip(),
+                    "supports": ["basis", f"reference:{name}"],
+                }
+            )
     return ev

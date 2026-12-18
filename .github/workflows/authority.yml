@@ -1,11 +1,6 @@
 name: Evidence authority
 on:
-  push:
-    branches: [codex/session-8-business-understanding]
-    paths:
-      - .github/workflows/authority.yml
-      - experiments/registers/**
-      - packages/reporting-engine/src/reporting_engine/understanding/**
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

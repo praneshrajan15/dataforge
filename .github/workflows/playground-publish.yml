@@ -1,0 +1,57 @@
+name: Publish verified Playground image
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full main commit SHA approved for image publication
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  PLAYGROUND_REGISTRY: dataforgeplayground04870c41
+  PLAYGROUND_IMAGE: dataforgeplayground04870c41.azurecr.io/playground
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'praneshrajan15/dataforge' && inputs.revision == github.sha
+    uses: ./.github/workflows/playground-container.yml
+    with:
+      export_image: true
+  publish:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.revision == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tested-image
+      - name: Tag the tested image
+        run: |
+          docker load -i candidate.tar.gz
+          docker tag "dataforge-local:$GITHUB_SHA" "$PLAYGROUND_IMAGE:$GITHUB_SHA"
+      - name: Sign in to Azure with the main branch workload identity
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ vars.PLAYGROUND_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.PLAYGROUND_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.PLAYGROUND_AZURE_SUBSCRIPTION_ID }}
+      - name: Push the verified main image
+        env:
+          AZURE_CORE_OUTPUT: none
+        run: |
+          az acr login --name "$PLAYGROUND_REGISTRY" --only-show-errors
+          docker push "$PLAYGROUND_IMAGE:$GITHUB_SHA"
+          docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+            "$PLAYGROUND_IMAGE:$GITHUB_SHA" | tee "$RUNNER_TEMP/playground-image.txt"
+          grep -Eq '^dataforgeplayground04870c41\.azurecr\.io/playground@sha256:[0-9a-f]{64}$' \
+            "$RUNNER_TEMP/playground-image.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-playground-image
+          path: ${{ runner.temp }}/playground-image.txt
+          if-no-files-found: error

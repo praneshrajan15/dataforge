@@ -217,14 +217,16 @@ class TestAutoApplyDecisionTable:
         reverted another would satisfy "bytes unchanged" only by coincidence. This pins
         that nothing was silently rewritten to an equal-length value.
         """
-        if row.disposition == "write":
-            pytest.skip("this row is expected to write; covered by the assertion above")
         csv_path, schema = _materialise(row, tmp_path)
         original = csv_path.read_bytes()
 
         _apply_on(surface, csv_path, schema)
 
-        assert csv_path.read_bytes() == original
+        if row.disposition == "write":
+            assert csv_path.read_bytes() != original
+            assert b"bostonn" not in csv_path.read_bytes()
+        else:
+            assert csv_path.read_bytes() == original
 
 
 class TestInvariantsAcrossTheWholeTable:

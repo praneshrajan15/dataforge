@@ -41,9 +41,9 @@ dev = [
 ]
 all = ["dataforge_07_evals[dataforge,dev]"]
 hf = [
-    "transformers>=4.44",
+    "transformers==5.27.1",
     "torch>=2.12",
-    "accelerate>=0.33",
+    "accelerate==1.16.0",
 ]
 
 [project.scripts]

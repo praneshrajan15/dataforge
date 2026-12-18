@@ -354,9 +354,10 @@ def reconcile_invoice_csv(
             atomic_write_bytes(tracking, attempt.model_dump_json().encode())
 
             def check_source() -> None:
-                if contract_path is not None and InvoiceSourceAuthorization.load(
-                    contract_path, state_root=root
-                ) != policy:
+                if (
+                    contract_path is not None
+                    and InvoiceSourceAuthorization.load(contract_path, state_root=root) != policy
+                ):
                     raise ValueError("Operator authorization changed. Review the current contract.")
                 _read_source(policy)
 

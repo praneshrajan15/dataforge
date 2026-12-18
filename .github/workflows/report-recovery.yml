@@ -1,68 +1,13 @@
 name: Report recovery
 on:
   push:
-    branches: [codex/report-recovery, main]
-    paths:
-      - 'pyproject.toml'
-      - 'dataforge/cli/__init__.py'
-      - 'dataforge/engine/repair.py'
-      - 'dataforge/reports/**'
-      - 'dataforge/cli/report.py'
-      - 'tests/reports/**'
-      - 'services/reports/**'
-      - '.github/workflows/report-recovery.yml'
+    branches: [codex/report-recovery, codex/session-8-business-understanding, main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  live-storage:
-    if: >-
-      github.repository == 'praneshrajan15/dataforge' &&
-      github.ref == 'refs/heads/codex/report-recovery' &&
-      github.event_name == 'push' &&
-      vars.DF_TEMPORARY_BLOB_PROOF != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
-      id-token: write
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: replay
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d replay"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6
-        with:
-          python-version: "3.12"
-      - name: Prepare isolated synthetic subscriber
-        run: |
-          python -m pip install '.[reports]' pytest pytest-xdist
-          psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
-            -c 'CREATE ROLE report_import LOGIN; CREATE ROLE report_reader LOGIN;' \
-            -f dataforge/reports/receiver.sql
-      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
-        with:
-          client-id: ${{ fromJSON(vars.DF_TEMPORARY_BLOB_PROOF).client }}
-          tenant-id: ${{ fromJSON(vars.DF_TEMPORARY_BLOB_PROOF).tenant }}
-          allow-no-subscriptions: true
-      - name: Verify version history, competing writer, delivery and restoration
-        env:
-          DF_TRIAL_STORAGE: ${{ fromJSON(vars.DF_TEMPORARY_BLOB_PROOF).account }}
-          REPORT_TEST_DSN: postgresql://report_import@127.0.0.1/replay
-          REPORT_READ_DSN: postgresql://report_reader@127.0.0.1/replay
-        run: python -m pytest -q tests/reports/live_blob.py --tb=short
   console:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 7
     defaults:
       run:
@@ -75,115 +20,45 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci --no-audit --ignore-scripts --no-fund
-      - run: npm run build
-      - run: node smoke.mjs
+      - run: npm audit
+      - run: |
+          sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 bash -ec "npm run build && node smoke.mjs"' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH"
   packaging:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compile infrastructure without an Azure session
+      - name: Validate infrastructure syntax with the standalone compiler
         run: |
-          az bicep build --file services/reports/infra/network.bicep --stdout > /dev/null
-          az bicep build --file services/reports/infra/service.bicep --stdout > /dev/null
-          az bicep build --file services/reports/infra/database.bicep --stdout > /dev/null
+          curl -fsSL --retry 3 https://github.com/Azure/bicep/releases/download/v0.50.24/bicep-linux-x64 -o "$RUNNER_TEMP/bicep"
+          echo "34ed5bae619f0f3ed2a131ea8b297a4a7236ca848ff31118a36732b52885a01f  $RUNNER_TEMP/bicep" | sha256sum -c -
+          chmod 700 "$RUNNER_TEMP/bicep"
+          for module in network service database; do
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+              env -i HOME="$HOME" PATH="$PATH" "$RUNNER_TEMP/bicep" build "services/reports/infra/$module.bicep" --stdout > /dev/null
+          done
       - name: Exercise non-root service image
         run: |
           git archive HEAD services/reports | docker build --build-arg COMMIT="$GITHUB_SHA" -f services/reports/Control.Dockerfile -t control -
           id=$(cat /proc/sys/kernel/random/uuid)
-          docker run --rm -d --name control --read-only --tmpfs /tmp --cap-drop=ALL -p 127.0.0.1:8000:8000 \
+          docker run --network none --rm -d --name control --read-only --tmpfs /tmp --cap-drop=ALL \
             -e REPORT_CONTROL_DSN=host=localhost -e REPORT_BROWSER="$id" -e REPORT_TENANT="$id" -e REPORT_AUDIENCE="$id" control
           trap 'docker logs control && docker stop control' EXIT
-          curl --retry 12 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8000/healthz -o "$RUNNER_TEMP/health"
+          pid=$(docker inspect -f '{{.State.Pid}}' control)
+          probe() { sudo nsenter -t "$pid" -n -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs curl "$@"; }
+          probe --retry 12 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8000/healthz -o "$RUNNER_TEMP/health"
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/health"
-          curl -fsS http://127.0.0.1:8000/ | grep 'main.js'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/readyz)" = 503
+          probe -fsS http://127.0.0.1:8000/ | grep 'main.js'
+          test "$(probe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/readyz)" = 503
       - name: Exercise installed runner without write access to source
         run: |
           git archive HEAD dataforge pyproject.toml LICENSE README.md services/reports/Runner.Dockerfile | docker build -f services/reports/Runner.Dockerfile -t runner -
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop=ALL \
             -v "$PWD/tests/reports/cases/weekly:/input:ro" runner simulate /input | grep '204000'
-  replay:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: replay
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d replay"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      REPORT_TEST_DSN: postgresql://report_import@127.0.0.1/replay
-      REPORT_READ_DSN: postgresql://report_reader@127.0.0.1/replay
-      REPORT_CONTROL_DSN: postgresql://report_control@127.0.0.1/replay
-      NOTICE_TEST_DSN: postgresql://report_import@127.0.0.1
-      NOTICE_READ_DSN: postgresql://report_reader@127.0.0.1
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Prepare disposable database
-        run: |
-          psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
-            -c 'CREATE ROLE report_import LOGIN; CREATE ROLE report_reader LOGIN; CREATE ROLE report_control LOGIN;' \
-            -f dataforge/reports/receiver.sql -f dataforge/reports/checkpoint.sql -f services/reports/coordination.sql \
-            -f tests/reports/cases/vintages/native.sql
-          for db in notice_cache notice_switch; do
-            createdb -h 127.0.0.1 -U postgres "$db"
-            psql -X -v ON_ERROR_STOP=1 "postgresql://postgres@127.0.0.1/$db" \
-              -f tests/reports/cases/vintages/native.sql -f tests/reports/cases/vintages/notice.sql
-          done
-      - name: Rehearse an existing installation upgrade and subscriber independence
-        run: |
-          psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
-            -c 'CREATE DATABASE report_upgrade'
-          psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/report_upgrade \
-            -f dataforge/reports/receiver.sql -f tests/reports/rehearse-upgrade.sql
-          echo "PostgreSQL upgrade, preserved records, restricted grants and independent refresh passed." >> "$GITHUB_STEP_SUMMARY"
-      - name: Install package and reference adapter
-        run: python -m pip install '.[reports]' -r services/reports/requirements.txt pytest pytest-xdist 'ruff>=0.16.2,<0.17' 'mypy>=2.3,<3'
-      - name: Exercise both subscriber workflows
-        run: |
-          python -m pytest -q tests/reports tests/unit/test_verify_and_apply.py tests/unit/test_cli_verify_apply.py -rs --junitxml="$RUNNER_TEMP/report.xml"
-          python - <<'PY'
-          import os, pathlib, xml.etree.ElementTree as ET
-          cases = ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"]) / "report.xml").findall(".//testcase")
-          assert cases and not any(list(c.iter("skipped")) for c in cases), "Incomplete reference checks"
-          notices = [c for c in cases if c.get("name", "").startswith("test_notice_during_import[")]
-          assert {c.get("name") for c in notices} == {
-              f"test_notice_during_import[{mode}]" for mode in ("cache", "switch")
-          }
-          print("Notice reads: strategy, event, UTC time, login, state, visible rows, change, archive")
-          for case in notices:
-              reads = case.findall("./properties/property[@name='notice']")
-              assert reads, "Missing notice observations"
-              for read in reads:
-                  print(read.get("value"))
-          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
-              print(f"## {len(cases)} passing checks\n", file=out)
-              print("Disposable PostgreSQL, simulated Blob storage, credentials and providers. No live deployment.\n",file=out)
-              for case in cases:
-                  print(f"* `{case.get('classname')}.{case.get('name')}`",file=out)
-          PY
-      - name: Check package formatting
-        run: |
-          ruff check dataforge/reports tests/reports services/reports dataforge/cli/report.py
-          ruff format --check dataforge/reports tests/reports services/reports dataforge/cli/report.py
-      - name: Check report types
-        run: python -m mypy --follow-imports=silent dataforge/reports dataforge/cli/report.py
   rotation:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     services:
       postgres:

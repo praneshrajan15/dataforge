@@ -34,9 +34,18 @@ system.
 
 ## Dependency Audit Policy
 
-Release gates run `pip-audit` for the active Python environment and `npm audit`
-for the playground frontend. Findings are release blockers unless they are
-explicitly triaged in `scripts/ci/backend_gate.py`.
+Main qualification checks the Python lock, clean installed environments,
+build and compiler wheels, and both npm lockfiles. It fails on an active
+advisory, missing required evidence or an incomplete audit. Address findings
+at the source and retain the original advisory IDs. Review the repository's
+dependency alerts separately after integration. Do not dismiss a finding to
+make an inventory appear clean.
+
+Training is isolated from the standard profiles. Keep checkpoint loading
+disabled even for cached files and even when an upstream version falls outside
+a published advisory range. Reopening requires independent evidence covering
+index paths, symlinks, remote code and the complete loader chain. See
+[dependency boundaries](docs/operator/dependencies.md).
 
 Current scoped exception:
 

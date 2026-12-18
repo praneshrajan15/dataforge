@@ -9,14 +9,17 @@ deployment paths.
 Azure Container Apps serves the Playground, API, and MkDocs site from one
 origin. GitHub-hosted Actions builds the image from
 `playground/api/Dockerfile`, starts it, and checks the
-browser download with the published CLI. On `main`, the workflow publishes that same
-image to Azure Container Registry by commit SHA and records its immutable digest.
+browser download with the candidate CLI. Pushes can build and verify the
+image without registry access. For separately authorized publication, dispatch
+`Publish verified Playground image` on `main` with the full approved SHA as
+`revision`. It verifies a fresh build and transfers that exact image to a
+dedicated job which pushes to the registry and records its immutable digest.
 The Docs workflow builds MkDocs in strict mode. Changes to the site also trigger
 the container workflow. Roll out the verified image to publish the updated docs.
 
 ## Release an image
 
-The `Playground container` workflow on `main` uses an Azure federated identity with
+Only the manual publication job uses an Azure federated identity with
 push access to the dedicated registry. The app uses its own managed identity for
 pull access. The service runs on Consumption in East US 2 with a scale range
 of zero to one replica. The rollout uses the digest from the
@@ -44,7 +47,7 @@ revision and digest when updating an existing deployment.
 
 ## Verify and roll back
 
-Dispatch `Playground container` on `main` with `public_origin` set to the HTTPS
+Dispatch `Manually verify public Playground` on `main` with `public_origin` set to the HTTPS
 origin. The workflow checks the health response against the source commit,
 opens the mission page from the docs home, checks the decision link, and
 tests the two-edit handoff through the public browser and the published CLI. It

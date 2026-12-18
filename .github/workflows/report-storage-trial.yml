@@ -1,0 +1,52 @@
+name: Manual report storage trial
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-storage:
+    if: >-
+      github.repository == 'praneshrajan15/dataforge' &&
+      github.ref == 'refs/heads/codex/report-recovery' &&
+      github.event_name == 'workflow_dispatch' &&
+      vars.DF_TEMPORARY_BLOB_PROOF != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: replay
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d replay"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prepare isolated synthetic subscriber
+        run: |
+          python -m pip install '.[reports]' pytest pytest-xdist
+          psql -X -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/replay \
+            -c 'CREATE ROLE report_import LOGIN; CREATE ROLE report_reader LOGIN;' \
+            -f dataforge/reports/receiver.sql
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ fromJSON(vars.DF_TEMPORARY_BLOB_PROOF).client }}
+          tenant-id: ${{ fromJSON(vars.DF_TEMPORARY_BLOB_PROOF).tenant }}
+          allow-no-subscriptions: true
+      - name: Verify version history, competing writer, delivery and restoration
+        env:
+          DF_TRIAL_STORAGE: ${{ fromJSON(vars.DF_TEMPORARY_BLOB_PROOF).account }}
+          REPORT_TEST_DSN: postgresql://report_import@127.0.0.1/replay
+          REPORT_READ_DSN: postgresql://report_reader@127.0.0.1/replay
+        run: python -m pytest -q tests/reports/live_blob.py --tb=short

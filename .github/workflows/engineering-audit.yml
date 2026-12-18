@@ -1,11 +1,7 @@
 name: Engineering artifact audit
 
 on:
-  push:
-    paths:
-      - .github/workflows/engineering-audit.yml
-      - scripts/ci/measure_artifacts.py
-      - scripts/ci/summarize_audit_tests.py
+  # Historical comparison of two fixed revisions. Never a gate on current code.
   workflow_dispatch:
     inputs:
       mode:
@@ -31,10 +27,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
       - name: Install parsers
@@ -46,7 +42,7 @@ jobs:
         env:
           AUDIT_REVISION: ${{ matrix.rev }}
         run: python scripts/ci/measure_artifacts.py "$AUDIT_REVISION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: paths-${{ matrix.label }}
           path: metrics/
@@ -64,7 +60,7 @@ jobs:
           printf '%s\n' "$code" > ../checks/pytest-exit.txt
           python ../scripts/ci/summarize_audit_tests.py ../junit.xml ../checks/tests.json || exit 1
           exit "$code"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.mode == 'full' }}
         with:
           name: tests-${{ matrix.label }}

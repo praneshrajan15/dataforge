@@ -403,13 +403,13 @@ def build_hub_upload_manifest(
 
 def _render_common_environment(entry: ModelFamilyEntry) -> dict[str, Any]:
     packages = [
-        "trl==1.4.0",
-        "transformers==5.7.0",
-        "accelerate==1.13.0",
-        "peft==0.19.1",
+        "trl==1.20.0",
+        "transformers==5.27.1",
+        "accelerate==1.16.0",
+        "peft==0.22.0",
         "bitsandbytes==0.49.2",
-        "datasets==4.8.5",
-        "huggingface_hub==1.13.0",
+        "datasets==5.2.0",
+        "huggingface_hub==2.8.0",
         "pyyaml==6.0.3",
         "pandas==2.3.3",
     ]

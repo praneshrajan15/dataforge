@@ -24,7 +24,7 @@ WORKDIR /web
 
 # Lockfile first, so dependency installation caches independently of source edits.
 COPY playground/web/package.json playground/web/package-lock.json /web/
-RUN npm ci
+RUN npm ci --ignore-scripts --no-audit --no-fund
 
 COPY playground/web/ /web/
 
@@ -38,7 +38,7 @@ COPY playground/web/ /web/
 # does not typecheck is a different kind of mistake.
 #
 # BACKEND_URL is left unset on purpose: the default is now empty, meaning same-origin.
-RUN npm run config:sync \
+RUN --network=none npm run config:sync \
     && npx tsc -b \
     && npx vite build
 
@@ -49,7 +49,7 @@ COPY docs/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY docs/mkdocs.yml docs/build_csp.py ./
 COPY docs/docs/ ./docs/
-RUN mkdocs build --strict
+RUN --network=none mkdocs build --strict
 
 # ============================================================
 # Stage 2: builder — install all Python dependencies
@@ -72,7 +72,7 @@ COPY pyproject.toml /build/dataforge_src/pyproject.toml
 COPY README.md /build/dataforge_src/README.md
 COPY dataforge/ /build/dataforge_src/dataforge/
 COPY constitutions/ /build/dataforge_src/constitutions/
-RUN pip install --no-cache-dir /build/dataforge_src
+RUN pip install --no-cache-dir /build/dataforge_src && pip check
 
 # ============================================================
 # Stage 3: runtime — minimal image with only installed packages

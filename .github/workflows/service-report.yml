@@ -1,12 +1,6 @@
 name: Service reporting
 on:
-  push:
-    branches: [codex/session-8-business-understanding]
-    paths:
-      - .github/workflows/service-report.yml
-      - experiments/continuity/**
-      - packages/reporting-engine/**
-      - dataforge/reports/autonomous/__init__.py
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

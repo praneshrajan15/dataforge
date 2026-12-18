@@ -45,12 +45,13 @@ def test_wrapper_exports_duckdb_relation_and_writes_transaction(tmp_path: Path) 
     Args:
         tmp_path: Pytest temporary directory fixture.
     """
-    if find_spec("dbt") is None:
-        pytest.skip("dbt is not installed")
-    try:
-        import dbt.cli.main  # noqa: F401
-    except Exception as exc:
-        pytest.skip(f"dbt is not importable in this interpreter: {exc}")
+    if not os.environ.get("FIXTURE_DBT_PYTHON"):
+        if find_spec("dbt") is None:
+            pytest.skip("dbt is not installed")
+        try:
+            import dbt.cli.main  # noqa: F401
+        except Exception as exc:
+            pytest.skip(f"dbt is not importable in this interpreter: {exc}")
 
     profiles_dir = _write_profiles(tmp_path)
     dbt_project_dir = _copy_dbt_project(tmp_path)
@@ -419,7 +420,7 @@ def _run_dbt(
         python_path_entries.append(existing_pythonpath)
     env["PYTHONPATH"] = os.pathsep.join(python_path_entries)
     command = [
-        sys.executable,
+        os.environ.get("FIXTURE_DBT_PYTHON", sys.executable),
         "-m",
         "dbt.cli.main",
         *args,

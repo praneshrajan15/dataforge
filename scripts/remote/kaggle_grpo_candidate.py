@@ -422,6 +422,7 @@ def _render_model_card(metrics: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    raise RuntimeError("Checkpoint loading is blocked pending independent shard-path verification.")
     os.environ["PYTHONUTF8"] = "1"
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
     started_at = time.time()

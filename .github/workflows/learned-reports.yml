@@ -1,12 +1,6 @@
 name: Learned reports
 on:
-  push:
-    branches: [codex/session-8-business-understanding]
-    paths:
-      - .github/workflows/learned-reports.yml
-      - experiments/understanding/**
-      - packages/reporting-engine/**
-      - dataforge/reports/autonomous/__init__.py
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

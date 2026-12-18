@@ -249,10 +249,13 @@ def test_canonical_gate_provisions_every_required_optional_surface() -> None:
         "  test-map-validate:", 1
     )[0]
 
-    assert "actions/setup-java@v4" in canonical_job
+    assert "actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3" in canonical_job
+    assert "uv lock --check" in canonical_job and "uv sync --locked" in canonical_job
+    assert "pip_audit --local" in canonical_job and "dependency_inventory.py" in canonical_job
+    assert "scripts/ci/regression.sh" in canonical_job and "make mutation-gate" in canonical_job
     assert 'pip install -e "./dataforge-mcp[dev]"' in canonical_job
-    assert "pip install -r docs/requirements.txt" in canonical_job
-    assert "pip install -r playground/api/requirements.txt" in canonical_job
+    assert "-r docs/requirements.txt" in canonical_job
+    assert "-r playground/api/requirements.txt" in canonical_job
     assert "backend_gate.py --require-optional" in canonical_job
 
 

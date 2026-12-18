@@ -817,13 +817,15 @@ Two things a fire must get right when it does:
   aborts the session, so everything after the abort goes untested. See the gate note below.
 
 
-**Ten** scripts under `scripts/ci/` import only the standard library. The inventory is derived
+**Eleven** scripts under `scripts/ci/` import only the standard library. The inventory is derived
 by `tests/unit/test_sandbox_measurement_floor.py`. The following check runs unattended without
 installing dependencies:
 
 | Zero-install command | Reports |
 | --- | --- |
 | `python scripts/ci/test_map_coverage.py --check` | modules carrying a mapping decision |
+
+`dependency_inventory.py` needs authorized advisory access and writes an inventory. Keep it on the hosted runner.
 
 **`attestation_conformance.py` is NOT in the permitted list**, even though it is stdlib-only.
 It shells out to `npx vitest`, and the sandbox has neither Node nor `node_modules` (the

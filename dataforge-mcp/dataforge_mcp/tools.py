@@ -493,7 +493,7 @@ def dataforge_profile(
             raise ValueError("Refusing redirected staging.")
         staging_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         staged_file = staging_dir / f"profile_{csv_path.stem}_{digest12}.json"
-        from dataforge.transactions.files import atomic_write_bytes
+        from dataforge import atomic_write_bytes
 
         if staged_file.resolve() != staged_file:
             raise ValueError("Refusing redirected staging file.")
@@ -1113,7 +1113,7 @@ def dataforge_agent_repair(
 
 def dataforge_revert(txn_id: str) -> RevertReceipt:
     """Revert a previously applied DataForge repair transaction."""
-    from dataforge.transactions.log import find_transaction_log, load_transaction, verify_transaction_log
+    from dataforge import find_transaction_log, load_transaction, verify_transaction_log
 
     transaction = None
     last_error: Exception | None = None

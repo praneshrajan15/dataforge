@@ -46,7 +46,7 @@ instruments are complementary: counts detect *structural* regressions reproducib
 
 ## What is measured, and on which representation
 
-`hospital` with the oracle premise, through `dataforge.table.Table` -- **the representation the CLI
+synthetic sites with the oracle premise, through `dataforge.table.Table` -- **the representation the CLI
 actually ships**, obtained via `read_csv`. This is deliberate. Every other harness in this repository
 feeds a `pandas.DataFrame`, which cannot supply the write counter `DeterminantGroupIndex` needs, so
 they all silently exercise the uncached scan branch while the product always takes the cached one.
@@ -99,25 +99,29 @@ FIXES_MEASURED: Final[int] = 15
 
 
 def _load_case() -> tuple[Any, Any, list[Any]]:
-    """Return ``(table, schema, proposals)`` for hospital/oracle on the shipped Table type."""
+    """Return ``(table, schema, proposals)`` for synthetic sites on the shipped Table type."""
     # Imported from scripts/bench rather than reimplemented, so the premise this measures is the
     # SAME premise the coverage harness measures. `scripts/bench` is not on mypy's path (it is not
     # in the Makefile's strict list), hence the ignore; restating oracle FD discovery here to avoid
     # it would be the "derive, never restate" defect this repository keeps fixing.
+    import pandas as pd
     from measure_deductive_coverage import (  # type: ignore[import-not-found]
         _schema_for,
         discover_oracle_fds,
     )
 
-    from dataforge.datasets.real_world import load_real_world_dataset
     from dataforge.detectors.fd_violation import FDViolationDetector
     from dataforge.repairers.fd_violation import FDViolationRepairer
     from dataforge.table import Table
 
-    dataset = load_real_world_dataset("hospital")
-    dirty_frame = dataset.dirty_df
+    clean = pd.DataFrame(
+        [(f"site{i}", f"region{i % 12}", f"desk{j}") for i in range(100) for j in range(20)],
+        columns=["site", "region", "desk"],
+    )
+    dirty_frame = clean.copy()
+    dirty_frame.loc[::20, "region"] = "unknown"
     columns = [str(column) for column in dirty_frame.columns]
-    fds = discover_oracle_fds(dataset.clean_df, columns=tuple(columns))
+    fds = discover_oracle_fds(clean, columns=tuple(columns))
     schema = _schema_for(dirty_frame, fds)
 
     # Through Table, not the pandas frame the loader hands back: this is the shipped path.
@@ -217,7 +221,7 @@ def measure() -> dict[str, Any]:
     return {
         "schema": 1,
         "measured_utc": datetime.now(UTC).isoformat(),
-        "corpus": "hospital",
+        "corpus": "synthetic-sites",
         "premise": "oracle",
         "table_type": "dataforge.table.Table",
         "fixes_measured": FIXES_MEASURED,

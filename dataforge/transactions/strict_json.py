@@ -1,4 +1,5 @@
 """Reject ambiguous object fields before a typed decoder can discard duplicates."""
+
 from __future__ import annotations
 
 import json

@@ -1,9 +1,12 @@
 """Compile controlled reporting clauses to exact, testable decision tables."""
+
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from itertools import product
+from typing import Any
 
 from ..ports import digest
 
@@ -15,7 +18,7 @@ ALL = (1 << len(DOMAIN)) - 1
 
 def address(opened: bool, present: bool, ordinary: bool, gap: int) -> int:
     """Compute the bit for one chronological row, before aggregation."""
-    return ((4 * int(opened) + 2 * int(present) + int(ordinary)) * 33 + min(gap, 32))
+    return (4 * int(opened) + 2 * int(present) + int(ordinary)) * 33 + min(gap, 32)
 
 
 @lru_cache(maxsize=35)
@@ -35,7 +38,7 @@ def compile_clause(text: str) -> str:
         raise ValueError("expression bound")
     tokens.reverse()
 
-    def expression(minimum=0):
+    def expression(minimum: int = 0) -> int:
         word = tokens.pop()
         if word == "not":
             value = ALL ^ expression(3)
@@ -60,17 +63,20 @@ def compile_clause(text: str) -> str:
     return hex(bits)
 
 
-def _cases(examples: list) -> list:
+def _cases(examples: list[Any]) -> list[Any]:
     # Synthesize all Boolean extensions of the two authorized observations.
     choices = []
     for values in product((0, 1), repeat=4):
         if all(values[2 * a + b] == result for a, b, result in examples):
-            choices.append(hex(sum(1 << i for i, (a,b,_,_) in enumerate(DOMAIN)
-                                   if values[2 * a + b])))
+            choices.append(
+                hex(sum(1 << i for i, (a, b, _, _) in enumerate(DOMAIN) if values[2 * a + b]))
+            )
     return sorted(choices)
 
 
-def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
+def resolve(
+    x: dict[str, Any], cache: dict[str, Any], compiler: Callable[[str], str] = compile_clause
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Find in-force documents, with no preference for the last coincident winner."""
     recipient, period = x["recipient"], x["period"]
     texts = [d for d in x["papers"] if d["issuer"] in x["powers"].get(recipient, [])]
@@ -78,8 +84,10 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
     for d in texts:
         if d["text"].startswith("Withdraw "):
             target = d["text"][9:].removesuffix(".")
-            if not any(p["id"] == target and p["issuer"] == d["issuer"]
-                       and p["at"] < d["at"] for p in texts):
+            if not any(
+                p["id"] == target and p["issuer"] == d["issuer"] and p["at"] < d["at"]
+                for p in texts
+            ):
                 return {"hold": "invalid withdrawal"}, {}
             withdrawn.add(target)
     governing, findings = [], []
@@ -88,10 +96,12 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
         if d["id"] in withdrawn or line.startswith("Withdraw "):
             continue
         if line.startswith("Finding "):
-            finding = re.fullmatch(r"Finding under (\w+): opened ([01]) present ([01]) counted ([01])\.", line)
+            finding = re.fullmatch(
+                r"Finding under (\w+): opened ([01]) present ([01]) counted ([01])\.", line
+            )
             if not finding:
                 return {"hold": "unknown finding"}, {}
-            findings.append((finding[1],d,list(map(int,finding.groups()[1:]))))
+            findings.append((finding[1], d, list(map(int, finding.groups()[1:]))))
             continue
         if line.startswith("Waiver "):
             case = re.fullmatch(r"Waiver (\w+) (\d+) for (\w+): (.+)\.", line)
@@ -101,7 +111,9 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
                 continue
             # A one-case instruction is never generalized.
             return {"hold": "case exception"}, {}
-        m = re.fullmatch(r"(Policy|Precedent) for (\w+) from (\d+): count (sites|units) where (.+)\.", line)
+        m = re.fullmatch(
+            r"(Policy|Precedent) for (\w+) from (\d+): count (sites|units) where (.+)\.", line
+        )
         if not m:
             scope = re.match(r"^(Policy|Precedent) for (\w+)(?: |:)", line)
             if scope and scope[2] != recipient:
@@ -117,11 +129,14 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
     findings_used = []
     for name, paper, ruling in findings:
         for _, policy, _, clause in current:
-            if policy["id"]!=name:
+            if policy["id"] != name:
                 continue
-            if (policy["issuer"]!=paper["issuer"] or paper["at"]<policy["at"]
-                    or clause!="decided by opening and presence"):
-                return {"hold":"unscoped finding"}, {}
+            if (
+                policy["issuer"] != paper["issuer"]
+                or paper["at"] < policy["at"]
+                or clause != "decided by opening and presence"
+            ):
+                return {"hold": "unscoped finding"}, {}
             examples.append(ruling)
             findings_used.append(paper)
     dependency = [x["powers"], recipient, current, x["cases"]]
@@ -131,23 +146,28 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
     if key in cache:
         return cache[key], {"key": key, "hit": True}
     try:
-        semantics = [(unit, _cases(examples) if text == "decided by opening and presence"
-                      else [compiler(text)]) for _, _, unit, text in current]
+        semantics = [
+            (
+                unit,
+                _cases(examples) if text == "decided by opening and presence" else [compiler(text)],
+            )
+            for _, _, unit, text in current
+        ]
     except ValueError:
         return {"hold": "unsupported clause"}, {}
     grain, masks = semantics[0]
     if not masks or any(t != semantics[0] for t in semantics):
         return {"hold": "conflict"}, {}
     citations = [d["id"] for _, d, _, _ in current] + [p["id"] for p in findings_used]
-    rule = dict(grain=grain, masks=masks, since=since, citations=sorted(citations))
+    rule = {"grain": grain, "masks": masks, "since": since, "citations": sorted(citations)}
     return rule, {"key": key, "hit": False}
 
 
-def separator(masks: list[str]) -> dict:
+def separator(masks: list[str]) -> dict[str, Any]:
     """Find the smallest counterexample to a proposed generalization."""
     if len(masks) < 2:
         return {}
     for i, (a, b, normal, gap) in enumerate(DOMAIN):
         if len({(int(v, 16) >> i) & 1 for v in masks}) > 1:
-            return dict(opened=a, present=b, ordinary=normal, interruption=gap)
+            return {"opened": a, "present": b, "ordinary": normal, "interruption": gap}
     raise ValueError("no distinction")

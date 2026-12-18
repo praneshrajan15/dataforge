@@ -1,4 +1,5 @@
 """Failure probes for the installed package. Use only disposable synthetic files."""
+
 import os
 from pathlib import Path
 
@@ -15,21 +16,28 @@ SOURCE = b"id,score\n01,10\n02,20\n03,30\n"
 
 
 def change(path, score="15"):
-    return verify_and_apply(VerifyAndApplyRequest(
-        source_path=path, mode="apply", confirm_escalations=True,
-        schema=Schema(columns={"id": "str", "score": "float"}),
-        fixes=[ExternalFix(row=0, column="score", new_value=score)],
-    )).receipt
+    return verify_and_apply(
+        VerifyAndApplyRequest(
+            source_path=path,
+            mode="apply",
+            confirm_escalations=True,
+            schema=Schema(columns={"id": "str", "score": "float"}),
+            fixes=[ExternalFix(row=0, column="score", new_value=score)],
+        )
+    ).receipt
 
 
-@pytest.mark.parametrize("raw", [
-    SOURCE + b"04,40,protected\n",
-    SOURCE + b"04\n",
-    SOURCE + b'0"4,40\n',
-    SOURCE + b'"04,40\n',
-    SOURCE + b'0\x004,40\n',
-    b"id,score,id\nold,10,01\nother,20,02\nlast,30,03\n",
-])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        SOURCE + b"04,40,protected\n",
+        SOURCE + b"04\n",
+        SOURCE + b'0"4,40\n',
+        SOURCE + b'"04,40\n',
+        SOURCE + b"0\x004,40\n",
+        b"id,score,id\nold,10,01\nother,20,02\nlast,30,03\n",
+    ],
+)
 def test_invalid_shape(tmp_path, raw):
     path = tmp_path / "data.csv"
     path.write_bytes(raw)
@@ -42,13 +50,18 @@ def test_invalid_shape(tmp_path, raw):
     assert path.read_bytes() == raw
 
 
-@pytest.mark.parametrize("field", [
-    '"row":true', '"row":1.9', '"row":0,"row":1',
-    '"row":0,"expected_old_valu":"wrong"',
-])
+@pytest.mark.parametrize(
+    "field",
+    [
+        '"row":true',
+        '"row":1.9',
+        '"row":0,"row":1',
+        '"row":0,"expected_old_valu":"wrong"',
+    ],
+)
 def test_invalid_instruction(tmp_path, field):
     f = tmp_path / "fixes.json"
-    f.write_text('[{' + field + ',"column":"score","new_value":"25"}]')
+    f.write_text("[{" + field + ',"column":"score","new_value":"25"}]')
     with pytest.raises(BadParameter):
         _load_fixes(str(f))
     with pytest.raises(ValueError):

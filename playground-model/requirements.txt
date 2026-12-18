@@ -1,4 +1,1 @@
-transformers
-accelerate
-torch
-
+# Checkpoint execution is quarantined. Only the parser and UI contract remain.

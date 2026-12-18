@@ -34,9 +34,17 @@ For what a particular release can do, start with its
 
 ### Product decisions
 
-Every choice of market, workflow, feature, write authority or product claim
-requires current frontier research **and** verification. This standard applies
-across the project, including roadmap proposals, specs, RFCs and documentation.
+Set the evidence requirement by the consequence of being wrong. Maintenance
+within an existing contract needs a focused regression and the applicable
+integration checks. A new writer, permission or recovery path needs independent
+readback of the authorized effect, preserved work and recovery under interruption.
+Identify the responsible operator before granting authority.
+
+Use the following process for a new market, delegated outcome, increase in
+authority or comparative claim. Experimental results stay experimental.
+Commercial expansion remains on hold until independent evidence shows an
+incremental benefit against a maintained alternative after maintenance costs.
+A tie, loss or incomplete verification leaves that decision unchanged.
 
 1. **Identify the job and the buyer.** Pick one market and one recurring failure
    for the decision. Name the operator, the person who bears the cost of a wrong
@@ -60,7 +68,7 @@ across the project, including roadmap proposals, specs, RFCs and documentation.
    limits and the outcome that would reopen the choice. Technical results can
    support a capability claim. A claim about demand needs evidence from the
    buyer, such as a paid pilot or renewal tied to that outcome. When evidence
-   is missing, the next step is a bounded experiment. Defer the commitment,
+   is missing, record what would resolve the uncertainty. Defer the commitment,
    wider write authority or market claim until its criteria are met.
 
 <a id="11-why-the-sentence-changed-2026-08-13"></a>

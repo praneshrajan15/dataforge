@@ -2,26 +2,7 @@ name: Installed safety qualification
 on:
   workflow_dispatch:
   push:
-    branches: [codex/session-8-business-understanding]
-    paths:
-      - .github/workflows/qualification.yml
-      - scripts/ci/qualification/**
-      - dataforge/**
-      - dataforge-mcp/**
-      - packages/**
-      - docs/operator/**
-      - scripts/ci/installed_*.py
-      - tests/integration/test_surface_uniformity.py
-      - tests/integration/test_approved_batch.py
-      - tests/integration/test_external_agent_guardrail.py
-      - tests/integration/test_guardrail_attestation.py
-      - tests/integration/test_invoice*.py
-      - tests/unit/test_agent_geo_surface.py
-      - tests/unit/test_duckdb_revert_integrity.py
-      - tests/unit/test_future_ready_architecture.py
-      - tests/unit/test_*transaction*.py
-      - tests/unit/test_*repair*.py
-      - pyproject.toml
+    branches: [main, codex/session-8-business-understanding]
 permissions:
   contents: read
 jobs:
@@ -69,6 +50,8 @@ jobs:
               rows = list(pool.map(metadata, sorted((root/"house").glob("*.whl"))))
           (root/"out"/"advisories.json").write_text(json.dumps(rows,sort_keys=True))
           print("DEPENDENCIES",len(rows),"active notices",[r for r in rows if r["open"]])
+          if not rows or any(row["open"] for row in rows):
+              raise SystemExit("Unqualified build or installation input")
           PY
           sudo apt-get -o Acquire::Retries=2 update -qq
           sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends libreoffice-calc python3-uno >/dev/null
@@ -97,7 +80,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: qualification-${{ matrix.python }}
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/dist/*.whl

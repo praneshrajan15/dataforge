@@ -1,23 +1,31 @@
 """Command interface for standalone and embedded reporting installations."""
+
+from __future__ import annotations
+
 import argparse
 import json
 import time
+from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 
 from .ports import Installation
 
 
-def operate(action, workspace, once=False):
+def operate(
+    action: str, workspace: str, once: bool = False
+) -> dict[str, Any] | list[dict[str, Any]]:
     if action in ("v2-discover", "v2-follow"):
         import sys
+
         from .understanding.discover import solve
         from .understanding.evidence import lineage
+
         for line in sys.stdin:
             material = json.loads(line)
             proposal = solve(material["input"], material["memory"])
             if action == "v2-discover":
-                return dict(proposal=proposal, history=lineage(material["input"]))
+                return {"proposal": proposal, "history": lineage(material["input"])}
             if once:
                 return proposal
             print(json.dumps(proposal), flush=True)
@@ -25,12 +33,19 @@ def operate(action, workspace, once=False):
     if action in ("v2-rules", "v2-explain", "v2-changes"):
         from .understanding.receiver import operate as inspect
         from .understanding.review import review
-        return review(inspect(workspace, {"action": "review"}), action)
+
+        snapshot = inspect(workspace, {"action": "review"})
+        if not isinstance(snapshot, dict):
+            raise ValueError("unexpected review response")
+        return review(snapshot, action)
     if action == "propose":
         import sys
-        from .continuity import solve
-        return solve(json.load(sys.stdin))
+
+        from .continuity import solve as propose
+
+        return propose(json.load(sys.stdin))
     from .discovery import infer
+
     lab = Installation(str(workspace))
     if action == "activate":
         lab.activate()
@@ -42,6 +57,7 @@ def operate(action, workspace, once=False):
                 args = lab.materials(rev, audit=True)
                 if "interpretation" in lab.grant:
                     from .admission import admit
+
                     admit(lab.grant, proposal["decision"], *args[:3])
                 elif infer(*args) != proposal["decision"]:
                     raise ValueError("rule reconstruction failed")
@@ -61,15 +77,31 @@ def operate(action, workspace, once=False):
                 lab.hold(rev, str(error) or "untrusted material")
         if once:
             return {"swept": True}
-        time.sleep(.1)
+        time.sleep(0.1)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("activate","discover","follow","status","coverage",
-                                           "explain","impact","verify","propose","v2-discover",
-                                           "v2-follow","v2-rules","v2-explain","v2-changes"))
+    parser.add_argument(
+        "action",
+        choices=(
+            "activate",
+            "discover",
+            "follow",
+            "status",
+            "coverage",
+            "explain",
+            "impact",
+            "verify",
+            "propose",
+            "v2-discover",
+            "v2-follow",
+            "v2-rules",
+            "v2-explain",
+            "v2-changes",
+        ),
+    )
     parser.add_argument("workspace")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(operate(args.action,args.workspace,args.once), sort_keys=True))
+    print(json.dumps(operate(args.action, args.workspace, args.once), sort_keys=True))
