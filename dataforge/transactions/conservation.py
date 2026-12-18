@@ -1,4 +1,5 @@
 """Verify a proposed CSV against the full sequence of original fields."""
+
 from __future__ import annotations
 
 import csv

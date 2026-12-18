@@ -1004,6 +1004,10 @@ def main() -> int:
         default=120,
         help="Seconds before optional npm audit is skipped or required audit fails.",
     )
+    parser.add_argument(
+        "--policy-only", action="store_true",
+        help="Run non-network policy and secret checks within the split hosted gate.",
+    )
     args = parser.parse_args()
     publication_args = ["--candidate"] if args.candidate else []
 
@@ -1012,6 +1016,15 @@ def main() -> int:
         _pip_audit_exception_check(),
         _corrector_promotion_gate(),
     ]
+    if args.policy_only:
+        checks.extend(
+            [
+                _secret_scan(),
+                _pip_audit_scope_check(optional=not args.require_optional),
+                _pip_audit_liveness_check(),
+            ]
+        )
+        return 0 if all(checks) else 1
     # Static analysis: six mutually independent commands over disjoint path sets, none of which
     # writes anything. Grouped 2026-08-28. Sequentially this was six cold interpreter starts plus
     # two full mypy passes back to back.

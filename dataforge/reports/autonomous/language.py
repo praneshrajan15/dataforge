@@ -1,10 +1,9 @@
 """Small closed, serializable expression language shared by all renderers."""
 
 from __future__ import annotations
-from typing import Any
+
 from dataclasses import dataclass
-
-
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -24,9 +23,13 @@ class Program:
         if self.source != "base":
             raw = reserve
         offset = self.divisor // 2 if self.rounding == "nearest" else 0
-        include = {"open": 1-used, "all": 1, "none": 0, "closed": used}[self.adjust]
-        result: int = ((raw + offset) // self.divisor - reserve * self.deduction
-                + credit * include + self.manual * override)
+        include = {"open": 1 - used, "all": 1, "none": 0, "closed": used}[self.adjust]
+        result: int = (
+            (raw + offset) // self.divisor
+            - reserve * self.deduction
+            + credit * include
+            + self.manual * override
+        )
         return result
 
     def formula(self, base: str, reserve: str, credit: str, used: str, manual: str) -> str:

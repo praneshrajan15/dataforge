@@ -1,4 +1,5 @@
 """Verify retained signed history without a publisher secret or live database."""
+
 import base64
 import copy
 import json
@@ -12,7 +13,12 @@ from judge import audit
 parts = []
 for line in Path(sys.argv[1]).read_text().splitlines():
     prefix, installation, label, index, data = line.split()
-    assert [prefix, installation, label, index] == ["SEALED", "enginekeep", "ledger", str(len(parts))]
+    assert [prefix, installation, label, index] == [
+        "SEALED",
+        "enginekeep",
+        "ledger",
+        str(len(parts)),
+    ]
     parts.append(data)
 ledger = json.loads(zlib.decompress(base64.b64decode("".join(parts), validate=True)))
 assert ledger["seed"] == 83 and ledger["wave"] == 0 and ledger["medium"] == "linked"

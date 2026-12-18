@@ -27,7 +27,16 @@ export NOTICE_TEST_DSN=postgresql://report_import@127.0.0.1
 export NOTICE_READ_DSN=postgresql://report_reader@127.0.0.1
 export OPENBLAS_NUM_THREADS=1 GITHUB_ACTIONS=true
 status=0
-python -m pytest tests/ --ignore=tests/reports -n 3 --tb=short -q -rs --cov=dataforge --cov-report= --cov-fail-under=0 --junitxml="$RUNNER_TEMP/proof/core.xml" || status=$?
+python -m pytest tests/ --ignore=tests/reports --ignore=tests/integration/test_openenv_core_adapter.py --ignore=tests/unit/test_model_space_contract.py -n 3 --tb=short -q -rs --cov=dataforge --cov-report= --cov-fail-under=0 --junitxml="$RUNNER_TEMP/proof/core.xml" || status=$?
+"$RUNNER_TEMP/standard/bin/python" -m pytest tests/integration/test_openenv_core_adapter.py tests/unit/test_model_space_contract.py -q --tb=short -rs --cov=dataforge --cov-append --cov-report= --cov-fail-under=0 --junitxml="$RUNNER_TEMP/proof/extras.xml" || status=$?
 python -m pytest tests/reports tests/reports/authority_cases.py -q --tb=short -rs --cov=dataforge --cov-append --cov-report=term:skip-covered --cov-report=xml:"$RUNNER_TEMP/proof/coverage.xml" --junitxml="$RUNNER_TEMP/proof/reports.xml"
 python -m coverage report --include='dataforge/engine/repair.py,dataforge/transactions/*.py,dataforge/stores/*.py,dataforge/verifier/*.py,dataforge/http/problem.py' --fail-under=88
+python - "$RUNNER_TEMP/proof" <<'PY'
+import pathlib, sys, xml.etree.ElementTree as ET
+for suite in ("core", "extras", "reports"):
+    cases = ET.parse(pathlib.Path(sys.argv[1]) / f"{suite}.xml").findall(".//testcase")
+    skipped = [case.attrib for case in cases if case.find("skipped") is not None]
+    assert cases and not skipped, (suite, skipped)
+    print(suite, len(cases), "checked")
+PY
 exit "$status"

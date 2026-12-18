@@ -191,9 +191,7 @@ def _read_records(log_path: Path) -> list[dict[str, Any]]:
         try:
             payload = decode(raw_line)
         except ValueError as exc:
-            raise TransactionLogError(
-                f"Malformed JSON at {log_path}:{line_number}: {exc}"
-            ) from exc
+            raise TransactionLogError(f"Malformed JSON at {log_path}:{line_number}: {exc}") from exc
         if not isinstance(payload, dict):
             raise TransactionLogError(f"Malformed transaction event at {log_path}:{line_number}.")
         records.append(payload)

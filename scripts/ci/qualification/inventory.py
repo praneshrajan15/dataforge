@@ -1,4 +1,5 @@
 """Compare installed identities and wheel origins with the operator support index."""
+
 import json
 import sys
 import tarfile
@@ -13,14 +14,21 @@ matrix = json.loads(Path(sys.argv[1]).read_text())
 assert command_names() == {key for row in matrix["effects"] for key in row["commands"]}
 home = Path.home()
 dist = home / "dist"
-sums = {line.split()[1]: line.split()[0] for line in (dist / "manifest.sha256").read_text().splitlines()}
-pins = {line.split("--hash=sha256:")[1] for line in
-        Path(__file__).with_name(f"{sys.version_info.major}.{sys.version_info.minor}.txt").read_text().splitlines()}
+sums = {
+    line.split()[1]: line.split()[0] for line in (dist / "manifest.sha256").read_text().splitlines()
+}
+pins = {
+    line.split("--hash=sha256:")[1]
+    for line in Path(__file__)
+    .with_name(f"{sys.version_info.major}.{sys.version_info.minor}.txt")
+    .read_text()
+    .splitlines()
+}
 assert {p.name for p in dist.glob("*.whl")} == {name for name in sums if name.endswith(".whl")}
 wheels = {}
 for file in dist.glob("*.whl"):
     with zipfile.ZipFile(file) as wheel:
-        meta, = [name for name in wheel.namelist() if name.endswith(".dist-info/METADATA")]
+        (meta,) = [name for name in wheel.namelist() if name.endswith(".dist-info/METADATA")]
         info = BytesParser().parsebytes(wheel.read(meta))
         name = info["Name"].replace("_", "-")
         version, *scripts = matrix["editions"][name]
@@ -28,7 +36,9 @@ for file in dist.glob("*.whl"):
         assert not any("knowledge base" in p.lower() for p in wheel.namelist())
         parser = ConfigParser()
         if scripts:
-            parser.read_string(wheel.read(meta.removesuffix("METADATA")+"entry_points.txt").decode())
+            parser.read_string(
+                wheel.read(meta.removesuffix("METADATA") + "entry_points.txt").decode()
+            )
             assert set(parser["console_scripts"]) == set(scripts)
         wheels[name] = sums[file.name]
 with tarfile.open(dist / "dataforge_07-0.1.5.tar.gz") as source:
@@ -52,8 +62,10 @@ for label in ["host", "worker", *(name for name in wheels if name != "dataforge-
             assert digest in pins
             file = package["download_info"]["url"].split("/")[-1]
             assert not metadata_by_wheel[file]["open"], (label, file, metadata_by_wheel[file])
-    expected = {"host": {"dataforge-07", "dataforge-reporting-engine"},
-                "worker": {"dataforge-reporting-engine"}}.get(label, {label})
+    expected = {
+        "host": {"dataforge-07", "dataforge-reporting-engine"},
+        "worker": {"dataforge-reporting-engine"},
+    }.get(label, {label})
     if label in ("dataforge-07-dbt", "dataforge-07-mcp"):
         expected.add("dataforge-07")
     assert installed.keys() == expected

@@ -104,12 +104,11 @@ def _load_case() -> tuple[Any, Any, list[Any]]:
     # SAME premise the coverage harness measures. `scripts/bench` is not on mypy's path (it is not
     # in the Makefile's strict list), hence the ignore; restating oracle FD discovery here to avoid
     # it would be the "derive, never restate" defect this repository keeps fixing.
+    import pandas as pd
     from measure_deductive_coverage import (  # type: ignore[import-not-found]
         _schema_for,
         discover_oracle_fds,
     )
-
-    import pandas as pd
 
     from dataforge.detectors.fd_violation import FDViolationDetector
     from dataforge.repairers.fd_violation import FDViolationRepairer

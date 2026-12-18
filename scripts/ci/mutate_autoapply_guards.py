@@ -419,7 +419,9 @@ MUTANTS: tuple[Mutant, ...] = (
         target="dataforge/engine/repair.py",
         old="        enforce_snapshot_recoverable(transaction)\n",
         new="",
-        also=(("precondition=lambda: enforce_snapshot_recoverable(transaction)", "precondition=None"),),
+        also=(
+            ("precondition=lambda: enforce_snapshot_recoverable(transaction)", "precondition=None"),
+        ),
         tests=("tests/unit/test_snapshot_recoverable_gate.py",),
         why=(
             "the CSV mutation primitive stops verifying that the snapshot it just wrote can "

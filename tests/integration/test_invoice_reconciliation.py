@@ -192,7 +192,9 @@ def test_preview_and_source_are_bound_at_commit(
     assert target.read_bytes() == BEFORE
 
 
-def test_withdrawn_authorization_before_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_withdrawn_authorization_before_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from dataforge import approved_batch
 
     target, _, contract, state = files(tmp_path, export())

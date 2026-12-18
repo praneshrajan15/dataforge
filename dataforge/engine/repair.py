@@ -723,8 +723,13 @@ def apply_transaction(
     nothing about any other column.
     """
     return _commit_transaction(
-        path, fixes, source_bytes, txn_id=txn_id, covered_columns=covered_columns,
-        allow_unproven_autoapply=allow_unproven_autoapply, batch_context=batch_context,
+        path,
+        fixes,
+        source_bytes,
+        txn_id=txn_id,
+        covered_columns=covered_columns,
+        allow_unproven_autoapply=allow_unproven_autoapply,
+        batch_context=batch_context,
     )[0]
 
 
@@ -742,7 +747,8 @@ def _commit_transaction(
     resolved_path = path.resolve()
     with source_path_lock(resolved_path):
         enforce_proven_only(
-            fixes, covered_columns=covered_columns,
+            fixes,
+            covered_columns=covered_columns,
             allow_unproven_autoapply=allow_unproven_autoapply,
         )
         enforce_constraint_checkable_only(fixes)
@@ -769,7 +775,9 @@ def _commit_transaction(
             raise CumulativeBudgetError(cumulative_reason or "Cumulative write budget exceeded.")
         del exposure
         payload = _csv_bytes_after_fixes(
-            resolved_path, [proposal.fix for proposal in fixes], original=current_bytes,
+            resolved_path,
+            [proposal.fix for proposal in fixes],
+            original=current_bytes,
         )
         with repair_stage_span("transaction_create", fixes_count=len(fixes)):
             transaction, log_path = create_repair_transaction(
@@ -779,12 +787,23 @@ def _commit_transaction(
                 txn_id=txn_id,
             )
         enforce_snapshot_recoverable(transaction)
-        if (verify_transaction_log(transaction.txn_id, log_path=log_path).verdict
-                != TransactionAuditVerdict.VERIFIED or load_transaction(log_path) != transaction):
+        if (
+            verify_transaction_log(transaction.txn_id, log_path=log_path).verdict
+            != TransactionAuditVerdict.VERIFIED
+            or load_transaction(log_path) != transaction
+        ):
             raise TransactionApplyError("The created journal does not match this transaction.")
-        with repair_stage_span("transaction_apply", fixes_count=len(fixes)), pending_write(
-            resolved_path, transaction.txn_id, "apply", current_bytes, payload, log_path,
-            precondition=lambda: enforce_snapshot_recoverable(transaction),
+        with (
+            repair_stage_span("transaction_apply", fixes_count=len(fixes)),
+            pending_write(
+                resolved_path,
+                transaction.txn_id,
+                "apply",
+                current_bytes,
+                payload,
+                log_path,
+                precondition=lambda: enforce_snapshot_recoverable(transaction),
+            ),
         ):
             _atomic_write_bytes(resolved_path, payload)
             observed = resolved_path.read_bytes()
@@ -793,8 +812,11 @@ def _commit_transaction(
             post_sha256 = sha256_bytes(observed)
             append_applied_event(log_path, transaction.txn_id, post_sha256=post_sha256)
             report = verify_transaction_log(transaction.txn_id, log_path=log_path)
-            if (report.verdict != TransactionAuditVerdict.VERIFIED or report.event_count != 2
-                    or load_transaction(log_path).post_sha256 != post_sha256):
+            if (
+                report.verdict != TransactionAuditVerdict.VERIFIED
+                or report.event_count != 2
+                or load_transaction(log_path).post_sha256 != post_sha256
+            ):
                 raise TransactionApplyError("Apply event unconfirmed. Reconcile before writing.")
         return transaction.txn_id, post_sha256
 
@@ -1970,7 +1992,11 @@ def run_repair_pipeline(
     to_verification_schema = getattr(request.gazetteer, "to_verification_schema", None)
     if callable(to_verification_schema):
         effective_schema = to_verification_schema(effective_schema)
-    df = _snapshot_table(source_path, source_bytes) if request.mode == "apply" else read_csv(source_path)
+    df = (
+        _snapshot_table(source_path, source_bytes)
+        if request.mode == "apply"
+        else read_csv(source_path)
+    )
     # Narrow which FDs may raise issues BEFORE detection. This is the only place the
     # queue-volume cost of an inferred FD can be controlled; the auto-apply guard below
     # runs too late to prevent flags.
@@ -2516,7 +2542,11 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
     to_verification_schema = getattr(request.gazetteer, "to_verification_schema", None)
     if callable(to_verification_schema):
         effective_schema = to_verification_schema(effective_schema)
-    df = _snapshot_table(source_path, source_bytes) if request.mode == "apply" else read_csv(source_path)
+    df = (
+        _snapshot_table(source_path, source_bytes)
+        if request.mode == "apply"
+        else read_csv(source_path)
+    )
     working_df = copy_table(df)
     columns = set(column_names(df))
     total_rows = row_count(df)

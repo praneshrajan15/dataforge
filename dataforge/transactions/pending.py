@@ -1,4 +1,5 @@
 """File intent and observation. Callers own the stable target lock throughout."""
+
 from __future__ import annotations
 
 import json
@@ -18,8 +19,14 @@ from dataforge.transactions.log import sha256_bytes, sha256_file, verify_transac
 
 @contextmanager
 def pending_write(
-    target: Path, identity: str, effect: str, before: bytes, after: bytes, journal: Path,
-    *, precondition: Callable[[], None] | None = None,
+    target: Path,
+    identity: str,
+    effect: str,
+    before: bytes,
+    after: bytes,
+    journal: Path,
+    *,
+    precondition: Callable[[], None] | None = None,
 ) -> Iterator[None]:
     """Keep an exclusive hold across replacement, independent readback and acknowledgement."""
     marker = lock_path_for(target).with_suffix(".pending")
@@ -30,11 +37,16 @@ def pending_write(
     stat = target.stat()
     head = (
         verify_transaction_log(identity, log_path=journal).head_sha256
-        if effect in {"apply", "revert"} else None
+        if effect in {"apply", "revert"}
+        else None
     )
     entry = {
-        "version": 1, "identity": identity, "effect": effect, "target": target.name,
-        "before": sha256_bytes(before), "intended": sha256_bytes(after),
+        "version": 1,
+        "identity": identity,
+        "effect": effect,
+        "target": target.name,
+        "before": sha256_bytes(before),
+        "intended": sha256_bytes(after),
         "journal_sha256": sha256_file(journal),
         "head_sha256": head,
     }
@@ -58,10 +70,16 @@ def pending_write(
         if precondition is not None:
             precondition()
         now = target.stat()
-        if (destination != target or target.resolve() != target or now.st_nlink != 1
-                or not os.path.samestat(stat, now) or stat.st_ctime_ns != now.st_ctime_ns
-                or target.read_bytes() != before or journal.resolve() != journal
-                or sha256_file(journal) != entry["journal_sha256"]):
+        if (
+            destination != target
+            or target.resolve() != target
+            or now.st_nlink != 1
+            or not os.path.samestat(stat, now)
+            or stat.st_ctime_ns != now.st_ctime_ns
+            or target.read_bytes() != before
+            or journal.resolve() != journal
+            or sha256_file(journal) != entry["journal_sha256"]
+        ):
             raise OSError("Target or journal changed. Reconcile the pending write.")
 
     with check_replacement(validate):
@@ -76,7 +94,10 @@ def observe_pending(identity: str, journal: Path) -> dict[str, object]:
     """Inspect sidecars independently of a possibly torn terminal event. Never infer success."""
     root = journal.parent.parent.parent
     directory = root / ".dataforge" / "locks"
-    if journal.name != f"{identity}.jsonl" or journal.parent != root / ".dataforge" / "transactions":
+    if (
+        journal.name != f"{identity}.jsonl"
+        or journal.parent != root / ".dataforge" / "transactions"
+    ):
         return {"state": "unknown"}
     if directory.resolve() != directory:
         return {"state": "unknown"}
@@ -88,14 +109,28 @@ def observe_pending(identity: str, journal: Path) -> dict[str, object]:
             if entry["identity"] != identity:
                 continue
             target = root / entry["target"]
-            if (target.parent != root or target.resolve() != target
-                    or lock_path_for(target).with_suffix(".pending") != marker):
+            if (
+                target.parent != root
+                or target.resolve() != target
+                or lock_path_for(target).with_suffix(".pending") != marker
+            ):
                 return {"state": "unknown"}
             digest = sha256_file(target) if target.is_file() else None
-            observed = ("missing" if digest is None else "before" if digest == entry["before"]
-                        else "intended" if digest == entry["intended"] else "diverged")
-            return {"state": "unconfirmed", "observed": observed, "observed_sha256": digest,
-                    "intent": entry}
+            observed = (
+                "missing"
+                if digest is None
+                else "before"
+                if digest == entry["before"]
+                else "intended"
+                if digest == entry["intended"]
+                else "diverged"
+            )
+            return {
+                "state": "unconfirmed",
+                "observed": observed,
+                "observed_sha256": digest,
+                "intent": entry,
+            }
         except (OSError, KeyError, ValueError, TypeError):
             return {"state": "unknown"}
     return {"state": "no_pending_record"}

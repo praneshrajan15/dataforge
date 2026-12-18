@@ -2,7 +2,7 @@ name: Docs
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/session-8-business-understanding]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -16,11 +16,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
           cache: pip
@@ -31,4 +33,4 @@ jobs:
           python -m pip install -r docs/requirements.txt
 
       - name: Build MkDocs site
-        run: mkdocs build -f docs/mkdocs.yml --strict
+        run: sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 mkdocs build -f docs/mkdocs.yml --strict

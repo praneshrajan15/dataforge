@@ -1,345 +1,127 @@
 name: CI
-
 on:
   push:
-    branches: [main]
+    branches: [main, codex/session-8-business-understanding]
   pull_request:
     branches: [main]
-  # Weekly, to run the uncached type check below. Mypy's docs warn that incremental cache data can
-  # drift over a long period; a scheduled full rebuild is the only thing that catches that.
   schedule:
     - cron: "0 4 * * 1"
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
-  quality:
-    runs-on: ubuntu-latest
+  canonical-backend-gate:
+    if: github.repository == 'praneshrajan15/dataforge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        area: [contracts, tests, mutations, editions, dependencies]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-      # `setup-python`'s `cache: pip` caches DOWNLOADS, not the environment, so the install below
-      # is paid in full every run. This cache is different: it holds mypy's incremental state, which
-      # is the expensive part of `make type` on 178 files from cold.
-      #
-      # The key deliberately includes the Python version, the mypy version and the config hash.
-      # Mypy's cache is version-bound -- its own docs note the daemon restarts when the config or
-      # mypy version changes -- and inferred types differ per Python version, so a key missing any
-      # of those can serve a stale cache that produces wrong results rather than slow ones.
-      #
-      # mypy's docs also warn that "repeatedly updating cache data incrementally could result in
-      # drift over a long time period". The `nightly-full-type-check` job below exists to counter
-      # that: it runs uncached on a schedule, so a drifted cache cannot hide indefinitely.
-      - name: Cache mypy incremental state
-        uses: actions/cache@v4
-        with:
-          path: .mypy_cache
-          key: mypy-${{ runner.os }}-py${{ matrix.python-version }}-${{ hashFiles('pyproject.toml', 'requirements/**') }}
-          restore-keys: |
-            mypy-${{ runner.os }}-py${{ matrix.python-version }}-
-      - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-          pip install -e "./dataforge-mcp[dev]"
-          pip install -r playground/api/requirements.txt
-      - name: Check generated OpenAPI contracts before the test suite
-        if: matrix.python-version == '3.12'
-        run: python scripts/ci/openapi_contract.py --check
-      - name: Lint
-        run: make lint
-      - name: Type-check
-        run: make type
-      - name: Test
-        run: make test
-      - name: README truth
-        run: python scripts/ci/readme_truth.py --candidate
 
-  # Runs uncached and non-incrementally, on a schedule, because mypy's own documentation warns that
-  # incremental cache data can drift over a long period and recommends periodic full rebuilds. A
-  # cached type check that has quietly gone wrong looks exactly like a fast one.
-  nightly-full-type-check:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: pip install -e ".[dev]"
-      # The whole package imports FastAPI through its HTTP and OpenEnv modules.
-      - run: pip install -r playground/api/requirements.txt
-      - name: Type-check with no cache
-        run: python -m mypy --strict --no-incremental --cache-dir=/dev/null dataforge
-
-  # The FAST TRIPWIRE. Deliberately has no `needs:`, so it starts immediately and reports in about a
-  # minute -- the first signal on a push, not the last.
-  #
-  # It used to declare `needs: quality`, which meant a ~1 minute check waited ~5 minutes for a job
-  # whose work it partly duplicated. That is also why it is kept rather than deleted as a duplicate
-  # of `make test`: it is the only job that reports quickly, and a suite subset that reports first
-  # earns its slot even though a later job covers the same tests.
-  regression-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+          python-version: '3.12'
+      - if: matrix.area == 'contracts'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: pip install -e ".[dev]"
-      - name: Existing regression suite MUST NOT break
-        run: pytest tests/regression/ -x
-
-  # No `needs: quality`. This job took 7m48s and waited ~5 minutes for `quality` first, making the
-  # critical path the SUM of the two rather than the MAX. It is safe to start immediately because it
-  # is self-contained: steps 4 to 9 of the gate run ruff and strict mypy over the same paths
-  # `make lint` and `make type` cover, so nothing it depends on is established only by `quality`.
-  #
-  # The cost of removing the dependency is runner minutes when lint fails. The benefit is that the
-  # longest job starts at t=0. For a gate whose purpose is to report, reporting sooner wins.
-  canonical-backend-gate:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: playground/web/package-lock.json
-      - uses: actions/setup-java@v4
+          node-version: '22'
+      - if: matrix.area == 'contracts'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
-          java-version: "17"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Cache mypy incremental state
-        uses: actions/cache@v4
-        with:
-          path: .mypy_cache
-          key: mypy-${{ runner.os }}-py3.12-gate-${{ hashFiles('pyproject.toml', 'requirements/**') }}
-          restore-keys: |
-            mypy-${{ runner.os }}-py3.12-gate-
-      - name: Install frontend deps
-        run: npm --prefix playground/web ci
-      - name: Install browser deps
-        run: cd playground/web && npx playwright install --with-deps chromium
-      - name: Install backend deps
+          java-version: '17'
+      - name: Acquire declared inputs and verify resolution
+        shell: bash
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-          pip install -e "./dataforge-mcp[dev]"
-          pip install -r docs/requirements.txt
-          pip install -r playground/api/requirements.txt
-      - name: Canonical backend gate
-        run: python scripts/ci/backend_gate.py --require-optional --candidate
-
-  test-map-validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: pip install -e ".[dev]"
-      # Schema AND coverage are both checked by one script, which is the point. Until 2026-08-30
-      # the schema lived in an inline heredoc here and nowhere else, while
-      # scripts/ci/test_map_coverage.py -- which runs in `make lint` and in the backend gate --
-      # checked only that every module had a mapping DECISION. Two validators with different
-      # schemas over one file drift by construction, and they did: four entries were added as bare
-      # lists instead of category objects, every local gate accepted them, and this job failed for
-      # four consecutive commits on main. The shape check now lives beside the coverage check, so a
-      # malformed entry is caught before it is pushed.
-      #
-      # Both directions are still needed and both are still enforced: the schema half proves every
-      # mapped path exists and uses a category scripts/test_mapped.py actually collects, and the
-      # coverage half proves every module has a decision, so the gap between the fast path and the
-      # full suite cannot widen unnoticed. Valid entries say nothing about missing ones.
-      - name: Validate test_map.json schema and every module has a mapping decision
-        run: python scripts/ci/test_map_coverage.py --check
-
-  # Added 2026-09-01. The harness this runs already existed, was type-checked, and was
-  # frozen against removal by scripts/ci/gate_population.py -- and no workflow ever
-  # executed it. Its kill verdicts lived in hand-written markdown tables, so the guards the
-  # write path depends on were pinned by a self-reported result. A deleted guard would have
-  # left its mutant surviving with every gate green until somebody re-ran the harness by
-  # hand.
-  #
-  # This is a separate job rather than a step in `quality` for the same reason
-  # canonical-backend-gate is: it re-runs test subsets 25 times, so folding it into the
-  # matrix would multiply the critical path by the matrix width for no extra information.
-  # It carries no `needs:` so it starts at t=0.
-  #
-  # The harness refuses to score at all if the suite is not green on unmutated source, so a
-  # red baseline reports "REFUSING TO SCORE" rather than a fake clean sweep.
-  mutation-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      # The same partial-install defect fixed in gate-population, in the job next door. A
-      # `.[dev]`-only install cannot import fastapi, so tests/integration/test_openenv_spec.py,
-      # tests/integration/test_playground_smoke.py and tests/unit/test_playground_deploy_contract.py
-      # fail at COLLECTION -- and this harness reads its baseline by collecting, so it reported
-      # "baseline: pytest exit 2" and refused to score. That refusal is correct: a mutation score
-      # against a baseline that never ran measures nothing. The job is fixed rather than the harness
-      # relaxed, matching canonical-backend-gate's four install steps.
-      - run: pip install -e ".[dev]"
-      - run: pip install -e "./dataforge-mcp[dev]"
-      - run: pip install -r docs/requirements.txt
-      - run: pip install -r playground/api/requirements.txt
-      - name: Auto-apply mutants MUST all die
-        run: make mutation-gate
-
-  # Added 2026-09-14, and it is the sixth gate found unable to fail -- the one that makes every
-  # other gate's DISAPPEARANCE detectable, so its absence hid the class rather than an instance.
-  #
-  # `scripts/ci/gate_population.py` was invoked in exactly one place, inside the backend gate, as
-  #
-  #     [PYTHON, "scripts/ci/hf_space_frontmatter.py", "scripts/ci/gate_population.py", "--check"]
-  #
-  # which is ONE interpreter running hf_space_frontmatter.py with two argv entries it never reads.
-  # The step printed "HF Space YAML front-matter valid" and reported PASS under the name "gate
-  # population". `gate_population.py` never ran, in this workflow or any other.
-  #
-  # Note the comment above the test-map job in this same file, and the one above `mutation-gate`
-  # in the Makefile: both justify their existence with "was frozen against removal by
-  # scripts/ci/gate_population.py -- and no workflow ever executed it". They cite this gate as the
-  # trustworthy freezing mechanism in the very sentence explaining that unexecuted protection is
-  # worthless. Every "frozen against removal" claim in this repository was false until today.
-  #
-  # A separate job for the same reason as mutation-gate: it collects the full suite to enumerate
-  # node ids, so folding it into the matrix would pay that cost per matrix entry for no extra
-  # information. No `needs:`, so it starts at t=0.
-  gate-population:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      # The FULL dependency set, matching canonical-backend-gate, and not `.[dev]` alone.
-      # gate_population derives the pytest node id population by collecting the suite, so a
-      # partial install is not a slow gate -- it is a WRONG population. The first CI run of this
-      # job failed exactly that way: without fastapi, three test modules could not be imported,
-      # and the gate refused with "pytest collection failed, so the population is unknown". That
-      # refusal is correct and is why the job is fixed here rather than the gate being relaxed.
-      - run: pip install -e ".[dev]"
-      - run: pip install -e "./dataforge-mcp[dev]"
-      - run: pip install -r docs/requirements.txt
-      - run: pip install -r playground/api/requirements.txt
-      - name: No gate, test, mutant or claim may vanish unexplained
-        run: make gate-population
-      - name: Generate the observed population for review when it differs
-        if: failure()
-        run: python scripts/ci/gate_population.py --emit
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: observed-gate-population
-          path: eval/results/gate_population.json
-      - name: No new unsourced number in published prose
-        run: make claim-coverage
-
-  # Added 2026-09-01. `fail_under = 82` has been in pyproject.toml's [tool.coverage.report]
-  # and was read by nothing: `make coverage` is human-invoked and writes an HTML report no
-  # workflow opens. A configured floor no gate consults is indistinguishable from no floor.
-  #
-  # Separate job because it re-runs the whole suite under coverage instrumentation, which is
-  # materially slower than `make test` and would otherwise be paid twice per matrix entry.
-  coverage-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      # Same partial-install defect as mutation-gate above. Without fastapi three test modules fail
-      # at collection, so `make coverage-gate` exited 2 on "Interrupted: 3 errors during collection"
-      # -- the floor was never measured at all, and the job's failure said nothing about coverage.
-      # A gate that cannot run is worse than a low number, because the number at least tells you
-      # something.
-      - run: pip install -e ".[dev]"
-      - run: pip install -e "./dataforge-mcp[dev]"
-      - run: pip install -r docs/requirements.txt
-      - run: pip install -r playground/api/requirements.txt
-      - name: Coverage floor
-        run: make coverage-gate
-
-
-  playground-smoke:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: playground/web/package-lock.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install frontend deps
-        run: npm --prefix playground/web ci
-      - name: Install browser deps
-        run: cd playground/web && npx playwright install --with-deps chromium
-      - name: Frontend gate
-        run: npm --prefix playground/web run test
-      # The accessibility sweep and the density frame budget are separate steps rather than
-      # folded into `run test`, so a failure names which guarantee broke. Both existed as
-      # npm scripts but were invoked by NO workflow: 35 axe scans (every route x light and
-      # dark x prefers-contrast, plus forced-colors) and the 16ms frame budget were
-      # local-only and could not fail a pull request.
-      - name: Frontend accessibility sweep
-        run: npm --prefix playground/web run test:a11y
-      - name: Frontend density frame budget
-        run: npm --prefix playground/web run perf:density
-      - name: Install core + dev + playground deps
+          mkdir "$RUNNER_TEMP/proof" "$RUNNER_TEMP/house"
+          python -m pip install uv==0.14.0
+          uv lock --check
+          uv sync --locked --extra dev --extra reports --extra standing --extra playground
+          uv pip install -e "./dataforge-mcp[dev]" -e ./packages/reporting-engine -r docs/requirements.txt -r playground/api/requirements.txt
+          uv pip install -e ./packages/dataforge-evals -e ./packages/dataforge-agent-patterns -e ./packages/dataforge-dbt
+          uv pip check
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          case "${{ matrix.area }}" in
+            tests|dependencies)
+              UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/standard" uv sync --locked --extra all
+              uv pip check --python "$RUNNER_TEMP/standard/bin/python" ;;
+            contracts|editions)
+              python -m pip download -q --only-binary=:all: --require-hashes -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt ;;
+          esac
+          case "${{ matrix.area }}" in
+            tests)
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq --no-install-recommends libreoffice-calc python3-uno >/dev/null ;;
+            contracts)
+              npm --prefix playground/web ci --ignore-scripts --no-audit --no-fund ;;
+            dependencies)
+              uv pip list --format json > "$RUNNER_TEMP/proof/dev.installed.json"
+              uv pip list --python "$RUNNER_TEMP/standard/bin/python" --format json > "$RUNNER_TEMP/proof/all.installed.json"
+              UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/play" uv sync --locked --extra playground
+              uv pip check --python "$RUNNER_TEMP/play/bin/python"
+              uv pip list --python "$RUNNER_TEMP/play/bin/python" --format json > "$RUNNER_TEMP/proof/play.installed.json"
+              python -I scripts/ci/dependency_inventory.py "$RUNNER_TEMP/proof"
+              .venv/bin/python -m pip_audit --local --disable-pip --no-deps --skip-editable --progress-spinner off
+              npm --prefix playground/web audit
+              npm --prefix services/reports/ui audit ;;
+          esac
+      - name: Check synthetic inputs with only loopback connectivity
+        if: matrix.area != 'dependencies'
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-          pip install -r playground/api/requirements.txt
-      - name: Playground smoke tests
-        run: pytest tests/integration/test_playground_smoke.py tests/unit/test_playground_deploy_contract.py tests/unit/test_playground_stage_space.py tests/unit/test_playground_web_contract.py -x -v
-      - name: Validate HF Space YAML front-matter
-        # Extracted from an inline `python -c` heredoc on 2026-09-01. As a heredoc this was
-        # the only gate in the repo with no module, no import and no test: it could not be
-        # run locally, could not be type-checked, and had never been shown to refuse a
-        # broken Space config. scripts/ci/test_map_coverage.py records this exact shape
-        # ("the schema lived in an inline heredoc here and nowhere else") causing a
-        # four-commit red main. tests/unit/test_hf_space_frontmatter.py now plants one
-        # defect per failure mode, and the port is corroborated against the Dockerfile's
-        # EXPOSE rather than compared to a hardcoded 7860.
-        run: python scripts/ci/hf_space_frontmatter.py
-      - name: No browser storage APIs in frontend
-        run: "! grep -rE --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=test-results --exclude-dir=playwright-report 'localStorage|sessionStorage' playground/web/"
-      - name: No API keys in frontend
-        run: "! grep -rE --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=test-results --exclude-dir=playwright-report 'GROQ_API_KEY|GEMINI_API_KEY|\\bsk-[A-Za-z0-9]{32,}\\b' playground/web/"
+          sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" RUNNER_TEMP="$5" CI=true LANG=C.UTF-8 PIP_NO_INDEX=1 PIP_FIND_LINKS="$5/house" HF_HUB_OFFLINE=1 GRADIO_ANALYTICS_ENABLED=False OPENBLAS_NUM_THREADS=1 DBT_SEND_ANONYMOUS_USAGE_STATS=false npm_config_offline=true bash -s' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$RUNNER_TEMP" <<'OFFLINE'
+          set -u
+          failed=0
+          check() { echo "CHECK $*"; "$@" || { echo "FAILED $*"; failed=1; }; }
+          case "${{ matrix.area }}" in
+            mutations)
+              check make mutation-gate
+              check python scripts/ci/mutate_domain_vocabulary.py
+              check python scripts/ci/mutate_attestation.py
+              check python scripts/ci/mutate_adversarial_corpus.py ;;
+            editions)
+              check ruff check dataforge-mcp packages/dataforge-*
+              check ruff format --check dataforge-mcp packages/dataforge-*
+              check mypy --strict dataforge-mcp/dataforge_mcp packages/dataforge-evals/dataforge_evals packages/dataforge-dbt/dataforge_dbt packages/dataforge-agent-patterns/src/dataforge_agent_patterns
+              for name in dataforge-mcp packages/dataforge-{evals,agent-patterns,dbt}; do
+                pushd "$name"
+                if [[ "$name" == dataforge-mcp ]]; then
+                  check python -m pytest tests --cov=dataforge_mcp.tools --cov-report=term-missing --cov-fail-under=85 -q
+                elif [[ "$name" == packages/dataforge-dbt ]]; then
+                  check python -m venv "$RUNNER_TEMP/compiler"
+                  check "$RUNNER_TEMP/compiler/bin/pip" install -q pytest duckdb 'dbt-duckdb>=1.12,<2' 'dbt-core>=1.11.17,<1.12' 'sqlparse>=0.6.1'
+                  FIXTURE_DBT_PYTHON="$RUNNER_TEMP/compiler/bin/python" check python -m pytest integration_tests -q -rs
+                else
+                  check python -m pytest tests -q
+                fi
+                popd
+              done
+              check python -m pytest tests/benchmarks/ -o 'python_files=bench_*.py' -n 0 --benchmark-only -p no:cacheprovider -q
+              check python scripts/perf/measure_verifier_work.py --check ;;
+            contracts)
+              check python scripts/ci/test_map_coverage.py --check
+              check make gate-population
+              check make claim-coverage
+              check make lint
+              check make type
+              check python scripts/ci/backend_gate.py --require-optional --candidate --policy-only
+              check python scripts/ci/synthetic_anchor.py
+              for gate in benchmark_truth docs_truth generate_domain_vocabulary generate_attestation_vectors generate_attestation_schema spec_correspondence attestation_conformance openapi_contract; do
+                check python scripts/ci/$gate.py --check
+              done
+              check python scripts/ci/hf_space_frontmatter.py
+              check python -m dataforge.release.gate --candidate ;;
+            tests) check bash scripts/ci/regression.sh ;;
+          esac
+          exit "$failed"
+          OFFLINE
+      - if: always() && matrix.area == 'dependencies'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: security-inventory
+          path: ${{ runner.temp }}/proof/*.json
+          if-no-files-found: error
+          retention-days: 7

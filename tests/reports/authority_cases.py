@@ -48,11 +48,15 @@ def test_independent_readers_and_immutable_replay():
         assert view["rechecked"] >= 1 and len(rows) >= 3, view
         assert {r["reader"] for r in view["outcomes"]} == set(MEDIA)
         run(standing, root, "follow")
-        assert db.execute("SELECT * FROM receipts ORDER BY day,revision,recipient").fetchall() == rows
+        assert (
+            db.execute("SELECT * FROM receipts ORDER BY day,revision,recipient").fetchall() == rows
+        )
         db.execute("UPDATE environment SET revoked=true, epoch=2")
         with pytest.raises(Hold, match="active grant"):
             run(standing, root, "follow")
-        assert db.execute("SELECT * FROM receipts ORDER BY day,revision,recipient").fetchall() == rows
+        assert (
+            db.execute("SELECT * FROM receipts ORDER BY day,revision,recipient").fetchall() == rows
+        )
 
 
 def receive(db, root, issuer, grant, rev):
@@ -94,7 +98,9 @@ def test_joint_transfer_uncertainty_withdrawal_and_revocation():
         db.execute("UPDATE control SET revoked=true")
         assert run(allocation, root, "status")["state"] == "revoked"
         assert run(allocation, root, "follow")["coverage"] == "unknown"
-        assert db.execute("SELECT payload FROM editions WHERE revision=1").fetchone() == (editions[0],)
+        assert db.execute("SELECT payload FROM editions WHERE revision=1").fetchone() == (
+            editions[0],
+        )
 
 
 def test_adaptive_evidence_and_tampered_reply(monkeypatch):
@@ -115,7 +121,8 @@ def test_adaptive_evidence_and_tampered_reply(monkeypatch):
                 assert sweep == {"swept": True}, sweep
                 pending = db.execute(
                     "SELECT step,question FROM inquiries LEFT JOIN replies USING(revision,step) "
-                    "WHERE revision=%s AND answer IS NULL", (rev,)
+                    "WHERE revision=%s AND answer IS NULL",
+                    (rev,),
                 ).fetchone()
                 if not pending:
                     break
@@ -126,11 +133,20 @@ def test_adaptive_evidence_and_tampered_reply(monkeypatch):
                 assert fact["state"] == "active"
                 assert fact["purpose"] == feed.grant["investigation"]["purpose"]
                 end = max(query["at"], fact["opens"]) + fact["delay"]
-                answer = dict(step=step, grant=sha(feed.grant), request=sha(query), key=key,
-                              bit=hidden[key], at=end, cost=fact["cost"])
+                answer = {
+                    "step": step,
+                    "grant": sha(feed.grant),
+                    "request": sha(query),
+                    "key": key,
+                    "bit": hidden[key],
+                    "at": end,
+                    "cost": fact["cost"],
+                }
                 db.execute("UPDATE control SET moment=%s", (end,))
-                db.execute("INSERT INTO replies VALUES(%s,%s,%s)",
-                           (rev, step, Jsonb(sign(history.broker, answer))))
+                db.execute(
+                    "INSERT INTO replies VALUES(%s,%s,%s)",
+                    (rev, step, Jsonb(sign(history.broker, answer))),
+                )
             receive(db, root, history.issuer, feed.grant, rev)
         proof = run(transport, root, "impact")
         assert proof["coverage"] == "complete" and proof["assessments"], proof
