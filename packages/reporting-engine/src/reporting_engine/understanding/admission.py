@@ -1,5 +1,7 @@
 """Recipient-only proof checker. No imports from proposer code or the reference judge."""
 from __future__ import annotations
+from typing import Any
+from collections.abc import Iterator
 
 import ast
 import re
@@ -9,7 +11,7 @@ from ..certify import _match
 from ..ports import digest, require, wire
 
 
-def _meaning(sentence: str, cases: list) -> list:
+def _meaning(sentence: str, cases: list[Any]) -> list[Any]:
     if sentence == "decided by opening and presence":
         legal = []
         for bits in range(16):
@@ -22,7 +24,7 @@ def _meaning(sentence: str, cases: list) -> list:
     except SyntaxError:
         raise ValueError("unaccounted clause") from None
 
-    def apply(node):
+    def apply(node:ast.AST) -> set[int]:
         if isinstance(node, ast.Name):
             name = node.id
             if name in ("opened","present","ordinary"):
@@ -32,14 +34,15 @@ def _meaning(sentence: str, cases: list) -> list:
             return {i for i in range(264) if i%33 <= int(name[7:])}
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
             return set(range(264)) - apply(node.operand)
-        require(isinstance(node, ast.BoolOp), "unaccounted clause")
+        if not isinstance(node, ast.BoolOp):
+            raise ValueError("unaccounted clause")
         operands = [apply(q) for q in node.values]
         return (set.intersection if isinstance(node.op, ast.And) else set.union)(*operands)
 
     return [hex(sum(2**i for i in apply(root)))]
 
 
-def _scope(x: dict, cases: list) -> tuple:
+def _scope(x: dict[str,Any], cases: list[Any]) -> tuple[Any,...]:
     applicable = []
     findings = []
     ids = {}
@@ -109,7 +112,7 @@ def _scope(x: dict, cases: list) -> tuple:
     return rule,digest(key)
 
 
-def _inventory(x):
+def _inventory(x:dict[str,Any]) -> tuple[list[Any],list[Any],list[Any],dict[str,Any],dict[str,Any]]:
     schemas = (("ticket serial","branch venue","began admitted","ended through","flag review"),
                ("origin sender","last departed","disposal outcome"), ("opened","present","counted"))
     fields, grids, bridges = {}, {}, {}
@@ -132,7 +135,7 @@ def _inventory(x):
     return grids["0"],grids["1"],grids["2"],bridges,fields
 
 
-def _paths(x, units, parents, bridges):
+def _paths(x:dict[str,Any],units:list[Any],parents:list[Any],bridges:dict[str,Any]) -> Iterator[tuple[list[Any],list[Any]]]:
     (receipt,) = [p["text"] for p in x["papers"] if p["issuer"]==x["registrar"]]
     require(receipt.startswith("Roster sealed. "), "unsealed roster")
     journal = receipt[15:]
@@ -147,7 +150,7 @@ def _paths(x, units, parents, bridges):
             plan = [list(item) for item in zip(order,dirs,strict=True)]
             relation = {p:{p} for p,_,_ in parents}
             for table, side in plan:
-                next_relation = {}
+                next_relation: dict[str,set[str]] = {}
                 for pair in bridges[table]:
                     if pair[side] not in relation:
                         break
@@ -162,7 +165,7 @@ def _paths(x, units, parents, bridges):
                     yield plan, [[p,u] for u,origins in relation.items() for p in origins]
 
 
-def certify(x: dict, proposal: dict, memory: dict, *, explain=False, records=None) -> dict | None:
+def certify(x:dict[str,Any],proposal:dict[str,Any],memory:dict[str,Any],*,explain:bool=False,records:dict[str,Any]|None=None) -> dict[str,Any]|None:
     """Recompute the available rules and complete feasible set before any promotion."""
     require(set(proposal)=={"rule","worlds","claims","learning","fields","routes","distinction",
                             "unresolved","evidence"} and proposal["evidence"]==digest(x),"wrong basis")
@@ -181,7 +184,9 @@ def certify(x: dict, proposal: dict, memory: dict, *, explain=False, records=Non
         require(len({(int(m,16)>>i)&1 for m in rule["masks"]})==2,"no distinction")
     else:
         require(not gap,"spurious distinction")
-    plans, states, support = [], set(), {}
+    plans: list[bytes] = []
+    states: set[bytes] = set()
+    support: dict[str,set[int]] = {}
     values = {}
     tests = {o["id"]:o["test"] for o in x["menu"]}
     predicates = [(tests[k],a=="yes") for k,a in x["answers"].items() if a!="unknown"]
@@ -239,7 +244,7 @@ def certify(x: dict, proposal: dict, memory: dict, *, explain=False, records=Non
     return None
 
 
-def examples(proof,values):
+def examples(proof:dict[str,Any],values:dict[bytes,dict[str,Any]]) -> dict[str,Any]:
     """Find closest opposing worlds for each unresolved output, preserving correlations."""
     worlds=proof["worlds"]
     rows=[values[wire([m,sorted(links)])] for m,links in worlds]

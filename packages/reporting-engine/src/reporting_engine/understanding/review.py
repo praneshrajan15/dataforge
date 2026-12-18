@@ -1,13 +1,14 @@
 """Read-only edition lineage. No delivery or decision rights."""
 from __future__ import annotations
+from typing import Any
 
 from ..ports import digest
 
 
-def review(view,action):
+def review(view:dict[str,Any],action:str) -> list[dict[str,Any]]:
     if "refused" in view:
         return view
-    last = {}
+    last: dict[str,Any] = {}
     entries = []
     withdrawn = {d["text"][9:-1] for d in view["papers"] if d["text"].startswith("Withdraw ")}
     for packet,proof,details in view["editions"]:

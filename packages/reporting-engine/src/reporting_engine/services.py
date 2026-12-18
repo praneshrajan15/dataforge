@@ -1,4 +1,7 @@
 """Disposable services with separate keys and an edition-pinned recipient."""
+from __future__ import annotations
+from typing import Any
+from .ports import Database, required
 import argparse
 import base64
 import csv
@@ -15,8 +18,8 @@ from .admission import admit
 from .ports import Installation, connect, digest, impact, read, require, sign
 
 
-def render(formats, values):
-    files = {}
+def render(formats:list[str],values:dict[str,Any]) -> dict[str,Any]:
+    files: dict[str,Any] = {}
     data = [[k,*v] for k,v in sorted(values.items())]
     if "csv" in formats:
         out = io.StringIO()
@@ -27,7 +30,7 @@ def render(formats, values):
     if "xlsx" in formats:
         import openpyxl
         book = openpyxl.Workbook()
-        source = book.active
+        source = book.worksheets[0]
         source.title = "Amounts"
         source.append(["reference","low","high"])
         sheet = book.create_sheet("Reader")
@@ -44,7 +47,7 @@ def render(formats, values):
     return files
 
 
-def inspect(files, values):
+def inspect(files:dict[str,Any],values:dict[str,Any]) -> None:
     for kind,body in files.items():
         if kind=="xlsx":
             import openpyxl
@@ -67,7 +70,7 @@ def inspect(files, values):
         require(sorted(observed)==sorted([k,*v] for k,v in values.items()),"stale artifact")
 
 
-def service_lookup(lab,key):
+def service_lookup(lab:Installation,key:Ed25519PrivateKey) -> None:
     db = lab.db
     with db.transaction():
         lab.lock()
@@ -85,14 +88,14 @@ def service_lookup(lab,key):
                 q["cost"]==offer["cost"] and offer["purpose"]=="report" and
                 end<min(offer["until"],lab.grant["until"]) and
                 lab.consumed()<=lab.grant["limit"],"unapproved inquiry")
-        answer = db.execute("SELECT fragment FROM vault WHERE rev=%s AND id=%s",
-                            (rev,ident)).fetchone()[0]
+        answer = required(db.execute("SELECT fragment FROM vault WHERE rev=%s AND id=%s",
+                            (rev,ident)).fetchone())[0]
         packet = sign(key,{"at":end,"request":digest(q),"text":answer})
         db.execute("INSERT INTO answers VALUES(%s,%s,%s)",(rev,ident,Jsonb(packet)))
         db.execute("UPDATE clock SET t=%s",(end,))
 
 
-def publish(lab,key):
+def publish(lab:Installation,key:Ed25519PrivateKey) -> None:
     db = lab.db
     row = db.execute("SELECT rev,proposal FROM attempts LEFT JOIN editions USING(rev) "
                      "LEFT JOIN blocked USING(rev) WHERE payload IS NULL AND reason IS NULL "
@@ -148,7 +151,7 @@ def publish(lab,key):
             before = digest(ticket)
 
 
-def observe(workspace,lab,key):
+def observe(workspace:str,lab:Installation,key:Ed25519PrivateKey) -> None:
     pending = lab.db.execute("SELECT rev,reader,r.packet FROM receipts r LEFT JOIN witnessed w "
                              "USING(rev,reader) WHERE w.packet IS NULL ORDER BY seq").fetchall()
     if not pending:
@@ -157,8 +160,8 @@ def observe(workspace,lab,key):
         fresh.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         for rev,name,ticket in pending:
             r = read(ticket,lab.grant["receiver"])
-            value,files = fresh.execute("SELECT payload,files FROM editions WHERE rev=%s",
-                                        (rev,)).fetchone()
+            value,files = required(fresh.execute("SELECT payload,files FROM editions WHERE rev=%s",
+                                        (rev,)).fetchone())
             require(r["value"]==digest(value) and r["files"]==digest(files) and
                     set(files)==set(lab.grant["formats"]),"incorrect edition")
             if name=="archive":
@@ -166,8 +169,8 @@ def observe(workspace,lab,key):
                 rows = fresh.execute("SELECT name,lo,hi FROM cells WHERE rev=%s",(rev,)).fetchall()
                 require({k:[a,b] for k,a,b in rows}==value,"incorrect table")
             elif name=="decision":
-                actual = fresh.execute("SELECT impact FROM assessments WHERE rev=%s",
-                                       (rev,)).fetchone()[0]
+                actual = required(fresh.execute("SELECT impact FROM assessments WHERE rev=%s",
+                                       (rev,)).fetchone())[0]
                 require(actual==impact(value,lab.events()[rev]["prior"]),"incorrect prior decision")
             else:
                 require(fresh.execute("SELECT rev,payload FROM current_report").fetchone()==
@@ -176,7 +179,7 @@ def observe(workspace,lab,key):
             lab.db.execute("INSERT INTO witnessed VALUES(%s,%s,%s)",(rev,name,Jsonb(w)))
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("role",choices=["recipient","observer","broker"])
     parser.add_argument("workspace")

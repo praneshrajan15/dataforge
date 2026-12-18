@@ -4,6 +4,9 @@ This side of the trust boundary imports neither the text reader nor the search
 engine. Each active document must be accounted for in full. Prior amounts are
 constraints on a finite set of possible physical schemas and adjustment laws.
 """
+from __future__ import annotations
+from typing import Any
+from collections.abc import Iterator
 import re
 from datetime import date
 from itertools import product
@@ -34,7 +37,7 @@ def _calendar(value: str) -> bool:
         return False
 
 
-def _inventory(docs: list[dict]) -> tuple[str, tuple, list[dict]]:
+def _inventory(docs: list[dict[str,Any]]) -> tuple[str, tuple[Any,...], list[dict[str,Any]]]:
     dates, clocks, fragments = set(), set(), []
     require(len(docs) <= 64 and len({d["id"] for d in docs}) == len(docs), "document inventory")
     for doc in docs:
@@ -55,7 +58,7 @@ def _inventory(docs: list[dict]) -> tuple[str, tuple, list[dict]]:
     return dates.pop(), tuple(sorted(clocks)) or _CLOCKS, fragments
 
 
-def _schemas(rows: list[dict]):
+def _schemas(rows:list[dict[str,Any]]) -> Iterator[tuple[dict[str,str],dict[str,int]]]:
     # Enumerate by column type, then reject impossible joins of roles and scales.
     columns = {k: [r[k] for r in rows] for k in rows[0]}
     require(len(columns) == 6 and "reported" not in columns and
@@ -78,13 +81,13 @@ def _coefficients(clock: str, sign: int, waived: bool) -> list[int]:
             for phase in range(3) for flag in (0, 1)]
 
 
-def _index(row: dict, cut: str) -> int:
-    return 2 * ((row["issued"] >= cut) + (row["settled"] >= cut)) + int(row["exempt"])
+def _index(row: dict[str,Any], cut: str) -> int:
+    return 2 * (int(row["issued"] >= cut) + int(row["settled"] >= cut)) + int(row["exempt"])
 
 
-def _possible(rows: list[dict], past: list[dict], cut: str, clocks: tuple) -> tuple:
+def _possible(rows: list[dict[str,Any]], past: list[dict[str,Any]], cut: str, clocks: tuple[Any,...]) -> tuple[Any,...]:
     # Deduplicate functions, including the many encodings of a zero adjustment.
-    laws = {}
+    laws: dict[tuple[int,...],tuple[str,int,bool]] = {}
     for clock, factor, waiver in product(clocks, (-1, 0, 1), (False, True)):
         laws.setdefault(tuple(_coefficients(clock, factor, waiver)), (clock, factor, waiver))
     examined = 0
@@ -108,7 +111,7 @@ def _possible(rows: list[dict], past: list[dict], cut: str, clocks: tuple) -> tu
     return fields, units, viable, examined, disputed
 
 
-def _question(d: dict, cut: str, viable: set, disputed: list) -> None:
+def _question(d: dict[str,Any], cut: str, viable: set[Any], disputed: list[Any]) -> None:
     if not disputed:
         require(d["witness"] == {} and d["missing"] == "", "unexpected ambiguity")
         return
@@ -122,7 +125,7 @@ def _question(d: dict, cut: str, viable: set, disputed: list) -> None:
     require(len({v[_index(w, cut)] for v in viable}) > 1, "uninformative witness")
 
 
-def certify(grant: dict, d: dict, rows: list[dict], past: list[dict], docs: list[dict]) -> None:
+def certify(grant: dict[str,Any], d: dict[str,Any], rows: list[dict[str,Any]], past: list[dict[str,Any]], docs: list[dict[str,Any]]) -> None:
     """Prove that the reported alternatives cover every law in the closed mandate.
 
     Call after checking the declared branches and amounts against the actual rows.

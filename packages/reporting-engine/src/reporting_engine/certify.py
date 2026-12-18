@@ -1,12 +1,14 @@
 """Independent recipient. Check coverage by enumerating edge subsets and policy products."""
 from __future__ import annotations
+from typing import Any
+from collections.abc import Iterator
 
 from itertools import combinations, product
 
 from .ports import require, wire
 
 
-def _validate(data: dict) -> None:
+def _validate(data: dict[str,Any]) -> None:
     require(set(data) == {"end", "units", "parents", "edges"}
             and type(data["end"]) is int and data["end"] >= 1, "incomplete inventory")
     units, parents = {}, {}
@@ -27,7 +29,7 @@ def _validate(data: dict) -> None:
         seen.add((p, u))
 
 
-def _match(data: dict, predicates: list):
+def _match(data:dict[str,Any],predicates:list[Any]) -> Iterator[list[tuple[str,str]]]:
     _validate(data)
     needed = {p for p, _, state in data["parents"] if state == "yes"}
     allowed = {p for p, _, state in data["parents"] if state != "no"}
@@ -42,7 +44,7 @@ def _match(data: dict, predicates: list):
                 yield sorted(subset)
 
 
-def _evaluate(data: dict, policy: tuple, pairs: list) -> dict:
+def _evaluate(data: dict[str,Any], policy: tuple[Any,...], pairs: list[Any]) -> dict[str,Any]:
     pop, exception, gap, grain = policy
     end = data["end"]
     starts_after = {u: t + gap + 1 for p, u in pairs for q, t, _ in data["parents"] if p == q}
@@ -61,10 +63,10 @@ def _evaluate(data: dict, policy: tuple, pairs: list) -> dict:
     return values
 
 
-def _coverage(x: dict) -> dict:
+def _coverage(x: dict[str,Any]) -> dict[str,Any]:
     require(set(x) == {"past", "live", "policy", "glossary", "prior", "menu", "answers",
                        "now", "budget", "decision_due", "due", "horizon"}, "inventory gap")
-    schema = dict(population=["entry", "head", "active"], exception=["omit", "rescue", "all"],
+    schema: dict[str,list[Any]] = dict(population=["entry", "head", "active"], exception=["omit", "rescue", "all"],
                   gap=[99, 2, 0], grain=["site", "unit"])
     policies = list(product(*schema.values()))
     for source in (x["policy"], x["glossary"]):
@@ -93,7 +95,8 @@ def _coverage(x: dict) -> dict:
                 or (answer == "unknown" and offer.get("uncertain"))), "unsupported answer")
         if answer != "unknown":
             predicates.append((offer["test"], answer == "yes"))
-    worlds, claims = [], {}
+    worlds: list[Any] = []
+    claims: dict[str,set[int|None]] = {}
     for links, rule in product(_match(x["live"], predicates), policies):
         worlds.append([*rule, links])
         row = _evaluate(x["live"], rule, links)
@@ -109,7 +112,7 @@ def _coverage(x: dict) -> dict:
     return {"worlds": worlds, "claims": {k: list(v) for k, v in claims.items()}}
 
 
-def normalized(proof: dict) -> bytes:
+def normalized(proof: dict[str,Any]) -> bytes:
     """Allow equivalent orderings while preserving multiplicity, nulls and exact types."""
     if set(proof) == {"hold"}:
         return wire(proof)
@@ -119,6 +122,6 @@ def normalized(proof: dict) -> bytes:
                                           for k, v in proof["claims"].items()}])
 
 
-def certify(snapshot: dict, proof: dict) -> None:
+def certify(snapshot: dict[str,Any], proof: dict[str,Any]) -> None:
     """Reject unsupported claims without providing the missing interpretation to the worker."""
     require(normalized(proof) == normalized(_coverage(snapshot)), "uncertified edition")

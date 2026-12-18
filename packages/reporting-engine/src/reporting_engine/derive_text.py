@@ -272,8 +272,8 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
                 phrase = provided.sub(lambda m: aliases[m.group()], phrase)
             definition = None if field_name.search(phrase) else _learn(phrase, columns)
             if definition:
-                key, role = definition
-                definitions.setdefault(key, set()).add(role)
+                key, meaning = definition
+                definitions.setdefault(key, set()).add(meaning)
                 ev.fragments.append({"id":item["id"], "fragment":n, "text":raw.strip(),
                                      "supports":[f"vocabulary:{key}"]})
             else:
@@ -282,11 +282,11 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
     # Identify parallel dictionary entries from contrasting examples. An
     # unknown local symbol can occupy the same slot in two otherwise equivalent
     # statements whose referents differ. Avoid treating a policy as a definition.
-    pairs = {}
+    pairs: dict[str,list[tuple[str,int,str,str,str]]] = {}
     for identity,n,raw,phrase in sources:
         if field_name.search(phrase) or _DATE.search(phrase) or _ANCHOR.search(phrase):
             continue
-        events = {m.lastgroup for m in _CLOCK.finditer(phrase)}
+        events = {m.lastgroup for m in _CLOCK.finditer(phrase) if m.lastgroup}
         symbols = re.findall(r"\b(?=\w*[a-z])(?=\w*\d)\w{3,32}\b",phrase)
         if len(events)!=1 or len(symbols)!=1:
             continue
@@ -314,9 +314,9 @@ def parse(documents: list[dict[str, str]], headers: list[str], glossary: dict[st
             # Coordinated captions name both events before either physical field.
             names = field_name.findall(phrase)
             if len(names)>1 and _has(r"respectively|in that order",phrase):
-                roles = [m.lastgroup for m in _CLOCK.finditer(field_name.sub(" ",phrase))]
-                if len(roles)==len(names) and set(roles)=={"issued","settled"}:
-                    for label,event in zip(names,roles,strict=True):
+                events_in_order = [m.lastgroup for m in _CLOCK.finditer(field_name.sub(" ",phrase)) if m.lastgroup]
+                if len(events_in_order)==len(names) and set(events_in_order)=={"issued","settled"}:
+                    for label,event in zip(names,events_in_order,strict=True):
                         ev.headers.setdefault(columns[label],set()).add(event)
                         tags.append(f"field:{event}")
                 ev.fragments.append({"id":identity,"fragment":n,"text":raw.strip(),

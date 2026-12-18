@@ -1,12 +1,14 @@
 """Read-only analysis of which missing records could settle prior assessments."""
 from __future__ import annotations
+from typing import Any
+from collections.abc import Iterable
 
 from itertools import combinations, product
 
 from ..ports import require
 
 
-def distinguish(worlds, rows, metrics, offers):
+def distinguish(worlds:list[Any], rows:list[dict[str,Any]], metrics:list[str], offers:list[dict[str,Any]]) -> dict[str,Any]:
     """Minimize the number of complete successor records or binding rulings needed.
 
     A record includes an explicit no-successor result when applicable. This is a
@@ -32,8 +34,8 @@ def distinguish(worlds, rows, metrics, offers):
                 vectors.append(vector)
     require(len(questions)<=7,"outside record bound")
 
-    def disagreement(columns):
-        first = {}
+    def disagreement(columns:list[Any]) -> list[int]:
+        first: dict[tuple[Any,...],int] = {}
         for i,outcome in enumerate(outcomes):
             key = tuple(col[i] for col in columns)
             j = first.setdefault(key,i)
@@ -55,7 +57,7 @@ def distinguish(worlds, rows, metrics, offers):
     raise ValueError("no sufficient observation basis")
 
 
-def questions(worlds, rows, metrics, units, parents):
+def questions(worlds:list[Any], rows:list[dict[str,Any]], metrics:list[str], units:list[Any], parents:list[Any]) -> dict[str,Any]:
     """Suggest up to two supplementary yes/no questions. Never a broker request.
 
     Optimize for specific unresolved keys determined for every possible answer,
@@ -67,9 +69,9 @@ def questions(worlds, rows, metrics, units, parents):
     ends = {p:t for p,t,_ in parents}
     starts = {u:t for u,_,t,_,_ in units}
     age = [{u:starts[u]-ends[p]-1 for p,u in links} for _,links in worlds]
-    tests = {}
+    tests: dict[tuple[int,...],dict[str,Any]] = {}
 
-    def add(question, bits):
+    def add(question:dict[str,Any],bits:Iterable[int]) -> None:
         vector = tuple(bits)
         if len(set(vector))>1:
             tests.setdefault(vector,question)
@@ -86,7 +88,7 @@ def questions(worlds, rows, metrics, units, parents):
         answer = dict(questions=[],certain=[],minimum=0)
         for size in range(1,budget+1):
             for vectors in combinations(tests,size):
-                grouped = {}
+                grouped: dict[tuple[int,...],set[tuple[str,int]]] = {}
                 for i,r in enumerate(rows):
                     values = {(k,r[k]) for k in targets}
                     group = tuple(v[i] for v in vectors)

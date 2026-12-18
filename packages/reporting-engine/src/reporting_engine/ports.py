@@ -1,4 +1,6 @@
 """Neutral signed document, observation and receiver protocol. No domain bindings."""
+from __future__ import annotations
+from typing import Any
 import base64
 import csv
 import hashlib
@@ -9,44 +11,56 @@ import re
 from pathlib import Path
 
 import psycopg
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from psycopg.types.json import Jsonb
+
+Database = psycopg.Connection[tuple[Any,...]]
+Materials = tuple[list[dict[str,Any]],list[dict[str,Any]],list[dict[str,Any]],list[dict[str,Any]],int,int,dict[str,str]]
+
+def required(row: tuple[Any,...]|None) -> tuple[Any,...]:
+    if row is None:
+        raise ValueError("missing required database record")
+    return row
+
 
 HOME = Path("/tmp/report-lab")
 ORIGIN = "https://publications.invalid/"
 
 
-def require(ok, message):
+def require(ok:object,message:str) -> None:
     if not ok:
         raise ValueError(message)
 
 
-def wire(item):
+def wire(item:object) -> bytes:
     return json.dumps(item,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
 
 
-def digest(item):
+def digest(item:object) -> str:
     return hashlib.sha256(wire(item)).hexdigest()
 
 
-def sign(key, item):
+def sign(key:Ed25519PrivateKey,item:dict[str,Any]) -> dict[str,Any]:
     return {"body":item,"signature":key.sign(wire(item)).hex()}
 
 
-def read(packet, key):
+def read(packet:dict[str,Any],key:str) -> dict[str,Any]:
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(
         bytes.fromhex(packet["signature"]),wire(packet["body"]))
-    return packet["body"]
+    body = packet["body"]
+    if not isinstance(body,dict):
+        raise ValueError("invalid signed document")
+    return body
 
 
-def connect(workspace):
+def connect(workspace:str|Path) -> Database:
     path = Path(workspace)
     require(os.environ.get("GITHUB_ACTIONS")=="true" and path.resolve()==path and
             path.parent==HOME and re.fullmatch(r"demo[a-z0-9]+",path.name),"hosted lab only")
     return psycopg.connect(host=str(HOME/"socket"),dbname=path.name,autocommit=True)
 
 
-def table(db,rev,part,links):
+def table(db:Database,rev:int,part:str,links:dict[str,Any]) -> list[dict[str,Any]]:
     common = None
     for kind,source in links.items():
         if kind=="sql":
@@ -71,11 +85,12 @@ def table(db,rev,part,links):
         values = [dict(zip(names,row,strict=True)) for row in data]
         require(common is None or common==values,"linked snapshot mismatch")
         common = values
-    require(common,"empty material")
+    if not common:
+        raise ValueError("empty material")
     return common
 
 
-def impact(values,prior):
+def impact(values:dict[str,Any],prior:list[dict[str,Any]]) -> dict[str,str]:
     out = {}
     for d in prior:
         lo,hi = values[d["key"]]
@@ -86,10 +101,10 @@ def impact(values,prior):
 
 
 class Installation:
-    def __init__(self, workspace):
+    def __init__(self, workspace:str) -> None:
         self.db = connect(workspace)
         require(self.db.execute("TABLE version").fetchall()==[(1,)],"unsupported lab version")
-        owner,packet = self.db.execute("SELECT * FROM authority").fetchone()
+        owner,packet = required(self.db.execute("SELECT * FROM authority").fetchone())
         self.grant = read(packet,owner)
         self.pin = digest(self.grant)
         require("interpretation" not in self.grant or
@@ -98,43 +113,46 @@ class Installation:
                 "new meaning requires owner approval")
         require(self.grant["installation"]==self.db.info.dbname and
                 self.grant["kind"]=="offline-terms-v1","installation binding")
-        self.context = {}
+        self.context: dict[int,str] = {}
 
-    def time(self, *rights):
-        now,revoked = self.db.execute("SELECT t,revoked FROM clock").fetchone()
+    def time(self,*rights:str) -> int:
+        now,revoked = required(self.db.execute("SELECT t,revoked FROM clock").fetchone())
         require(not revoked and self.grant["from"]<=now<self.grant["until"] and
                 set(rights)<=set(self.grant["rights"]),"authority expired, revoked or insufficient")
+        if type(now) is not int:
+            raise ValueError("invalid clock")
         return now
 
-    def lock(self):
+    def lock(self) -> None:
         self.db.execute("SELECT pg_advisory_xact_lock(5077)")
 
-    def active(self):
-        current = self.db.execute("TABLE authority").fetchone()
+    def active(self) -> None:
+        current = required(self.db.execute("TABLE authority").fetchone())
         require(digest(read(current[1],current[0]))==self.pin,"mandate changed")
         require(self.db.execute("SELECT digest FROM activated").fetchone()==(self.pin,),
                 "mandate not activated")
 
-    def activate(self):
+    def activate(self) -> None:
         with self.db.transaction():
             self.lock()
             require(self.time("activate")<self.grant["calendar"][0] and not self.events(),
                     "activate before publication")
             self.db.execute("INSERT INTO activated VALUES(true,%s)",(self.pin,))
 
-    def page(self,ref):
+    def page(self,ref:dict[str,Any]) -> dict[str,Any]:
         url = ref["url"]
         require(url.startswith(ORIGIN) and re.fullmatch("[a-z0-9]+",url[len(ORIGIN):]),"origin")
         row = self.db.execute("SELECT packet FROM pages WHERE url=%s",(url,)).fetchone()
-        require(row,"missing document")
+        if row is None:
+            raise ValueError("missing document")
         doc = read(row[0],self.grant["publisher"])
         require(doc["url"]==url and doc["series"]==self.grant["series"] and
                 digest(doc)==ref["digest"],"replayed material")
         return doc
 
-    def events(self):
+    def events(self) -> dict[int,dict[str,Any]]:
         now = self.time("read","retain")
-        head = read(self.db.execute("SELECT head FROM clock").fetchone()[0],self.grant["publisher"])
+        head = read(required(self.db.execute("SELECT head FROM clock").fetchone())[0],self.grant["publisher"])
         require(head["url"]==self.grant["root"],"catalog root")
         bundle = self.page(head)
         if bundle["kind"]=="catalog":
@@ -143,7 +161,7 @@ class Installation:
         require(bundle["kind"]=="bundle" and len(bundle["history"])==
                 sum(t<=now for t in calendar),"calendar gap")
         previous = ""
-        out = {}
+        out: dict[int,dict[str,Any]] = {}
         for rev,ref in enumerate(bundle["history"],1):
             e = self.page(ref)
             require(e["rev"]==rev and e["at"]==calendar[rev-1] and e["previous"]==previous
@@ -155,7 +173,7 @@ class Installation:
             out[rev] = e
         return out
 
-    def pending(self):
+    def pending(self) -> list[int]:
         self.active()
         with self.db.transaction():
             self.db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -165,11 +183,11 @@ class Installation:
             return [r for r,e in reversed(self.events().items())
                     if not e["withheld"] and r not in done]
 
-    def consumed(self):
-        return self.db.execute("SELECT coalesce(sum((query->>'cost')::integer),0) FROM inquiries"
-                               ).fetchone()[0]
+    def consumed(self) -> int:
+        return int(required(self.db.execute("SELECT coalesce(sum((query->>'cost')::integer),0) FROM inquiries"
+                               ).fetchone())[0])
 
-    def materials(self,rev,audit=False):
+    def materials(self,rev:int,audit:bool=False) -> Materials:
         e = self.events()[rev]
         require(not e["withheld"],"withheld")
         now = self.time("read","retain")
@@ -204,7 +222,7 @@ class Installation:
         remaining = self.grant["per_edition"]-spent
         require(remaining>=0 and self.consumed()<=self.grant["limit"],"budget overrun")
         if audit:
-            saved = self.db.execute("SELECT proposal FROM attempts WHERE rev=%s",(rev,)).fetchone()[0]
+            saved = required(self.db.execute("SELECT proposal FROM attempts WHERE rev=%s",(rev,)).fetchone())[0]
             now,remaining = saved["at"],saved["remaining"]
         else:
             remaining = min(remaining,self.grant["limit"]-self.consumed())
@@ -213,11 +231,11 @@ class Installation:
             source = e["sources"][part]
             require(set(source)==set(self.grant["formats"]),"missing source")
             tables.append(table(self.db,rev,part,source))
-        args = (*tables,docs,list(offers.values()),remaining,now,self.grant["glossary"])
+        args: Materials = (tables[0],tables[1],docs,list(offers.values()),remaining,now,self.grant["glossary"])
         self.context[rev] = digest([e,paid,args])
         return args
 
-    def fresh(self,rev):
+    def fresh(self,rev:int) -> Materials:
         self.lock()
         self.active()
         require(not self.db.execute("SELECT 1 FROM blocked WHERE rev=%s",(rev,)).fetchone(),
@@ -229,7 +247,7 @@ class Installation:
         require(original==self.context[rev],"changed evidence")
         return args
 
-    def request(self,rev,key):
+    def request(self,rev:int,key:str) -> None:
         with self.db.transaction():
             _,_,_,offers,remaining,now,_ = self.fresh(rev)
             self.time("lookup")
@@ -242,7 +260,7 @@ class Installation:
             self.db.execute("INSERT INTO inquiries VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
                             (rev,key,Jsonb(q)))
 
-    def submit(self,rev,decision):
+    def submit(self,rev:int,decision:dict[str,Any]) -> None:
         with self.db.transaction():
             rows,history,docs,_,remaining,now,_ = self.fresh(rev)
             events = self.events()
@@ -262,15 +280,15 @@ class Installation:
             self.db.execute("INSERT INTO attempts VALUES(%s,%s)",(rev,Jsonb(proposal)))
             self.db.execute("DELETE FROM gaps WHERE rev=%s",(rev,))
 
-    def hold(self,rev,reason):
+    def hold(self,rev:int,reason:str) -> None:
         self.db.execute("INSERT INTO gaps SELECT %s,%s WHERE NOT EXISTS "
                         "(SELECT 1 FROM attempts WHERE rev=%s) ON CONFLICT(rev) "
                         "DO UPDATE SET reason=excluded.reason",(rev,reason,rev))
 
-    def proposals(self):
+    def proposals(self) -> list[tuple[Any,...]]:
         return self.db.execute("SELECT rev,proposal FROM attempts ORDER BY rev").fetchall()
 
-    def reconcile(self):
+    def reconcile(self) -> None:
         self.active()
         self.time("audit")
         rows = self.db.execute("SELECT rev,reader,r.packet,w.packet FROM receipts r JOIN witnessed w "
@@ -280,7 +298,7 @@ class Installation:
             self.validate_receipt(rev,reader,ticket,proof)
             self.db.execute("INSERT INTO reconciled VALUES(%s,%s) ON CONFLICT DO NOTHING",(rev,reader))
 
-    def validate_receipt(self,rev,reader,ticket,proof):
+    def validate_receipt(self,rev:int,reader:str,ticket:dict[str,Any],proof:dict[str,Any]) -> tuple[dict[str,Any],dict[str,Any]]:
         r = read(ticket,self.grant["receiver"])
         w = read(proof,self.grant["observer"])
         require((rev,reader,self.pin)==(r["rev"],r["reader"],r["grant"]) and
@@ -288,7 +306,7 @@ class Installation:
                 w["at"]>=r["at"],"reader mismatch")
         return r,w
 
-    def status(self,action="status"):
+    def status(self,action:str="status") -> dict[str,Any]:
         with self.db.transaction():
             self.db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             self.active()
@@ -343,10 +361,10 @@ class Installation:
                     "holds":self.db.execute("SELECT * FROM gaps UNION SELECT * FROM blocked").fetchall()}
 
 
-def verify_stored(db,rev,p,e,observed):
+def verify_stored(db:Database,rev:int,p:dict[str,Any],e:dict[str,Any],observed:dict[tuple[int,str],int]) -> None:
     if (rev,"archive") not in observed:
         return
-    value,files = db.execute("SELECT payload,files FROM editions WHERE rev=%s",(rev,)).fetchone()
+    value,files = required(db.execute("SELECT payload,files FROM editions WHERE rev=%s",(rev,)).fetchone())
     require(value==p["decision"]["values"],"changed archive")
     cells = db.execute("SELECT name,lo,hi FROM cells WHERE rev=%s",(rev,)).fetchall()
     require({k:[a,b] for k,a,b in cells}==value,"changed SQL reader")

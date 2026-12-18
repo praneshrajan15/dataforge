@@ -1,5 +1,6 @@
 """Recipient side of the optional signed primary register contract."""
 from __future__ import annotations
+from typing import Any
 
 import re
 from itertools import product
@@ -8,7 +9,7 @@ from ..ports import digest, read, require, wire
 from .admission import _inventory, _scope
 
 
-def verify_directory(item: dict, grant: dict) -> dict:
+def verify_directory(item: dict[str,Any], grant: dict[str,Any]) -> dict[str,Any]:
     """Every designated issuer signs its entire current inventory, including withdrawals."""
     keys = grant["registers"]
     issuers = {grant["registrar"]} | {p for names in grant["powers"].values() for p in names}
@@ -37,17 +38,17 @@ def verify_directory(item: dict, grant: dict) -> dict:
     return records
 
 
-def scope(entries: dict, party: str, month: int) -> dict:
+def scope(entries: dict[str,Any], party: str, month: int) -> dict[str,Any]:
     """Return the candidate inventory for only the current recipient and period."""
     return {k:d for k,d in entries.items() if (d["recipient"],d["month"])==(party,month)}
 
 
-def prepare(x: dict, entries: dict, raw: str) -> dict:
+def prepare(x: dict[str,Any], entries: dict[str,Any], raw: str) -> dict[str,Any]:
     """Keep unqualified candidates visible for inspection, but never grant their reads."""
     units, parents, cases, _, _ = _inventory(x)
     rule, _ = _scope(x,cases)
     x.update(directory=entries, acquired={}, bindings={}, source=raw)
-    used = set()
+    used: set[Any] = set()
     allowed = {}
     require(all(not o["id"].startswith("book_") for o in x["menu"]), "reserved read")
     for name,d in entries.items():
@@ -92,7 +93,7 @@ def prepare(x: dict, entries: dict, raw: str) -> dict:
     return allowed
 
 
-def join_journal(parts: list, covered: set, parents: set) -> dict:
+def join_journal(parts: list[Any], covered: set[Any], parents: set[Any]) -> dict[str,Any]:
     """Reconcile both halves by receipt identity. A missing row cannot establish absence."""
     units={}
     departures={}
@@ -121,7 +122,7 @@ def join_journal(parts: list, covered: set, parents: set) -> dict:
     return {u:departures.get(ref) for u,ref in units.items()}
 
 
-def apply(x: dict, name: str, payload: dict | None, allowed: dict) -> None:
+def apply(x: dict[str,Any], name: str, payload: dict[str,Any] | None, allowed: dict[str,Any]) -> None:
     """Open one salted commitment. A missing read proves nothing, a closed empty slice can."""
     kind,covered,parents=allowed[name]
     entry=x["directory"][name]
@@ -155,7 +156,7 @@ def apply(x: dict, name: str, payload: dict | None, allowed: dict) -> None:
         require(len(set(links.values()))==len(links),"repeated predecessor")
         x["bindings"].update({u:links.get(u) for u in covered})
     else:
-        found=set()
+        found:set[tuple[Any,Any]]=set()
         for row in rows:
             a,b,c=(row.get(k,row.get(j)) for k,j in
                    (("opened","entry"),("present","closing"),("counted","admit")))

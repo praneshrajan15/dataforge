@@ -1,5 +1,7 @@
 """Compile controlled reporting clauses to exact, testable decision tables."""
 from __future__ import annotations
+from typing import Any
+from collections.abc import Callable
 
 import re
 from functools import lru_cache
@@ -35,7 +37,7 @@ def compile_clause(text: str) -> str:
         raise ValueError("expression bound")
     tokens.reverse()
 
-    def expression(minimum=0):
+    def expression(minimum:int=0) -> int:
         word = tokens.pop()
         if word == "not":
             value = ALL ^ expression(3)
@@ -60,7 +62,7 @@ def compile_clause(text: str) -> str:
     return hex(bits)
 
 
-def _cases(examples: list) -> list:
+def _cases(examples: list[Any]) -> list[Any]:
     # Synthesize all Boolean extensions of the two authorized observations.
     choices = []
     for values in product((0, 1), repeat=4):
@@ -70,7 +72,7 @@ def _cases(examples: list) -> list:
     return sorted(choices)
 
 
-def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
+def resolve(x:dict[str,Any],cache:dict[str,Any],compiler:Callable[[str],str]=compile_clause) -> tuple[dict[str,Any],dict[str,Any]]:
     """Find in-force documents, with no preference for the last coincident winner."""
     recipient, period = x["recipient"], x["period"]
     texts = [d for d in x["papers"] if d["issuer"] in x["powers"].get(recipient, [])]
@@ -143,7 +145,7 @@ def resolve(x: dict, cache: dict, compiler=compile_clause) -> tuple[dict, dict]:
     return rule, {"key": key, "hit": False}
 
 
-def separator(masks: list[str]) -> dict:
+def separator(masks: list[str]) -> dict[str,Any]:
     """Find the smallest counterexample to a proposed generalization."""
     if len(masks) < 2:
         return {}

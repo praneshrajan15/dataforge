@@ -1,5 +1,7 @@
 """Signed service registry for offline installations. Invoked under separate peer accounts."""
 from __future__ import annotations
+from typing import Any
+from .ports import Database, required
 
 import json
 import sys
@@ -13,28 +15,30 @@ from .ports import connect, digest, read, require, sign, wire
 from .service_media import intake, observe, render
 
 
-def _offer(x: dict, name: str) -> dict:
+def _offer(x: dict[str,Any], name: str) -> dict[str,Any]:
     matches = [o for o in x["menu"] if o["id"] == name]
     require(len(matches) == 1 and name not in x["answers"], "unknown or repeated read")
     o = matches[0]
     require(o["purpose"] == "report" and 0 < o["cost"] <= x["budget"] and o["delay"] > 0
             and x["now"] + o["delay"] < o["until"]
             and x["now"] + o["delay"] <= x["horizon"], "unavailable evidence")
+    if not isinstance(o,dict):
+        raise ValueError("invalid offer")
     return o
 
 
-def _apply(x: dict, o: dict, answer: str) -> None:
+def _apply(x: dict[str,Any], o: dict[str,Any], answer: str) -> None:
     require(answer in ("yes", "no") or (o.get("uncertain") and answer == "unknown"), "bad answer")
     x["answers"][o["id"]] = answer
     x["budget"] -= o["cost"]
     x["now"] += o["delay"]
 
 
-def _current(db, action: str, rev: int) -> tuple:
+def _current(db:Database,action:str,rev:int) -> tuple[dict[str,Any],dict[str,Any],dict[str,Any]]:
     db.execute("SELECT pg_advisory_xact_lock(6801)")
-    owner, packet, pin = db.execute("TABLE mandate").fetchone()
+    owner, packet, pin = required(db.execute("TABLE mandate").fetchone())
     grant = read(packet, owner)
-    t, revoked, edit = db.execute("TABLE ticks").fetchone()
+    t, revoked, edit = required(db.execute("TABLE ticks").fetchone())
     require(grant["db"] == db.info.dbname and grant["purpose"] == "service-v1"
             and action in grant["rights"] and not revoked and 0 <= t < grant["until"],
             "authority unavailable")
@@ -43,9 +47,9 @@ def _current(db, action: str, rev: int) -> tuple:
         db.execute("UPDATE mandate SET pin=%s", (digest(packet),))
         return grant, {}, {}
     require(pin == digest(packet), "changed mandate")
-    chain = []
+    chain: list[dict[str,Any]] = []
     if grant["start"] == "catalog":
-        pointer, = db.execute("SELECT pointer FROM catalog WHERE id=%s", (grant["root"],)).fetchone()
+        pointer, = required(db.execute("SELECT pointer FROM catalog WHERE id=%s", (grant["root"],)).fetchone())
         pointer = read(pointer, grant["publisher"])
         require(pointer["root"] == grant["root"] and pointer["grant"] == pin, "bad catalog")
     elif grant["start"] != "supplied":
@@ -67,14 +71,14 @@ def _current(db, action: str, rev: int) -> tuple:
     require(1 <= rev <= len(chain) and not chain[rev-1]["withheld"], "no publication")
     doc = chain[rev-1]
     require(edit != rev and t < doc["retain"], "protected or expired")
-    files, = db.execute("SELECT files FROM publications WHERE rev=%s", (rev,)).fetchone()
+    files, = required(db.execute("SELECT files FROM publications WHERE rev=%s", (rev,)).fetchone())
     require(digest(files) == doc["files"], "modified input")
     x = intake(files, grant["formats"])
     require(digest(x) == doc["data"] and x["live"]["end"] == doc["period"]
             and x["budget"] <= grant["budget"] and not x["answers"]
             and [x[k] for k in ("decision_due", "due", "horizon")] == grant["limits"],
             "unapproved report contract")
-    history = []
+    history: list[dict[str,Any]] = []
     x["now"] = t - doc["at"]
     for answer, in db.execute("SELECT packet FROM answers WHERE rev=%s ORDER BY seq", (rev,)):
         item = read(answer, grant["broker"])
@@ -91,13 +95,15 @@ def _current(db, action: str, rev: int) -> tuple:
     return grant, context, x
 
 
-def _receive(db, grant: dict, ctx: dict, x: dict, proof: dict, key) -> dict:
+def _receive(db:Database,grant:dict[str,Any],ctx:dict[str,Any],x:dict[str,Any],proof:dict[str,Any],key:Ed25519PrivateKey) -> dict[str,Any]:
     rev = ctx["rev"]
     certify(x, proof)
     require("hold" not in proof, "no release")
     prior = db.execute("SELECT ticket FROM archive WHERE rev=%s", (rev,)).fetchone()
     if prior:
         require(read(prior[0], grant["recipient"])["proof"] == digest(proof), "conflicting retry")
+        if not isinstance(prior[0],dict):
+            raise ValueError("invalid ticket")
         return prior[0]
     values = proof["claims"]
     files = render(values, grant["formats"])
@@ -117,10 +123,10 @@ def _receive(db, grant: dict, ctx: dict, x: dict, proof: dict, key) -> dict:
     return ticket
 
 
-def _witness(db, grant: dict, ctx: dict, x: dict, key) -> dict:
+def _witness(db:Database,grant:dict[str,Any],ctx:dict[str,Any],x:dict[str,Any],key:Ed25519PrivateKey) -> dict[str,Any]:
     rev = ctx["rev"]
-    ticket, proof, files = db.execute("SELECT ticket,proof,files FROM archive WHERE rev=%s",
-                                      (rev,)).fetchone()
+    ticket, proof, files = required(db.execute("SELECT ticket,proof,files FROM archive WHERE rev=%s",
+                                      (rev,)).fetchone())
     body = read(ticket, grant["recipient"])
     require(digest(files) == body["files"] and digest(proof) == body["proof"]
             and ctx == body["context"], "mixed release")
@@ -138,7 +144,7 @@ def _witness(db, grant: dict, ctx: dict, x: dict, key) -> dict:
     return observation
 
 
-def operate(db, request: dict, key) -> dict:
+def operate(db:Database,request:dict[str,Any],key:Ed25519PrivateKey) -> dict[str,Any]:
     """Authenticate against the current catalog and serialize each effect with its checks."""
     action, rev = request["action"], request["rev"]
     grant, ctx, x = _current(db, action, rev)
@@ -151,7 +157,7 @@ def operate(db, request: dict, key) -> dict:
         o = _offer(x, request["id"])
         require(ctx["at"] + o["delay"] < grant["until"] and not db.execute(
             "SELECT 1 FROM archive WHERE rev=%s", (rev,)).fetchone(), "closed inquiry")
-        reply, = db.execute("SELECT reply FROM vault WHERE rev=%s AND id=%s", (rev, o["id"])).fetchone()
+        reply, = required(db.execute("SELECT reply FROM vault WHERE rev=%s AND id=%s", (rev, o["id"])).fetchone())
         packet = sign(key, dict(edition=ctx["edition"], before=ctx["reads"], at=x["now"],
                                 id=o["id"], reply=reply))
         db.execute("INSERT INTO answers VALUES(%s,%s,%s)", (rev, ctx["sequence"], Jsonb(packet)))

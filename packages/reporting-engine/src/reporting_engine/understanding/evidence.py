@@ -1,10 +1,11 @@
 """Public evidence types for the sealed, single-calendar lab."""
 from __future__ import annotations
+from typing import Any
 
 import re
 
 
-def coverage(x):
+def coverage(x:dict[str,Any]) -> str:
     notices = [d["text"] for d in x["papers"] if d["issuer"]==x["registrar"]]
     if len(notices)!=1:
         return "unknown"
@@ -17,7 +18,7 @@ def coverage(x):
     return "unknown"
 
 
-def lineage(x):
+def lineage(x:dict[str,Any]) -> dict[str,Any]:
     """Document why a historical query is at most a candidate."""
     history = {}
     for d in x["papers"]:

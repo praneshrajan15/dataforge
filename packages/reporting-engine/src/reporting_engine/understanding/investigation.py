@@ -1,5 +1,6 @@
 """Optional evidence allocation with a per-reply preservation constraint."""
 from __future__ import annotations
+from typing import Any
 
 from functools import lru_cache
 from itertools import product
@@ -8,7 +9,12 @@ from ..continuity import _strategy
 from ..ports import require
 
 
-def plan(x: dict, states: list) -> dict:
+History = tuple[tuple[int,str],...]
+Vectors = tuple[tuple[str,...],...]
+Plan = tuple[tuple[list[int],list[tuple[int,int]]],dict[str,Any]]
+
+
+def plan(x: dict[str,Any], states: list[Any]) -> dict[str,Any]:
     """Optimize a two-tick decision tree from the original, unfiltered evidence.
 
     A plan must preserve each fact the ordinary policy settles in every reachable
@@ -24,7 +30,7 @@ def plan(x: dict, states: list) -> dict:
                 and o["cost"]>=1 for o in menu), "invalid cost")
     ids = [o["id"] for o in menu]
     require(len(ids)==len(set(ids)), "ambiguous evidence")
-    signatures = set()
+    signatures: set[tuple[str,...]] = set()
     for _,_,tests in states:
         values = [["yes" if tests[o["id"]] else "no"] + (["unknown"] if o.get("uncertain") else [])
                   for o in menu]
@@ -33,27 +39,27 @@ def plan(x: dict, states: list) -> dict:
     require(0<len(root)<=729, "outside reply bound")
 
     @lru_cache(None)
-    def facts(history):
+    def facts(history:History) -> list[Any]:
         return [s for s in states if all(a=="unknown" or s[2][ids[i]]==(a=="yes")
                                          for i,a in history)]
 
     @lru_cache(None)
-    def known(history):
+    def known(history:History) -> frozenset[str]:
         rows = facts(history)
         first = rows[0][1]
         return frozenset(k for k in first if all(r[k]==first[k] for _,r,_ in rows))
 
-    def options(history):
+    def options(history:History) -> list[int]:
         at = sum(menu[i]["delay"] for i,_ in history)
         left = 2-sum(menu[i]["cost"] for i,_ in history)
         return [i for i,o in enumerate(menu) if i not in dict(history)
                 and o["cost"]<=left and at+o["delay"]<=2 and at+o["delay"]<o["until"]]
 
-    def urgent(keys):
+    def urgent(keys:frozenset[str]) -> int:
         return sum(k.startswith("prior") for k in keys)
 
     protected = {}
-    def baseline(history, vectors):
+    def baseline(history:History,vectors:Vectors) -> None:
         action = _strategy(x, facts(history), [menu[i] for i in options(history)],
                            sum(menu[i]["delay"] for i,_ in history),
                            2-sum(menu[i]["cost"] for i,_ in history))[1]
@@ -67,13 +73,13 @@ def plan(x: dict, states: list) -> dict:
 
     baseline((),root)
     # Compute ceilings from the test matrix alone. Do not consult actual replies.
-    def ceiling(v,history=()):
+    def ceiling(v:tuple[str,...],history:History=()) -> int:
         return max([urgent(known(history))]+[ceiling(v,history+((i,v[i]),)) for i in options(history)])
 
     upper = {v:ceiling(v) for v in root}
 
-    def best(history,vectors):
-        candidates = []
+    def best(history:History,vectors:Vectors) -> Plan|None:
+        candidates: list[Plan] = []
         available = known(history)
         if all(protected[v]<=available for v in vectors):
             cost = sum(menu[i]["cost"] for i,_ in history)
@@ -94,11 +100,14 @@ def plan(x: dict, states: list) -> dict:
                 candidates.append((rank,dict(ask=ids[i],branches=branches)))
         return min(candidates,key=lambda c:c[0],default=None)
 
-    rank,tree = best((),root)
+    solution = best((),root)
+    if solution is None:
+        raise ValueError("no admissible plan")
+    rank,tree = solution
     return dict(tree=tree,patterns=len(root),max_shortfall=rank[0][0],max_cost=rank[1][0][0])
 
 
-def next_read(x: dict, result: dict) -> str | None:
+def next_read(x: dict[str,Any], result: dict[str,Any]) -> str | None:
     """Follow only the committed prefix, even after JSON key reordering."""
     answers = x["answers"].copy()
     menu = {o["id"]:o for o in x["menu"]}
@@ -111,4 +120,5 @@ def next_read(x: dict, result: dict) -> str | None:
         at += menu[key]["delay"]
         left -= menu[key]["cost"]
     require((at,left)==(x["now"],x["budget"]), "stale investigation")
-    return node.get("ask")
+    answer: str | None = node.get("ask")
+    return answer

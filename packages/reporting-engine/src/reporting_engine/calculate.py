@@ -7,9 +7,22 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-import uno
-from com.sun.star.beans import PropertyValue
-from com.sun.star.connection import NoConnectException
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    # PyUNO exposes the remote office API dynamically through its import hook.
+    class PropertyValue:
+        Name: str
+        Value: object
+
+    class NoConnectException(Exception):
+        pass
+
+    uno: Any
+else:
+    import uno
+    from com.sun.star.beans import PropertyValue
+    from com.sun.star.connection import NoConnectException
 
 
 def option(name: str, value: object) -> PropertyValue:

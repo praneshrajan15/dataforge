@@ -3,6 +3,8 @@
 Re-evaluate the declared branches using physical rows and exact units before
 rendering. A closed invoice mandate also requires independent branch coverage.
 """
+from __future__ import annotations
+from typing import Any
 from datetime import date
 
 from .ports import require
@@ -11,7 +13,7 @@ ROLES = {"key","issued","settled","gross","reserve","exempt"}
 TERMS = {"basis","fields","scales","effective","waiver","factor"}
 
 
-def admit(grant,decision,rows,history,documents):
+def admit(grant:dict[str,Any],decision:dict[str,Any],rows:list[dict[str,Any]],history:list[dict[str,Any]],documents:list[dict[str,Any]]) -> None:
     require(grant["family"]=="dated invoice adjustments with exemption","unapproved meaning")
     rules = decision["rules"]
     require(0<len(rules)<=12 and history and rows and decision["proof"],"incomplete proposal")

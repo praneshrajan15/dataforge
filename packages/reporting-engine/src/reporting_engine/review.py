@@ -1,12 +1,13 @@
 """Read-only operator inspection of a signed service observation and its retained snapshot."""
 from __future__ import annotations
+from typing import Any
 
 from .certify import _evaluate, certify
 from .ports import digest, read, require, wire
 
 
-def explain(pin: str, authority: dict, snapshot: dict, proof: dict, ticket: dict,
-            observation: dict) -> dict:
+def explain(pin: str, authority: dict[str,Any], snapshot: dict[str,Any], proof: dict[str,Any], ticket: dict[str,Any],
+            observation: dict) -> dict[str,Any]:
     """Check an observed edition and exhibit a supporting allocation for each possible value.
 
     The caller supplies an independently trusted mandate digest. This function does not
@@ -25,7 +26,7 @@ def explain(pin: str, authority: dict, snapshot: dict, proof: dict, ticket: dict
     require("claims" in proof and wire(seen["claims"]) == wire(proof["claims"])
             and seen["prior"] == {i: proof["claims"]["prior"+i] for i, *_ in snapshot["prior"]},
             "unverified observation")
-    witnesses = {k: {} for k in seen["claims"]}
+    witnesses: dict[str,dict[int|None,int]] = {k: {} for k in seen["claims"]}
     for index, world in enumerate(proof["worlds"]):
         *rule, pairs = world
         row = _evaluate(snapshot["live"], tuple(rule), pairs)

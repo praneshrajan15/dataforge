@@ -1,5 +1,8 @@
 """Append-only, offline v2 recipient. The proposer has no database credentials."""
 from __future__ import annotations
+from typing import Any
+from collections.abc import Collection
+from ..ports import Database, required
 
 import json
 import re
@@ -18,11 +21,11 @@ from .evidence import lineage
 from . import registers
 
 
-def seal(value):
+def seal(value:dict[str,Any]) -> dict[str,Any]:
     return sign(Ed25519PrivateKey.from_private_bytes(Path("key").read_bytes()),value)
 
 
-def dependencies(papers, party, month, issuers):
+def dependencies(papers:list[dict[str,Any]],party:str,month:int,issuers:Collection[str]) -> list[dict[str,Any]]:
     """Conservatively reopen prior editions touched by a new instrument."""
     selected = {}
     for d in papers:
@@ -48,7 +51,7 @@ def dependencies(papers, party, month, issuers):
     return list(selected.values())
 
 
-def inventory(db,grant,pin,now):
+def inventory(db:Database,grant:dict[str,Any],pin:str,now:int) -> tuple[int,str,dict[int,tuple[int,dict[str,Any],dict[str,Any]]],list[dict[str,Any]],dict[int,dict[str,Any]]]:
     head, papers, sources, ids = "", [], {}, set()
     directories = {}
     rev = sum(t<=now for t in grant["calendar"])
@@ -73,15 +76,17 @@ def inventory(db,grant,pin,now):
             sources[month] = n,item,files
         head = digest(page)
     if grant["start"]=="catalog":
-        pointer, = db.execute("SELECT pointer FROM catalog WHERE id='offline'").fetchone()
+        pointer, = required(db.execute("SELECT pointer FROM catalog WHERE id='offline'").fetchone())
         require(read(pointer,grant["publisher"])==dict(head=head,grant=pin),"stale catalog")
     else:
         require(grant["start"]=="supplied","unsupported path")
     return rev,head,sources,papers,directories
 
 
-def archive(db,grant,pin):
-    latest,cache,history = {},{},{}
+def archive(db:Database,grant:dict[str,Any],pin:str) -> tuple[dict[str,Any],dict[str,Any],dict[str,tuple[dict[str,Any],dict[str,Any],dict[str,Any]]]]:
+    latest: dict[str,Any] = {}
+    cache: dict[str,Any] = {}
+    history: dict[str,tuple[dict[str,Any],dict[str,Any],dict[str,Any]]] = {}
     for task,ticket,proof,files in db.execute(
             "SELECT * FROM archive ORDER BY (ticket->'body'->>'rev')::int,task"):
         t=read(ticket,grant["recipient"])
@@ -96,15 +101,15 @@ def archive(db,grant,pin):
     return latest,cache,history
 
 
-def arrivals(x,offer):
-    arrival=x["now"]+offer["delay"]
+def arrivals(x:dict[str,Any],offer:dict[str,Any]) -> int:
+    arrival:int=x["now"]+offer["delay"]
     require(offer["purpose"]=="report" and offer["id"] not in x["answers"]
             and 0<offer["cost"]<=x["budget"] and x["now"]<arrival<offer["until"]
             and arrival<=x["horizon"],"unauthorized read")
     return arrival
 
 
-def snapshot(db,grant,sources,papers,now,party,month,task,directories):
+def snapshot(db:Database,grant:dict[str,Any],sources:dict[int,tuple[int,dict[str,Any],dict[str,Any]]],papers:list[dict[str,Any]],now:int,party:str,month:int,task:str,directories:dict[int,dict[str,Any]]) -> tuple[dict[str,Any],dict[str,Any],dict[str,Any]]:
     n,item,files=sources[month]
     tables=intake(db,n,files,grant["formats"])
     raw=dict(item["materials"],tables=tables)
@@ -144,7 +149,7 @@ def snapshot(db,grant,sources,papers,now,party,month,task,directories):
     return x,offers,allowed
 
 
-def observe_once(db,grant,task,history):
+def observe_once(db:Database,grant:dict[str,Any],task:str,history:dict[str,tuple[dict[str,Any],dict[str,Any],dict[str,Any]]]) -> dict[str,Any]:
     ticket,proof,files=history[task]
     actual=observe(files,grant["formats"])
     if "sql" in grant["formats"]:
@@ -155,18 +160,20 @@ def observe_once(db,grant,task,history):
     saved=db.execute("SELECT ticket FROM observed WHERE task=%s",(task,)).fetchone()
     if saved:
         require(read(saved[0],grant["observer"])==receipt,"receipt changed")
+        if not isinstance(saved[0],dict):
+            raise ValueError("invalid ticket")
         return saved[0]
     packet=seal(receipt)
     db.execute("INSERT INTO observed VALUES(%s,%s)",(task,Jsonb(packet)))
     return packet
 
 
-def transact(db,request):
+def transact(db:Database,request:dict[str,Any]) -> dict[str,Any]|list[str]:
     action=request["action"]
     db.execute("SELECT pg_advisory_xact_lock(6801)")
-    owner,authority,pin=db.execute("TABLE mandate").fetchone()
+    owner,authority,pin=required(db.execute("TABLE mandate").fetchone())
     grant=read(authority,owner)
-    now,revoked,edit=db.execute("TABLE ticks").fetchone()
+    now,revoked,edit=required(db.execute("TABLE ticks").fetchone())
     require(grant["purpose"]=="report-v2" and grant["db"]==db.info.dbname and grant["owner"]==owner
             and not revoked and now<grant["until"] and action in grant["rights"],"outside grant")
     if action=="activate":
@@ -181,14 +188,14 @@ def transact(db,request):
         return observe_once(db,grant,task,history)
     if action=="review":
         reports=[]
-        memory={}
+        memory:dict[str,Any]={}
         for label,(ticket,proof,files) in history.items():
             t=ticket["body"]
             party,period=t["key"].split("/")
             at=grant["calendar"][t["rev"]-1]
             applicable=[p for p in papers if p["at"]<=at]
             x,_,_=snapshot(db,grant,sources,applicable,at,party,int(period),label,directories)
-            missing={}
+            missing:dict[str,Any]={}
             witnesses=certify(x,proof,memory,explain=True,records=missing)
             if directories:
                 missing["registers"]=x["acquired"]
@@ -238,7 +245,7 @@ def transact(db,request):
             end=arrivals(x,offer)
             require(now+end<grant["until"] and ("objective" not in grant or end<=x["decision_due"]),
                     "late evidence")
-        reply,=db.execute("SELECT reply FROM vault WHERE task=%s AND id=%s",(task,name)).fetchone()
+        reply,=required(db.execute("SELECT reply FROM vault WHERE task=%s AND id=%s",(task,name)).fetchone())
         if name in allowed:
             reply=json.loads(reply)
             registers.apply(x,name,reply,allowed)
@@ -265,7 +272,7 @@ def transact(db,request):
     return ticket
 
 
-def operate(path,request):
+def operate(path:str|Path,request:dict[str,Any]) -> dict[str,Any]|list[str]:
     try:
         with connect(path) as db, db.transaction():
             return transact(db,request)

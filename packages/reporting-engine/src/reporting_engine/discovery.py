@@ -117,7 +117,7 @@ def _bindings(
     allowed: dict[str, set[str]] = {}
     for header in headers:
         values = [r[header] for r in complete]
-        possible = set()
+        possible: set[str] = set()
         if all(_is_date(v) for v in values):
             possible.update(_DATES)
         if all(_integer(v) for v in values):
@@ -253,7 +253,7 @@ def _infer(
     if len(ev.dates)!=1:
         raise ValueError("conflicting effective dates")
     effective = next(iter(ev.dates))
-    programs = {}
+    programs: dict[tuple[int,...],_Rule] = {}
     for basis, factor, waiver in product(
         sorted(ev.clocks or _DATES), sorted(ev.factors or (-1,0,1)), sorted(ev.waivers or (False,True))
     ):

@@ -1,5 +1,6 @@
 """Reason over unbound report exports. Worker code has no database access."""
 from __future__ import annotations
+from typing import Any
 
 import re
 from itertools import permutations
@@ -16,7 +17,7 @@ _LAYOUTS = (
 )
 
 
-def _decode(tables: dict) -> tuple:
+def _decode(tables: dict[str,Any]) -> tuple[Any,...]:
     found, bridges, paths = {}, [], {}
     for name, grid in tables.items():
         fields, *rows = grid
@@ -42,13 +43,13 @@ def _decode(tables: dict) -> tuple:
     return units, parents, cases, bridges, paths
 
 
-def _joins(parents, units, bridges):
+def _joins(parents:list[Any],units:list[Any],bridges:list[Any]) -> list[tuple[set[tuple[str,str]],list[Any]]]:
     """Infer all paths by inclusion of key domains, in either direction."""
     valid = {u[0] for u in units}
     start = {p[0] for p in parents}
     paths = []
     for route in permutations(bridges):
-        stack = [({(p,p) for p in start}, [])]
+        stack: list[tuple[set[tuple[str,str]],list[Any]]] = [({(p,p) for p in start}, [])]
         for name, rows in route:
             next_stack = []
             for links, path in stack:
@@ -66,10 +67,10 @@ def _joins(parents, units, bridges):
     return paths
 
 
-def _row(rule, mask, data, links):
+def _row(rule:dict[str,Any],mask:str,data:dict[str,Any],links:list[Any]) -> dict[str,Any]:
     last = {p:t for p,t,_ in data["parents"]}
     predecessor = {u:last[p] for p,u in links}
-    sites = {s:set() for _,s,*_ in data["units"]}
+    sites: dict[str,set[str]] = {s:set() for _,s,*_ in data["units"]}
     included = set()
     row = {}
     for uid, site, start, end, flag in data["units"]:
@@ -86,12 +87,15 @@ def _row(rule, mask, data, links):
     return row
 
 
-def solve(x: dict, memory: dict) -> dict:
+def solve(x: dict[str,Any], memory: dict[str,Any]) -> dict[str,Any]:
     """Return a request, a precise hold or a checkable proof for one obligation."""
-    return _solve(x,memory)
+    result = _solve(x,memory)
+    if not isinstance(result,dict):
+        raise ValueError("unexpected initial state")
+    return result
 
 
-def _solve(x: dict, memory: dict, *, _initial: bool=False) -> dict | tuple:
+def _solve(x: dict[str,Any], memory: dict[str,Any], *, _initial: bool=False) -> dict[str,Any] | tuple[Any,...]:
     try:
         if len(x["menu"])>6 or len(x["tables"])>6:
             return {"hold":"computational limit"}

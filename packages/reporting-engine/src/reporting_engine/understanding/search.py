@@ -1,5 +1,8 @@
 """Discover informative register partitions and plan reads against all compatible replies."""
 from __future__ import annotations
+from typing import Any
+from collections.abc import Collection
+from collections.abc import Sequence
 
 from collections.abc import Iterator
 from functools import lru_cache
@@ -9,7 +12,7 @@ from ..ports import require
 from .investigation import plan
 
 
-def partitions(x: dict, units: list, rule: dict) -> Iterator[tuple[str,tuple[str,list]]]:
+def partitions(x: dict[str,Any], units: list[Any], rule: dict[str,Any]) -> Iterator[tuple[str,tuple[str,list[Any]]]]:
     """Identify the observable partition each candidate could disclose."""
     for name,d in x["directory"].items():
         if (d["origin"] is not None or not d["complete"] or d["state"]!="current"
@@ -37,7 +40,11 @@ def partitions(x: dict, units: list, rule: dict) -> Iterator[tuple[str,tuple[str
                                     if (a if where[0]=="opened" else b)==where[1]])
 
 
-def choose(x: dict, pool: list, units: list, rule: dict, current: list) -> str | None:
+Vector = tuple[Any,...]
+Plan = tuple[list[tuple[int,int,int,int]],dict[str,Any]]
+
+
+def choose(x: dict[str,Any], pool: list[Any], units: list[Any], rule: dict[str,Any], current: list[Any]) -> str | None:
     """Preserve every key the older protected planner can settle on the same response."""
     books=dict(partitions(x,units,rule))
     options={o["id"]:o for o in x["menu"] if o["purpose"]=="report" and
@@ -46,7 +53,7 @@ def choose(x: dict, pool: list, units: list, rule: dict, current: list) -> str |
                     for k in books})
     names=sorted(options)
 
-    def prediction(state, name):
+    def prediction(state:Sequence[Any],name:str) -> str|tuple[Any,...]:
         (mask,links),_,answers=state
         if name not in books:
             return "yes" if answers[name] else "no"
@@ -56,7 +63,7 @@ def choose(x: dict, pool: list, units: list, rule: dict, current: list) -> str |
             return tuple(lookup.get(u) for u in cols)
         return tuple((int(mask,16)>>bit)&1 for bit in cols)
 
-    vectors={}
+    vectors: dict[Vector,set[int]]={}
     for n,state in enumerate(pool):
         choices=[]
         for k in names:
@@ -69,21 +76,21 @@ def choose(x: dict, pool: list, units: list, rule: dict, current: list) -> str |
     require(len(vectors)<=4096,"archive search limit")
 
     @lru_cache(None)
-    def known(indices):
+    def known(indices:frozenset[int]) -> frozenset[str]:
         return frozenset(k for k,_ in set.intersection(*(set(pool[i][1].items()) for i in indices)))
 
-    def facts(group):
+    def facts(group:Collection[Vector]) -> frozenset[str]:
         return known(frozenset().union(*(vectors[v] for v in group)))
 
-    def split(group,k):
-        branches={}
+    def split(group:Collection[Vector],k:str) -> dict[Any,list[Vector]]:
+        branches: dict[Any,list[Vector]]={}
         pos=names.index(k)
         for v in group:
             branches.setdefault(v[pos],[]).append(v)
         return branches
 
     protected={}
-    def protect(group,tree):
+    def protect(group:Collection[Vector],tree:dict[str,Any]) -> None:
         if not tree:
             certain=facts(group)
             protected.update(dict.fromkeys(group,certain))
@@ -93,9 +100,9 @@ def choose(x: dict, pool: list, units: list, rule: dict, current: list) -> str |
 
     protect(vectors,plan(x,pool)["tree"])
 
-    def visit(group,seen,at,cost):
+    def visit(group:Collection[Vector],seen:set[str],at:int,cost:int) -> Plan|None:
         exact=facts(group)
-        candidates=[]
+        candidates:list[Plan]=[]
         if all(protected[v]<=exact for v in group):
             d=sum(k.startswith("prior") for k in exact)
             candidates.append(([(d,len(exact),-cost,-len(seen))]*len(group),{}))
@@ -121,10 +128,14 @@ def choose(x: dict, pool: list, units: list, rule: dict, current: list) -> str |
         return max(candidates,key=lambda c:tuple(sorted(col) for col in zip(*c[0],strict=True)),
                    default=None)
 
-    _,tree=visit(vectors,set(),0,0)
+    solution = visit(vectors,set(),0,0)
+    if solution is None:
+        raise ValueError("no admissible plan")
+    _,tree=solution
     received=dict(x["answers"])
     for k,b in x["acquired"].items():
         received[k]="unknown" if b["status"]=="unavailable" else prediction(current,k)
     while received:
         tree=tree["branches"][received.pop(tree["name"])]
-    return tree.get("name")
+    answer_id: str | None = tree.get("name")
+    return answer_id
