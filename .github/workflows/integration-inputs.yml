@@ -6,32 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  candidate:
-    if: github.repository == 'praneshrajan15/dataforge' && github.event.repository.private == false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: '3.12'
-      - run: |
-          python -m pip install -q uv==0.14.0
-          mkdir "$RUNNER_TEMP/inputs"
-          uv lock -P orjson -P filelock -P aiohttp -P dnspython -P opentelemetry-api -P pillow -P authlib -P joserfc -P msgpack -P certifi -P setuptools -P fastmcp -P brotli -P werkzeug -P multidict -P fsspec -P transformers -P urllib3 -P anyio -P accelerate -P pip
-          uv lock --check
-          cp uv.lock "$RUNNER_TEMP/inputs"
-          uv sync --locked --extra dev --extra standing --extra reports --extra playground
-          uv pip install -e ./dataforge-mcp -e ./packages/reporting-engine -r docs/requirements.txt -r playground/api/requirements.txt
-          uv pip check
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: integration-inputs
-          path: ${{ runner.temp }}/inputs
-          retention-days: 2
   pins:
     if: github.repository == 'praneshrajan15/dataforge' && github.event.repository.private == false
     runs-on: ubuntu-24.04
