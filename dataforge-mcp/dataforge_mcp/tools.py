@@ -798,20 +798,7 @@ class VerifyAndApplyReceipt(BaseModel):
 
 
 def _build_external_fix(spec: dict[str, Any]) -> ExternalFix:
-    fix_kwargs: dict[str, Any] = {
-        "column": str(spec["column"]),
-        "new_value": str(spec["new_value"]),
-        "expected_old_value": (
-            None if spec.get("expected_old_value") is None else str(spec["expected_old_value"])
-        ),
-    }
-    if "row" in spec and spec["row"] is not None:
-        fix_kwargs["row"] = int(spec["row"])
-    if "where" in spec and spec["where"] is not None:
-        if not isinstance(spec["where"], dict):
-            raise ValueError("ExternalFix 'where' must be a JSON object mapping column->value.")
-        fix_kwargs["where"] = {str(k): str(v) for k, v in spec["where"].items()}
-    return ExternalFix(**fix_kwargs)
+    return ExternalFix.model_validate(spec)
 
 
 def dataforge_verify_and_apply(

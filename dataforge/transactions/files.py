@@ -24,11 +24,13 @@ def private_file_opener(path: str, flags: int) -> int:
 
 
 def fsync_parent_directory(path: Path) -> None:
-    """Best-effort fsync of a path's parent directory after atomic replacement."""
+    """Propagate durability failures on POSIX, including a failed directory open."""
     parent = path.resolve().parent
     try:
         fd = os.open(parent, os.O_RDONLY)
     except OSError:
+        if os.name == "posix":
+            raise
         return
     try:
         os.fsync(fd)
@@ -128,6 +130,7 @@ def source_path_lock(
     source_path: Path,
     *,
     timeout_seconds: float = 5.0,
+    inspection: bool = False,
 ) -> Iterator[None]:
     """Hold the OS lock until its descriptor closes, including on process exit."""
     lock_path = lock_path_for(source_path)
@@ -153,6 +156,11 @@ def source_path_lock(
             raise SourceLockError(
                 f"An older DataForge lock exists at {legacy}. Stop older writers and verify "
                 "that no process holds this target before an operator clears its legacy lock."
+            )
+        pending = lock_path.with_suffix(".pending")
+        if not inspection and os.path.lexists(pending):
+            raise SourceLockError(
+                f"Unconfirmed file operation. Preserve {pending} and reconcile before writing."
             )
         yield
     finally:

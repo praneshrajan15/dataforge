@@ -73,9 +73,11 @@ from dataforge.table import (
 from dataforge.table import (
     read_csv as read_table_csv,
 )
+from dataforge.transactions.conservation import check_csv, records
 from dataforge.transactions.files import (
     SourceLockError,
     atomic_write_bytes,
+    fsync_parent_directory,
     lock_path_for,
     private_file_opener,
 )
@@ -83,13 +85,17 @@ from dataforge.transactions.files import (
     source_path_lock as transaction_source_path_lock,
 )
 from dataforge.transactions.log import (
+    TransactionAuditVerdict,
     append_applied_event,
     append_created_transaction,
     cache_dir_for,
+    load_transaction,
     sha256_bytes,
     sha256_file,
     snapshot_path_for,
+    verify_transaction_log,
 )
+from dataforge.transactions.pending import pending_write
 from dataforge.transactions.txn import CellFix, RepairTransaction, generate_txn_id
 from dataforge.triage_clusters import CausalCluster, cluster_repairs
 from dataforge.verifier import SMTVerifier, VerificationResult, VerificationVerdict
@@ -547,9 +553,13 @@ def enforce_table_conservation(before_df: TableLike, after_df: TableLike) -> Non
         )
 
 
-def _csv_bytes_after_fixes(path: Path, fixes: list[CellFix]) -> bytes:
+def _csv_bytes_after_fixes(path: Path, fixes: list[CellFix], *, original: bytes | None = None) -> bytes:
     """Validate fixes against a CSV and return the mutated CSV bytes."""
-    df = read_csv(path)
+    if path.suffix.lower() != ".csv":
+        raise TransactionApplyError("This file format is inspection-only. Apply requires CSV.")
+    before = original if original is not None else path.read_bytes()
+    header, *rows = records(before)
+    df = Table(header, (dict(zip(header, row, strict=True)) for row in rows))
     before_df = copy_table(df)
     for fix in fixes:
         if fix.operation != "update":
@@ -568,7 +578,9 @@ def _csv_bytes_after_fixes(path: Path, fixes: list[CellFix]) -> bytes:
         set_cell_value(df, fix.row, fix.column, fix.new_value)
 
     enforce_table_conservation(before_df, df)
-    return table_to_bytes(df, path)
+    payload = table_to_bytes(df, path)
+    check_csv(before, payload, fixes)
+    return payload
 
 
 def _apply_fixes_to_csv(path: Path, fixes: list[CellFix]) -> str:
@@ -639,8 +651,13 @@ def create_repair_transaction(
     """Create an unapplied transaction journal and immutable source snapshot."""
     resolved_path = path.resolve()
     transaction_id = txn_id or generate_txn_id()
+    from pydantic import TypeAdapter
+    from dataforge.transactions.txn import TxnId
+
+    TypeAdapter(TxnId).validate_python(transaction_id)
     snapshot_path = snapshot_path_for(resolved_path, transaction_id)
     _write_snapshot_once(snapshot_path, source_bytes)
+    fsync_parent_directory(snapshot_path)
 
     transaction = RepairTransaction(
         txn_id=transaction_id,
@@ -711,7 +728,7 @@ def apply_transaction(
     allow_unproven_autoapply: bool = False,
     batch_context: SafetyContext | None = None,
 ) -> str:
-    """Journal, snapshot, atomically apply fixes, and restore bytes on failure.
+    """Apply verified fixes and hold the file on uncertain acknowledgement.
 
     Enforces the proven-only invariant before touching disk (see
     :func:`enforce_proven_only`). The defaults are the safe ones, so an existing
@@ -723,14 +740,30 @@ def apply_transaction(
     because authority is per-column: a schema that declares one column's type says
     nothing about any other column.
     """
-    enforce_proven_only(
-        fixes,
-        covered_columns=covered_columns,
-        allow_unproven_autoapply=allow_unproven_autoapply,
-    )
-    enforce_constraint_checkable_only(fixes)
+    return _commit_transaction(
+        path, fixes, source_bytes, txn_id=txn_id, covered_columns=covered_columns,
+        allow_unproven_autoapply=allow_unproven_autoapply, batch_context=batch_context,
+    )[0]
+
+
+def _commit_transaction(
+    path: Path,
+    fixes: list[ProposedFix],
+    source_bytes: bytes,
+    *,
+    txn_id: str | None = None,
+    covered_columns: frozenset[str],
+    allow_unproven_autoapply: bool,
+    batch_context: SafetyContext | None,
+) -> tuple[str, str]:
+    fixes = list(fixes)
     resolved_path = path.resolve()
     with source_path_lock(resolved_path):
+        enforce_proven_only(
+            fixes, covered_columns=covered_columns,
+            allow_unproven_autoapply=allow_unproven_autoapply,
+        )
+        enforce_constraint_checkable_only(fixes)
         current_bytes = resolved_path.read_bytes()
         if current_bytes != source_bytes:
             raise TransactionApplyError(
@@ -753,6 +786,9 @@ def apply_transaction(
         if not permitted:
             raise CumulativeBudgetError(cumulative_reason or "Cumulative write budget exceeded.")
         del exposure
+        payload = _csv_bytes_after_fixes(
+            resolved_path, [proposal.fix for proposal in fixes], original=current_bytes,
+        )
         with repair_stage_span("transaction_create", fixes_count=len(fixes)):
             transaction, log_path = create_repair_transaction(
                 resolved_path,
@@ -761,22 +797,24 @@ def apply_transaction(
                 txn_id=txn_id,
             )
         enforce_snapshot_recoverable(transaction)
-        try:
-            with repair_stage_span("transaction_apply", fixes_count=len(fixes)):
-                post_sha256 = _apply_fixes_to_csv(
-                    resolved_path,
-                    [proposal.fix for proposal in fixes],
-                )
-                append_applied_event(log_path, transaction.txn_id, post_sha256=post_sha256)
-        except Exception as exc:
-            _atomic_write_bytes(resolved_path, source_bytes)
-            if sha256_file(resolved_path) != transaction.source_sha256:
-                raise TransactionApplyError(
-                    "Apply failed and the source file could not be restored to original bytes."
-                ) from exc
-            raise
+        if (verify_transaction_log(transaction.txn_id, log_path=log_path).verdict
+                != TransactionAuditVerdict.VERIFIED or load_transaction(log_path) != transaction):
+            raise TransactionApplyError("The created journal does not match this transaction.")
+        with repair_stage_span("transaction_apply", fixes_count=len(fixes)), pending_write(
+            resolved_path, transaction.txn_id, "apply", current_bytes, payload, log_path
+        ):
+            _atomic_write_bytes(resolved_path, payload)
+            observed = resolved_path.read_bytes()
+            if observed != payload:
+                raise TransactionApplyError("Source readback failed. Preserve the pending write.")
+            post_sha256 = sha256_bytes(observed)
+            append_applied_event(log_path, transaction.txn_id, post_sha256=post_sha256)
+            report = verify_transaction_log(transaction.txn_id, log_path=log_path)
+            if (report.verdict != TransactionAuditVerdict.VERIFIED or report.event_count != 2
+                    or load_transaction(log_path).post_sha256 != post_sha256):
+                raise TransactionApplyError("Apply event unconfirmed. Reconcile before writing.")
+        return transaction.txn_id, post_sha256
 
-    return transaction.txn_id
 
 
 def _build_retry_context(issue: Issue, attempts: list[RepairAttempt]) -> RetryContext:
@@ -2134,7 +2172,7 @@ def run_repair_pipeline(
         accepted_fixes = []
         reason = batch_disposition.reason
     elif request.mode == "apply" and accepted_fixes:
-        txn_id = apply_transaction(
+        txn_id, post_sha256 = _commit_transaction(
             source_path,
             accepted_fixes,
             source_bytes,
@@ -2142,7 +2180,6 @@ def run_repair_pipeline(
             allow_unproven_autoapply=request.allow_unproven_autoapply,
             batch_context=SafetyContext(confirm_escalations=request.confirm_escalations),
         )
-        post_sha256 = sha256_file(source_path)
         applied = True
         reason = f"Applied {len(accepted_fixes)} fix(es)."
     elif request.create_dry_run_transaction:
@@ -2735,7 +2772,7 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
         auto = []
         reason = batch_disposition.reason
     elif request.mode == "apply" and auto:
-        txn_id = apply_transaction(
+        txn_id, post_sha256 = _commit_transaction(
             source_path,
             auto,
             source_bytes,
@@ -2743,7 +2780,6 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
             allow_unproven_autoapply=request.allow_unproven_autoapply,
             batch_context=safety_context,
         )
-        post_sha256 = sha256_file(source_path)
         applied = True
         reason = f"Applied {len(auto)} proven external fix(es) proposed by {request.proposer!r}."
     elif auto:

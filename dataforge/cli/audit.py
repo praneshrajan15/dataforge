@@ -46,10 +46,22 @@ def audit(
         bool,
         typer.Option("--json", help="Print the audit report as JSON."),
     ] = False,
+    recovery: Annotated[
+        bool,
+        typer.Option("--recovery", help="Inspect interrupted local file writes without retrying."),
+    ] = False,
 ) -> None:
     """Verify a transaction log's local hash chain."""
     report = verify_transaction_log(txn_id, log_path=log_path, search_root=search_root)
-    if json_output:
+    if recovery:
+        from dataforge.transactions.pending import observe_pending
+
+        state = (observe_pending(txn_id, Path(report.log_path)) if report.log_path
+                 else {"state": "unknown"})
+        typer.echo(json.dumps({**report.model_dump(mode="json"), "recovery": state}, indent=2))
+        if state["state"] != "no_pending_record":
+            raise typer.Exit(code=2)
+    elif json_output:
         typer.echo(json.dumps(report.model_dump(mode="json"), indent=2, sort_keys=True))
     else:
         style = "green" if report.verdict == TransactionAuditVerdict.VERIFIED else "red"

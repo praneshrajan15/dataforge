@@ -27,24 +27,22 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: ${{ matrix.python }}
-      - name: Resolve public wheels
-        id: resolve
-        run: python -I scripts/ci/qualification/resolve.py "$RUNNER_TEMP/house"
-      - name: Acquire core dependencies if optional resolution failed
-        if: failure() && steps.resolve.outcome == 'failure'
+      - name: Acquire frozen inputs
         run: |
-          python -c "import tomllib; print(*tomllib.load(open('pyproject.toml','rb'))['project']['dependencies'],sep='\n')" > "$RUNNER_TEMP/base.txt"
-          python -m pip download --only-binary=:all: -d "$RUNNER_TEMP/house" setuptools wheel pytest -r "$RUNNER_TEMP/base.txt"
-      - name: Observe installed behavior offline
-        if: "!cancelled()"
+          python -VV
+          echo "$GITHUB_SHA $ImageVersion"
+          python -m pip download --only-binary=:all: --require-hashes -q -d "$RUNNER_TEMP/house" -r "scripts/ci/qualification/${{ matrix.python }}.txt"
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends libreoffice-calc python3-uno >/dev/null
+          /usr/lib/postgresql/16/bin/postgres --version
+          soffice --version
+      - name: Exercise installed editions offline
         run: |
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
-            bash -euo pipefail <<'STOP'
-          python -m venv "$HOME/check"
-          source "$HOME/check/bin/activate"
-          python -m pip install . pytest
-          cp scripts/ci/qualification/test_boundary.py "$HOME"
-          cd "$HOME"
-          python -I -m pytest -q test_boundary.py
-          STOP
+            bash scripts/ci/qualification/install.sh
+      - name: Verify signed correction at physical readers
+        run: |
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 HOME=/tmp/report-lab GITHUB_ACTIONS=true \
+            PATH="/tmp/report-lab/base/bin:/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/bin" \
+            bash scripts/ci/qualification/incident.sh

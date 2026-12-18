@@ -15,9 +15,12 @@ from dataforge.transactions.log import (
     append_reverted_event,
     find_transaction_log,
     load_transaction,
-    sha256_file,
+    sha256_bytes,
+    snapshot_path_for,
+    transaction_log_path_for,
     verify_transaction_log,
 )
+from dataforge.transactions.pending import pending_write
 from dataforge.transactions.txn import RepairTransaction
 
 
@@ -48,8 +51,8 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
         #
         # What carries the guarantee on the legacy path is NOT the hash chain -- a v1 log has
         # none -- but the three byte-level checks below: the file must still match
-        # ``post_sha256``, the restored bytes must equal ``source_sha256``, and a mismatch
-        # rolls the restore back. Those hold identically for v1 and v2.
+        # ``post_sha256``, the snapshot must match before replacement, and the result must
+        # match on readback. Those hold identically for v1 and v2.
         #
         # The residual threat is an actor who can rewrite the journal but not the data file.
         # That actor gains nothing: to make a forged ``source_sha256`` pass the post-restore
@@ -98,27 +101,36 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
 
         try:
             with source_path_lock(source_path):
+                if (transaction.txn_id != txn_id or source_path.resolve() != source_path
+                        or log_path.resolve() != transaction_log_path_for(source_path, txn_id)
+                        or snapshot_path.resolve() != snapshot_path
+                        or snapshot_path.parent != snapshot_path_for(source_path, txn_id).parent
+                        or verify_transaction_log(txn_id, log_path=log_path) != audit_report
+                        or load_transaction(log_path) != transaction):
+                    raise TransactionRevertError("Transaction or target changed before revert.")
                 current_bytes = source_path.read_bytes()
-                current_sha256 = sha256_file(source_path)
+                current_sha256 = sha256_bytes(current_bytes)
                 if current_sha256 != transaction.post_sha256:
                     raise TransactionRevertError(
                         "Refusing to revert because the current file no longer matches the recorded "
                         "post-state hash. The file may have been edited after apply."
                     )
 
-                atomic_write_bytes(source_path, snapshot_path.read_bytes())
-                reverted_sha256 = sha256_file(source_path)
-                if reverted_sha256 != transaction.source_sha256:
-                    atomic_write_bytes(source_path, current_bytes)
+                restored = snapshot_path.read_bytes()
+                if sha256_bytes(restored) != transaction.source_sha256:
                     raise TransactionRevertError(
                         f"Revert failed integrity verification for transaction '{txn_id}'."
                     )
 
-                try:
+                with pending_write(source_path, txn_id, "revert", current_bytes, restored, log_path):
+                    atomic_write_bytes(source_path, restored)
+                    if source_path.read_bytes() != restored:
+                        raise TransactionRevertError("Revert readback failed. Reconcile the file.")
                     append_reverted_event(log_path, txn_id)
-                except Exception:
-                    atomic_write_bytes(source_path, current_bytes)
-                    raise
+                    final = load_transaction(log_path)
+                    if (final.reverted_at is None or verify_transaction_log(
+                            txn_id, log_path=log_path).verdict != audit_report.verdict):
+                        raise TransactionRevertError("Revert acknowledgement failed.")
         except SourceLockError as exc:
             raise TransactionRevertError(str(exc)) from exc
-        return load_transaction(log_path)
+        return final

@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import hashlib
 import json
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from dataforge.transactions.files import private_file_opener
+from dataforge.transactions.files import fsync_parent_directory, private_file_opener
 from dataforge.transactions.txn import RepairTransaction
 
 LEGACY_SCHEMA_VERSION = 1
@@ -169,6 +170,9 @@ def _write_jsonl_line(path: Path, record: dict[str, Any], *, create: bool = Fals
                 )
             )
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        fsync_parent_directory(path)
     except OSError as exc:
         raise TransactionLogError(f"Could not write transaction log '{path}': {exc}") from exc
 
@@ -429,6 +433,8 @@ def find_transaction_log(txn_id: str, *, search_root: Path | None = None) -> Pat
     Raises:
         TransactionLogError: If no log or multiple logs are found.
     """
+    if not re.fullmatch(r"txn-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}", txn_id):
+        raise TransactionLogError("Invalid transaction identifier.")
     root = (search_root or Path.cwd()).resolve()
     direct_candidate = root / ".dataforge" / "transactions" / f"{txn_id}.jsonl"
     if direct_candidate.exists():

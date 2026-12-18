@@ -115,11 +115,17 @@ def _load_fixes(fixes_path: str) -> list[ExternalFix]:
         if not resolved.exists():
             raise typer.BadParameter(f"Fixes file '{fixes_path}' does not exist.")
         raw = resolved.read_text(encoding="utf-8")
+    def unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        fields = dict(items)
+        if len(fields) != len(items):
+            raise ValueError("Duplicate JSON field.")
+        return fields
+
     try:
-        payload: Any = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        payload: Any = json.loads(raw, object_pairs_hook=unique_fields)
+    except ValueError as exc:
         raise typer.BadParameter(f"--fixes is not valid JSON: {exc}") from exc
-    if isinstance(payload, dict) and "fixes" in payload:
+    if isinstance(payload, dict) and set(payload) == {"fixes"}:
         payload = payload["fixes"]
     if not isinstance(payload, list):
         raise typer.BadParameter(
@@ -130,22 +136,7 @@ def _load_fixes(fixes_path: str) -> list[ExternalFix]:
         if not isinstance(spec, dict):
             raise typer.BadParameter(f"Fix #{index} is not a JSON object.")
         try:
-            fix_kwargs: dict[str, Any] = {
-                "column": str(spec["column"]),
-                "new_value": str(spec["new_value"]),
-                "expected_old_value": (
-                    None
-                    if spec.get("expected_old_value") is None
-                    else str(spec["expected_old_value"])
-                ),
-            }
-            if "row" in spec and spec["row"] is not None:
-                fix_kwargs["row"] = int(spec["row"])
-            if "where" in spec and spec["where"] is not None:
-                if not isinstance(spec["where"], dict):
-                    raise typer.BadParameter(f"Fix #{index} 'where' must be a JSON object.")
-                fix_kwargs["where"] = {str(k): str(v) for k, v in spec["where"].items()}
-            fixes.append(ExternalFix(**fix_kwargs))
+            fixes.append(ExternalFix.model_validate(spec))
         except (KeyError, ValueError) as exc:
             raise typer.BadParameter(f"Fix #{index} is invalid: {exc}.") from exc
     if not fixes:

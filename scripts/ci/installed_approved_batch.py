@@ -182,8 +182,9 @@ def check_core(tmp):
 
 
 def check_csv_interruption(tmp):
-    target, state = tmp / "interrupted.csv", tmp / "interrupted-state"
+    state = tmp / "interrupted-state"
     for position in ("before", "after"):
+        target = tmp / f"interrupted-{position}.csv"
         target.write_bytes(CSV)
         plan = csv_plan(target)
         plan["review_id"] = position
