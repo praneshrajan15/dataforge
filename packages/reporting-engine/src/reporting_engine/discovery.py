@@ -44,17 +44,30 @@ def _need(
     choices: list[tuple[int, int, int, str]] = []
     for doc in menu:
         cost, delay = doc["cost"], doc["delay"]
-        if (doc["purpose"] != "report" or type(cost) is not int or type(delay) is not int
-                or not 0 <= cost <= budget or delay < 0 or now+delay >= doc["until"]):
+        if (
+            doc["purpose"] != "report"
+            or type(cost) is not int
+            or type(delay) is not int
+            or not 0 <= cost <= budget
+            or delay < 0
+            or now + delay >= doc["until"]
+        ):
             continue
         title = doc["title"].casefold()
         topics = sum(bool(re.search(_TOPICS[k], title)) for k in aspects)
-        operative = int(bool(re.search(r"amend|policy|ruling|clarif|addend|correction|notice|revis|govern|supplement|variation|directive", title)))
+        operative = int(
+            bool(
+                re.search(
+                    r"amend|policy|ruling|clarif|addend|correction|notice|revis|govern|supplement|variation|directive",
+                    title,
+                )
+            )
+        )
         if not topics and not operative:
             continue
         if re.search(r"\b(?:retired|obsolete|unrelated|draft|withdrawn|superseded)\b", title):
             continue
-        choices.append((-(2*topics+operative), cost, delay, doc["id"]))
+        choices.append((-(2 * topics + operative), cost, delay, doc["id"]))
     return min(choices)[-1] if choices else None
 
 
@@ -65,7 +78,7 @@ def _unresolved(
     now: int,
 ) -> dict[str, Any]:
     request = _need(aspects, menu, budget, now)
-    return {"ask":request} if request else {"hold":_FACT[aspects[0]]}
+    return {"ask": request} if request else {"hold": _FACT[aspects[0]]}
 
 
 @dataclass(frozen=True)
@@ -78,12 +91,18 @@ class _Binding:
         return dict(zip(_ROLES, self.columns, strict=True))
 
     def scales(self) -> dict[str, int]:
-        return {"gross":self.gross_scale, "reserve":self.reserve_scale}
+        return {"gross": self.gross_scale, "reserve": self.reserve_scale}
 
     def decode(self, row: dict[str, str]) -> _Invoice:
         key, issued, settled, gross, reserve, exempt = (row[h] for h in self.columns)
-        return _Invoice(key, issued, settled, int(gross)//self.gross_scale,
-                        int(reserve)//self.reserve_scale, int(exempt))
+        return _Invoice(
+            key,
+            issued,
+            settled,
+            int(gross) // self.gross_scale,
+            int(reserve) // self.reserve_scale,
+            int(exempt),
+        )
 
 
 @dataclass(frozen=True)
@@ -129,18 +148,20 @@ def _bindings(
         allowed[header] = possible & ev.headers.get(header, possible)
     valid = []
     for columns in permutations(headers):
-        if any(role not in allowed[h] for role,h in zip(_ROLES, columns, strict=True)):
+        if any(role not in allowed[h] for role, h in zip(_ROLES, columns, strict=True)):
             continue
         _, issued, settled, gross, reserve, _ = columns
         if any(row[issued] > row[settled] for row in complete):
             continue
-        for g, r in product((1,100), repeat=2):
-            if any(divisor not in ev.scales.get(column, {1,100})
-                   or divisor not in ev.scales.get(role, {1,100})
-                   or any(int(row[column]) % divisor for row in complete)
-                   for role,column,divisor in (("gross",gross,g),("reserve",reserve,r))):
+        for g, r in product((1, 100), repeat=2):
+            if any(
+                divisor not in ev.scales.get(column, {1, 100})
+                or divisor not in ev.scales.get(role, {1, 100})
+                or any(int(row[column]) % divisor for row in complete)
+                for role, column, divisor in (("gross", gross, g), ("reserve", reserve, r))
+            ):
                 continue
-            valid.append(_Binding(columns,g,r))
+            valid.append(_Binding(columns, g, r))
     return valid
 
 
@@ -155,12 +176,17 @@ class _Rule:
         clock = row.issued if self.basis == "issued" else row.settled
         if clock < self.effective or (row.exempt and self.waiver):
             return row.gross
-        return row.gross + self.factor*row.reserve
+        return row.gross + self.factor * row.reserve
 
     def encode(self, binding: _Binding) -> dict[str, Any]:
-        return {"fields":binding.fields(), "scales":binding.scales(),
-                "basis":self.basis, "effective":self.effective, "factor":self.factor,
-                "waiver":self.waiver}
+        return {
+            "fields": binding.fields(),
+            "scales": binding.scales(),
+            "basis": self.basis,
+            "effective": self.effective,
+            "factor": self.factor,
+            "waiver": self.waiver,
+        }
 
 
 def _signature(rule: _Rule) -> tuple[int, ...]:
@@ -172,22 +198,22 @@ def _signature(rule: _Rule) -> tuple[int, ...]:
     region order, first ordinary and then exempt records within each region.
     """
     adjusted = (rule.factor, 0 if rule.waiver else rule.factor)
-    crossing = adjusted if rule.basis == "settled" else (0,0)
-    return (0,0,*crossing,*adjusted)
+    crossing = adjusted if rule.basis == "settled" else (0, 0)
+    return (0, 0, *crossing, *adjusted)
 
 
 def _replay(rule: _Rule, row: _Invoice) -> int:
     region = int(row.issued >= rule.effective) + int(row.settled >= rule.effective)
-    return row.gross + row.reserve*_signature(rule)[2*region+row.exempt]
+    return row.gross + row.reserve * _signature(rule)[2 * region + row.exempt]
 
 
 def _witness(rules: list[_Rule]) -> dict[str, Any]:
     cut = rules[0].effective
     before = (date.fromisoformat(cut) - timedelta(days=1)).isoformat()
-    for issued, exempt in product((before,cut),(0,1)):
-        example = _Invoice("",issued,cut,1,1,exempt)
+    for issued, exempt in product((before, cut), (0, 1)):
+        example = _Invoice("", issued, cut, 1, 1, exempt)
         if len({rule.apply(example) for rule in rules}) > 1:
-            return {"issued":issued,"settled":cut,"gross":1,"reserve":1,"exempt":exempt}
+            return {"issued": issued, "settled": cut, "gross": 1, "reserve": 1, "exempt": exempt}
     raise ValueError("no separating input")
 
 
@@ -204,28 +230,33 @@ def _explain(
     for raw in history + rows:
         row = binding.decode(raw)
         replies = [rule.apply(row) for rule in rules]
-        if replies != [_replay(rule,row) for rule in rules]:
+        if replies != [_replay(rule, row) for rule in rules]:
             raise ValueError("normal form mismatch")
         if "reported" in raw:
             if not all(n == int(raw["reported"]) for n in replies):
                 raise ValueError("historical mismatch")
         else:
-            bounds[row.key] = [min(replies),max(replies)]
+            bounds[row.key] = [min(replies), max(replies)]
     witness = _witness(rules) if aspects else {}
     identifications = sorted({fragment["id"] for fragment in ev.fragments})
     proof = {
-        "fragments":ev.fragments,
-        "examined":examined,
-        "historical_keys":sorted(raw[binding.columns[0]] for raw in history),
-        "disputed":aspects,
-        "domain":"Issue precedes or equals settlement. One inclusive cutover. Exact integral amounts.",
-        "regions":["both earlier","only settlement active","both active"],
-        "coefficient_order":["ordinary","exempt"],
-        "reserve_coefficients":[list(_signature(rule)) for rule in rules],
+        "fragments": ev.fragments,
+        "examined": examined,
+        "historical_keys": sorted(raw[binding.columns[0]] for raw in history),
+        "disputed": aspects,
+        "domain": "Issue precedes or equals settlement. One inclusive cutover. Exact integral amounts.",
+        "regions": ["both earlier", "only settlement active", "both active"],
+        "coefficient_order": ["ordinary", "exempt"],
+        "reserve_coefficients": [list(_signature(rule)) for rule in rules],
     }
-    return {"rules":[r.encode(binding) for r in rules], "values":bounds,
-            "citations":identifications, "missing":_FACT[aspects[0]] if aspects else "",
-            "witness":witness, "proof":proof}
+    return {
+        "rules": [r.encode(binding) for r in rules],
+        "values": bounds,
+        "citations": identifications,
+        "missing": _FACT[aspects[0]] if aspects else "",
+        "witness": witness,
+        "proof": proof,
+    }
 
 
 def _infer(
@@ -237,52 +268,58 @@ def _infer(
     now: int,
     glossary: dict[str, str],
 ) -> dict[str, Any]:
-    if not rows or len(rows)+len(history)>4096:
+    if not rows or len(rows) + len(history) > 4096:
         raise ValueError("unsupported row count")
     headers = sorted(rows[0])
-    if len(headers)!=6 or "reported" in headers or any(len(h)>128 for h in headers):
+    if len(headers) != 6 or "reported" in headers or any(len(h) > 128 for h in headers):
         raise ValueError("unsupported financial columns")
-    if (any(set(row)!=set(headers) for row in rows)
-            or any(set(row)!=set(headers)|{"reported"} for row in history)
-            or any(not isinstance(v,str) or len(v)>256 for row in rows+history for v in row.values())
-            or any(not re.fullmatch(r"-?[0-9]{1,15}", row["reported"]) for row in history)):
+    if (
+        any(set(row) != set(headers) for row in rows)
+        or any(set(row) != set(headers) | {"reported"} for row in history)
+        or any(
+            not isinstance(v, str) or len(v) > 256 for row in rows + history for v in row.values()
+        )
+        or any(not re.fullmatch(r"-?[0-9]{1,15}", row["reported"]) for row in history)
+    ):
         raise ValueError("missing or malformed record")
-    ev = parse(documents,headers,glossary)
+    ev = parse(documents, headers, glossary)
     if not ev.dates:
-        return _unresolved(["effective"],menu,budget,now)
-    if len(ev.dates)!=1:
+        return _unresolved(["effective"], menu, budget, now)
+    if len(ev.dates) != 1:
         raise ValueError("conflicting effective dates")
     effective = next(iter(ev.dates))
-    programs: dict[tuple[int,...],_Rule] = {}
+    programs: dict[tuple[int, ...], _Rule] = {}
     for basis, factor, waiver in product(
-        sorted(ev.clocks or _DATES), sorted(ev.factors or (-1,0,1)), sorted(ev.waivers or (False,True))
+        sorted(ev.clocks or _DATES),
+        sorted(ev.factors or (-1, 0, 1)),
+        sorted(ev.waivers or (False, True)),
     ):
-        rule = _Rule(basis,effective,factor,waiver)
-        programs.setdefault(_signature(rule),rule)
+        rule = _Rule(basis, effective, factor, waiver)
+        programs.setdefault(_signature(rule), rule)
     survivors = {}
     examined = 0
-    for binding in _bindings(headers,rows,history,ev):
-        training = [(binding.decode(r),int(r["reported"])) for r in history]
+    for binding in _bindings(headers, rows, history, ev):
+        training = [(binding.decode(r), int(r["reported"])) for r in history]
         examined += len(programs)
-        consistent = [p for p in programs.values() if all(p.apply(x)==v for x,v in training)]
+        consistent = [p for p in programs.values() if all(p.apply(x) == v for x, v in training)]
         if consistent:
             survivors[binding] = consistent
     if not survivors:
         raise ValueError("no admissible interpretation of the documents and adjudicated history")
-    if len(survivors)>1:
+    if len(survivors) > 1:
         disputed = []
-        if len({x.columns for x in survivors})>1:
+        if len({x.columns for x in survivors}) > 1:
             disputed.append("fields")
-        if len({(x.gross_scale,x.reserve_scale) for x in survivors})>1:
+        if len({(x.gross_scale, x.reserve_scale) for x in survivors}) > 1:
             disputed.append("scales")
-        return _unresolved(disputed,menu,budget,now)
-    binding,rules = next(iter(survivors.items()))
-    aspects = [k for k in ("basis","factor","waiver") if len({getattr(r,k) for r in rules})>1]
+        return _unresolved(disputed, menu, budget, now)
+    binding, rules = next(iter(survivors.items()))
+    aspects = [k for k in ("basis", "factor", "waiver") if len({getattr(r, k) for r in rules}) > 1]
     if aspects:
-        request = _need(aspects,menu,budget,now)
+        request = _need(aspects, menu, budget, now)
         if request:
-            return {"ask":request}
-    return _explain(binding,rules,rows,history,ev,aspects,examined)
+            return {"ask": request}
+    return _explain(binding, rules, rows, history, ev, aspects, examined)
 
 
 def infer(
@@ -300,8 +337,8 @@ def infer(
     conservative per-key bounds. No target answer or oracle is consulted.
     """
     try:
-        return _infer(rows,history,documents,menu,budget,now,glossary)
-    except (ValueError,OverflowError) as exc:
-        return {"hold":str(exc)}
-    except (KeyError,IndexError,TypeError,AttributeError):
-        return {"hold":"unsupported source shape"}
+        return _infer(rows, history, documents, menu, budget, now, glossary)
+    except (ValueError, OverflowError) as exc:
+        return {"hold": str(exc)}
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return {"hold": "unsupported source shape"}

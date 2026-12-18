@@ -1,7 +1,7 @@
 """Lossless reporting grids for CSV, XLSX and ordered JSONB rows."""
 
 from __future__ import annotations
-from typing import Any
+
 import base64
 import csv
 import io
@@ -10,29 +10,31 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
-
+from typing import Any
 
 _INPUT = ("table", "key", "value_or_site", "opened_or_state", "closed", "flag")
 _OUTPUT = ("metric", "possible", "count", "nonnull", "exact")
 _NOTE = ("Exact means one possible value and that value is non-null.",)
 
 
-def _check(condition:object,error:str) -> None:
+def _check(condition: object, error: str) -> None:
     if not condition:
         raise ValueError(error)
 
 
-def _json(value:object) -> str:
+def _json(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def _formats(formats:list[str]) -> list[str]:
-    _check(formats and len(set(formats)) == len(formats)
-           and set(formats) <= {"csv", "xlsx", "sql"}, "invalid media list")
+def _formats(formats: list[str]) -> list[str]:
+    _check(
+        formats and len(set(formats)) == len(formats) and set(formats) <= {"csv", "xlsx", "sql"},
+        "invalid media list",
+    )
     return formats
 
 
-def _inputs(x:dict[str,Any]) -> list[list[Any]]:
+def _inputs(x: dict[str, Any]) -> list[list[Any]]:
     live = x["live"]
     _check(set(live) == {"units", "parents", "edges", "end"}, "invalid live fields")
     _check(type(live["end"]) is int, "invalid period")
@@ -41,36 +43,43 @@ def _inputs(x:dict[str,Any]) -> list[list[Any]]:
         rows.append(["field", _json(key), _json(x[key])])
     for i, example in enumerate(x["past"]):
         rows.append(["past", str(i), _json(example)])
-    for name, types in (("units", (str, str, int, int, int)), ("parents", (str, int, str)),
-                        ("edges", (str, str))):
+    for name, types in (
+        ("units", (str, str, int, int, int)),
+        ("parents", (str, int, str)),
+        ("edges", (str, str)),
+    ):
         seen = set()
         for row in live[name]:
             _check(type(row) is list and tuple(map(type, row)) == types, "invalid live row")
-            key = tuple(row) if name == "edges" else row[0]
-            _check(key not in seen, "duplicate live record")
-            seen.add(key)
+            identity = tuple(row) if name == "edges" else row[0]
+            _check(identity not in seen, "duplicate live record")
+            seen.add(identity)
             rows.append([name, *map(_json, row)])
     return rows
 
 
-def _outputs(claims:dict[str,Any]) -> list[list[Any]]:
+def _outputs(claims: dict[str, Any]) -> list[list[Any]]:
     rows = []
     for key, values in sorted(claims.items()):
         _check(re.fullmatch("[A-Za-z][A-Za-z0-9]*", key), "invalid metric")
-        _check(type(values) is list and values and
-               all(v is None or type(v) is int for v in values)
-               and len(set(values)) == len(values), "invalid possibilities")
+        _check(
+            type(values) is list
+            and values
+            and all(v is None or type(v) is int for v in values)
+            and len(set(values)) == len(values),
+            "invalid possibilities",
+        )
         nonnull = len(values) - int(None in values)
         rows.append([key, _json(values), len(values), nonnull, int(len(values) == nonnull == 1)])
     _check(rows, "empty claims")
     return rows
 
 
-def _formula(index:int) -> str:
+def _formula(index: int) -> str:
     return f"=IF(C{index}=1,D{index},0)"
 
 
-def _workbook(header:tuple[str,...],rows:list[list[Any]]) -> str:
+def _workbook(header: tuple[str, ...], rows: list[list[Any]]) -> str:
     import openpyxl
 
     book = openpyxl.Workbook()
@@ -87,13 +96,16 @@ def _workbook(header:tuple[str,...],rows:list[list[Any]]) -> str:
         book.save(path)
         if header == _OUTPUT:
             # Only workbooks constructed here reach the office process.
-            subprocess.run(["/usr/bin/python3", str(Path(__file__).with_name("calculate.py")),
-                            str(path)], check=True, timeout=30)
+            subprocess.run(
+                ["/usr/bin/python3", str(Path(__file__).with_name("calculate.py")), str(path)],
+                check=True,
+                timeout=30,
+            )
         return base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-def _write(formats:list[str], header:tuple[str,...], rows:list[list[Any]]) -> dict[str,Any]:
-    files: dict[str,Any] = {}
+def _write(formats: list[str], header: tuple[str, ...], rows: list[list[Any]]) -> dict[str, Any]:
+    files: dict[str, Any] = {}
     for name in _formats(formats):
         if name == "csv":
             output = io.StringIO(newline="")
@@ -106,13 +118,16 @@ def _write(formats:list[str], header:tuple[str,...], rows:list[list[Any]]) -> di
     return files
 
 
-def _reread(body:str, header:tuple[str,...]) -> list[list[Any]]:
+def _reread(body: str, header: tuple[str, ...]) -> list[list[Any]]:
     import openpyxl
 
     data = base64.b64decode(body, validate=True)
     book = openpyxl.load_workbook(io.BytesIO(data))
     expected = ["Reader", "Legend"] if header == _OUTPUT else ["Reader"]
-    _check(book.sheetnames == expected and not getattr(book, "_external_links", True), "unexpected workbook")
+    _check(
+        book.sheetnames == expected and not getattr(book, "_external_links", True),
+        "unexpected workbook",
+    )
     sheet = book["Reader"]
     _check(sheet.sheet_state == "visible" and not sheet.merged_cells.ranges, "hidden layout")
     cells = list(sheet.rows)
@@ -136,7 +151,7 @@ def _reread(body:str, header:tuple[str,...]) -> list[list[Any]]:
     return rows
 
 
-def _read(files:dict[str,Any], formats:list[str], header:tuple[str,...]) -> list[list[Any]]:
+def _read(files: dict[str, Any], formats: list[str], header: tuple[str, ...]) -> list[list[Any]]:
     _check(set(files) == set(_formats(formats)), "unexpected media set")
     grids: list[list[list[Any]]] = []
     for name in formats:
@@ -156,16 +171,16 @@ def _read(files:dict[str,Any], formats:list[str], header:tuple[str,...]) -> list
     return grids[0]
 
 
-def source(x: dict[str,Any], formats: list[str]) -> dict[str,Any]:
+def source(x: dict[str, Any], formats: list[str]) -> dict[str, Any]:
     """Encode one edition with a separate physical row for each live record."""
     return _write(formats, _INPUT, _inputs(x))
 
 
-def intake(files: dict[str,Any], formats: list[str]) -> dict[str,Any]:
+def intake(files: dict[str, Any], formats: list[str]) -> dict[str, Any]:
     """Read the agreed edition, rejecting duplicate, reordered or lossy records."""
     rows = _read(files, formats, _INPUT)
-    live: dict[str,Any] = {"units": [], "parents": [], "edges": []}
-    x: dict[str,Any] = {"live": live, "past": []}
+    live: dict[str, Any] = {"units": [], "parents": [], "edges": []}
+    x: dict[str, Any] = {"live": live, "past": []}
     for tag, *fields in rows:
         values = list(map(json.loads, fields))
         if tag == "field":
@@ -173,7 +188,7 @@ def intake(files: dict[str,Any], formats: list[str]) -> dict[str,Any]:
             _check(type(key) is str and key not in x, "duplicate field")
             x[key] = value
         elif tag == "end":
-            live["end"], = values
+            (live["end"],) = values
         elif tag == "past":
             _, example = values
             x["past"].append(example)
@@ -184,12 +199,12 @@ def intake(files: dict[str,Any], formats: list[str]) -> dict[str,Any]:
     return x
 
 
-def render(claims: dict[str,Any], formats: list[str]) -> dict[str,Any]:
+def render(claims: dict[str, Any], formats: list[str]) -> dict[str, Any]:
     """Produce recipient files, calculating spreadsheet exactness with LibreOffice."""
     return _write(formats, _OUTPUT, _outputs(claims))
 
 
-def observe(files: dict[str,Any], formats: list[str]) -> dict[str,Any]:
+def observe(files: dict[str, Any], formats: list[str]) -> dict[str, Any]:
     """Recover possible values after checking the formulas, caches and every medium."""
     rows = _read(files, formats, _OUTPUT)
     claims = {key: json.loads(values) for key, values, _, _, _ in rows}

@@ -28,6 +28,7 @@ jobs:
           sudo unshare --net -- bash -c 'exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" RUNNER_TEMP="$5" LANG=C.UTF-8 bash -s' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$RUNNER_TEMP" <<'OFFLINE'
           set -eu
           src=packages/reporting-engine/src
+          ruff check --fix --unsafe-fixes --select C408 "$src" || exit 1
           ruff check --fix --select I,F401,UP "$src" || exit 1
           ruff format "$src"
           git diff -- "$src" > "$RUNNER_TEMP/style.patch"
