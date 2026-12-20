@@ -56,8 +56,8 @@ def main():
         sys.path.insert(0, str(Path.cwd()))
         import competitor
     if mode in {"full", "local", "transfer"}:
-        learned = discover(history + prior) if prior else []
-        rules = learned or profile
+        learned = discover(history + prior)
+        rules = learned if len(history+prior) >= 10 else profile
     else:
         rules = []
     tried = {}

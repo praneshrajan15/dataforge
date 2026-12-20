@@ -60,7 +60,7 @@ and commands exposed by an installed release before using them.
 
 Use `dataforge investigate` with an explicit version 2 inspection grant
 and the `standing` extra for partial signed sources. This experimental
-[operator example](docs/operator/investigation.py) demonstrates a held
+[operator walkthrough](docs/operator/README.md#investigate-partial-dispatch-evidence) demonstrates a held
 case and a separate verified change in one synthetic export.
 
 The experimental `dataforge evidence` commands in the candidate with the

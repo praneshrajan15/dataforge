@@ -68,3 +68,29 @@ jobs:
           path: ${{ runner.temp }}/business-${{ matrix.business }}.json
           retention-days: 7
           if-no-files-found: ignore
+  paired:
+    needs: judge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pursuit-*
+          path: ${{ runner.temp }}/trials
+          merge-multiple: true
+      - name: Compare complete runs by business
+        run: |
+          expected=4
+          if [[ $(cat experiments/pursuit/round) = practice* ]]; then expected=1; fi
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 PATH=/usr/bin:/bin python3 -IB experiments/pursuit/aggregate.py \
+            "$RUNNER_TEMP/trials" "$RUNNER_TEMP/paired.json" "$GITHUB_SHA" "$expected"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: paired
+          path: ${{ runner.temp }}/paired.json
+          if-no-files-found: error
+          retention-days: 7

@@ -169,7 +169,8 @@ def _acquire(
         catalog = packet["charter"]["body"]["catalog"]
         review = evaluate(_lessons(target, permit))
         learned = validate(review["rules"])
-        rules = learned or validate([] if profile is None else profile)
+        imported = validate([] if profile is None else profile)
+        rules = learned if review["challenge"] >= 4 else imported
         search["review"] = review
         search.update(
             rules=rules, origin="local" if learned else "transfer" if rules else "fallback"

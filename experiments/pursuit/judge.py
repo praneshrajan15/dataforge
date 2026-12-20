@@ -317,12 +317,11 @@ def summarize(nodes, total):
     return result
 
 
-def check_prefixes(nodes,envs):
+def check_prefixes(nodes):
     # A hidden failure may not affect any choice until that attempt returns.
     moves={}
     for node in nodes:
         mode,path=node["mode"],node["path"]
-        env=envs[len(path)-1]
         prior=[]
         queries=node["result"]["report"]["queries"]
         for page in [*queries,None]:
@@ -381,7 +380,7 @@ def run(family, output, revision, number):
         report["stopped"]=dict(edition=depth+1,branch=path,mode=mode)
         output.write_bytes(dump(report))
         raise
-    report["prefixes"]=check_prefixes(observations,envs)
+    report["prefixes"]=check_prefixes(observations)
     report["summary"]=summarize(observations,[len(c["truth"]) for c in cases])
     print("SUMMARY",dump(report["summary"]).decode(),flush=True)
     output.write_bytes(dump(report))

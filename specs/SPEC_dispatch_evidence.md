@@ -150,3 +150,78 @@ requires the saved head and the latest confirmed file. It restores the
 preceding bytes and records the reversal. Where the write outcome is
 uncertain, stop writers and follow the operator guide. Recovery never
 reverses downstream business activity.
+
+## Partial evidence under a version 2 grant
+
+The investigation commands opt into a different inspection contract. The
+version 1 commands still require the complete primary inventory. Use
+`dataforge.evidence.inquiry` with absolute paths on the same experimental
+edition and a dedicated, steward-controlled installation.
+
+Keep all version 1 fields. Set `v` to 2 and add the following grant fields.
+
+| Field | Meaning |
+| --- | --- |
+| `capture_sha256` | Digest of the exact initial sources file, including the charter. |
+| `available` | Unique list of authorized page IDs in the signed catalog. |
+| `budget` | Total charge allowed, from 0 through 12 synthetic ticks. |
+
+The steward maintains a separate monotone integer in the grant path with
+suffix replaced by `.clock`. The edition must remain authorized at this
+tick through replacement. Each attempted request also consumes its price in
+logical time and one query, even when no reply arrives. The latest possible
+completion tick is `expires`. These are offline controls. The tool cannot
+measure real source availability or enforce a wall clock across machines.
+
+The signed charter adds a `catalog` mapping at most twelve body IDs to
+objects with exactly three fields. `cost` is an integer from 1 to 12.
+`firm` is a boolean service expectation used to order requests. `scope`
+is an object of protected column names and required literal values.
+The signer must provide **all governing notices up front**, certify a
+complete primary inventory in `files` and bound every withheld primary
+page by its scope. Each released record must include every equality in that
+scope. Withheld register pages must appear in exactly one register control
+and have empty scope. A withheld page cannot also be in the initial capture.
+
+A missing primary blocks a decision unless at least one protected value
+is present and contradicts its scope. An empty scope can affect every row.
+A missing protected value cannot exclude a partition. All applicable
+registers must still close. A signed but untruthful partition could hide a
+contradiction. Use this path only when those issuer controls are trustworthy.
+
+### Inquiries, reuse and verification
+
+The planner looks ahead through alternative clauses and page failures,
+then reconsiders after each answer. The small search allows eight relevant
+pages, 24 groups, 32 joint alternatives and 12,000 visited states. A
+bounded set search handles larger problems or an inconclusive forecast.
+`firm_sets` and `mean_sets` estimate how many dependencies could be
+covered. Actual support depends on the released records.
+
+A preference can only break a tie in projected coverage or reorder an
+already selected group. The latest 96 observations from active predecessor
+receipts supply local experience. An amendment removes the older affected
+batch from that history. The learner tests conjunctions of up to three
+boolean predicates, using capped observed decisions per charge. It keeps
+at most four distinct patterns that beat their complements in both the
+earlier two thirds and the last third, with at least two observations on
+each side of both comparisons. These are associations. An unasked question
+has unknown yield. Each investigation records the rules and the support
+for any local preferences. While there are fewer than ten local observations,
+an optional version 1 profile can supply structural tests. The profile
+contains only a version and rules. It is a snapshot. Withdraw or regenerate
+it after invalidation in the originating installation.
+
+The steward reserves a charge in `.evidence-state/inquiries` before opening
+a reply through an isolated Python subprocess. Keep the reservation, head,
+originals, clock, grant and reply store private. The subprocess shares the
+steward's filesystem permissions. Restrict file access independently if
+running an untrusted participant. A sealed inquiry for a target, root and
+edition replays its saved replies. Verification and apply never select new
+questions or reread the reply store. An incomplete reservation, a changed
+grant or conflicting state requires reconciliation. Deleting state or
+rolling back the installation could reset an allowance. This protocol
+assumes exclusive, durable custody and a cooperative local filesystem.
+
+Repairs use the same two calculations, authority checks, writer, readback
+and guarded undo as version 1. See the [partial evidence walkthrough](../docs/operator/README.md#investigate-partial-dispatch-evidence).

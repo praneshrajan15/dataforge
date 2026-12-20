@@ -123,8 +123,13 @@ def validate(rules: Any) -> list[Record]:
 
 
 def next_page(
-    permit: Record, packet: Record, plan: Record, rules: list[Record], now: int,
-    *, disabled: int | None = None
+    permit: Record,
+    packet: Record,
+    plan: Record,
+    rules: list[Record],
+    now: int,
+    *,
+    disabled: int | None = None,
 ) -> tuple[str, Record] | None:
     """Search complete bundles under both allowances and adapt after each observed reply."""
     book = packet["charter"]["body"]
@@ -139,7 +144,7 @@ def next_page(
     needs = Counter(
         frozenset(row["needs"])
         for row in plan["decisions"]
-        if row["needs"] and set(row["needs"]) <= eligible
+        if row["needs"] and row.get("paths", True) and set(row["needs"]) <= eligible
     )
     pages = sorted(set().union(*needs))
     events = {}
@@ -162,7 +167,9 @@ def next_page(
         }
         tests = _features(event)
         matches = [
-            i for i, r in enumerate(validate(rules)) if i != disabled and _fires(tuple(r["when"].items()), tests)
+            i
+            for i, r in enumerate(validate(rules))
+            if i != disabled and _fires(tuple(r["when"].items()), tests)
         ]
         events[page] = {**event, "matches": matches}
         priority[page] = sum(4 - i for i in matches)
@@ -230,7 +237,11 @@ def _forecast(
     Use the least favorable projected coverage, then mean coverage for ordering.
     These forecasts never appear as promises about the values on unseen pages.
     """
-    rows = [d for d in plan["decisions"] if d["needs"] and set(d["needs"]) <= allowed]
+    rows = [
+        d
+        for d in plan["decisions"]
+        if d["needs"] and d.get("paths", True) and set(d["needs"]) <= allowed
+    ]
     groups = Counter(
         (frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths", [[]]))) for r in rows
     )

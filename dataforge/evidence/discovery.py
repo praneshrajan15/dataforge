@@ -17,7 +17,7 @@ from dataforge.evidence.authority import (
     wire,
 )
 from dataforge.evidence.coverage import check_catalog, ledger, outstanding
-from dataforge.evidence.decision import decide, inquiries
+from dataforge.evidence.decision import _join, decide, inquiries
 from dataforge.evidence.documents import index
 from dataforge.evidence.history import ancestry
 from dataforge.evidence.receiver import check_claim
@@ -94,11 +94,25 @@ def reconstruct(
             if partial:
                 missing = outstanding(packet["charter"]["body"], capture, row)
                 if missing:
+                    # Only for ordering. An observed relationship can narrow the
+                    # possible notices but cannot discharge an unread partition.
+                    values = {k: v for k, v in row.items() if k != column}
+                    _join(
+                        [
+                            f
+                            for f in facts.facts
+                            if f.role == "history"
+                            and column not in f.data
+                            and f.start <= int(date) < f.end
+                        ],
+                        values,
+                        [],
+                    )
                     paths = []
                     for clause in facts.facts:
                         if clause.role != "notices" or not clause.start <= int(date) < clause.end:
                             continue
-                        if any(row.get(k) and row[k] != v for k, v in clause.where.items()):
+                        if any(values.get(k) and values[k] != v for k, v in clause.where.items()):
                             continue
                         channels = clause.data["channels"].split()
                         if clause.data["mode"] == "unsupported" or any(
@@ -109,6 +123,19 @@ def reconstruct(
                             paths.append(
                                 sorted({p for c in channels for p in facts.absent.get(c, set())})
                             )
+                    if result["reason"] in {
+                        "conflicting notices",
+                        "conflicting case decisions",
+                        "conflicting history",
+                        "conflicting calibrations",
+                        "conflicting readings",
+                        "optional entry needs an explicit decision before removal",
+                        "unit differs from notice",
+                        "uncertainty exceeds the permitted tolerance",
+                        "no exact answer at the stated precision",
+                        "need positive scale and rate",
+                    }:
+                        paths = []
                     result["paths"] = paths
                     result.update(
                         action="hold",
