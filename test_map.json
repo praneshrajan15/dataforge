@@ -96,6 +96,31 @@
     "dataforge/reports/series.py",
     "dataforge/reports/stage.py"
   ],
+  "dataforge/cli/investigate.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/coverage.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/broker.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/inquiry.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/strategy.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
   "dataforge/evidence/authority.py": {
     "direct_tests": [
       "tests/unit/test_dispatch_evidence.py"

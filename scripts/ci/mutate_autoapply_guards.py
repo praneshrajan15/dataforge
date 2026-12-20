@@ -71,6 +71,30 @@ class Mutant:
 
 MUTANTS: tuple[Mutant, ...] = (
     Mutant(
+        name="inquiry-ignore-unread-primary",
+        target="dataforge/evidence/discovery.py",
+        old="if missing:",
+        new="if False:",
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="a gap in a primary can silently change a preservation or an assignment",
+    ),
+    Mutant(
+        name="inquiry-budget-refill",
+        target="dataforge/evidence/coverage.py",
+        old='cost <= grant["budget"]',
+        new="True",
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="a forged acquisition can draw more than the steward granted",
+    ),
+    Mutant(
+        name="inquiry-stale-grant-at-release",
+        target="dataforge/evidence/inquiry.py",
+        old='            _validate(target, grant, sources, record)\n            attempt["reply"]',
+        new='            attempt["reply"]',
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="inspection authority can expire between durable reservation and release",
+    ),
+    Mutant(
         name="dispatch-grant-unchecked-at-rename",
         target="dataforge/approved_batch.py",
         old="                precondition=verify_intent,",

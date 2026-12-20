@@ -76,16 +76,17 @@ def _verify(key: str, envelope: Record) -> bool:
     return True
 
 
-def mandate(raw: bytes, target: Path, before: bytes) -> Record:
+def mandate(raw: bytes, target: Path, before: bytes, *, partial: bool = False) -> Record:
     """Check the independently controlled grant before opening the capture."""
     grant: Record = decode(raw)
     require(isinstance(grant, dict), "Missing steward grant.")
     require(tick(grant.setdefault("queries", 0)) <= 12, "At most twelve register requests.")
     fields(
         grant,
-        "v reader column root target source_sha256 as_of expires edition effects limit previous queries",
+        "v reader column root target source_sha256 as_of expires edition effects limit previous queries"
+        + (" budget available capture_sha256" if partial else ""),
     )
-    require(tick(grant["v"]) == 1 and matches(grant["root"], HEX), "Invalid grant version or pin.")
+    require(tick(grant["v"]) == (2 if partial else 1) and matches(grant["root"], HEX), "Invalid grant version or pin.")
     require(matches(grant["reader"], NAME) and matches(grant["column"], NAME), "Invalid objective.")
     require(
         str(target) == grant["target"]
@@ -123,7 +124,7 @@ class Capture:
     rejected: dict[str, str]
 
 
-def admit(grant: Record, raw: bytes) -> Capture:
+def admit(grant: Record, raw: bytes, *, partial: bool = False) -> Capture:
     """Verify origin, current authority and control totals separately from applicability."""
     packet = decode(raw)
     fields(packet, "charter materials")
@@ -133,7 +134,9 @@ def admit(grant: Record, raw: bytes) -> Capture:
     )
     require(_verify(grant["root"], packet["charter"]), "Untrusted charter.")
     charter = packet["charter"]["body"]
-    fields(charter, "edition reader column as_of text files anchors")
+    fields(charter, "edition reader column as_of text files anchors" + (" catalog" if partial else ""))
+    catalog = charter["catalog"] if partial else {}
+    require(isinstance(catalog, dict) and len(catalog) <= 12, "Invalid page inventory.")
     require(matches(charter["anchors"], HEX), "Missing protected register identity.")
     now = grant["as_of"]
     require(
@@ -216,7 +219,7 @@ def admit(grant: Record, raw: bytes) -> Capture:
             continue
         documents[fingerprint] = doc
     require(
-        primary == set(files),
+        primary <= set(files) and set(files) - primary <= catalog.keys(),
         "Missing or unaccounted primary document. Check edition and authority.",
     )
     return Capture(

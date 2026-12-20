@@ -65,6 +65,7 @@ _LAZY_COMMANDS: Final[dict[str, str]] = {
 #: Command name -> ``"module:attribute"`` for a nested ``typer.Typer`` sub-application.
 _LAZY_GROUPS: Final[dict[str, str]] = {
     "evidence": "dataforge.cli.evidence:evidence_app",
+    "investigate": "dataforge.cli.investigate:investigate_app",
     "report": "dataforge.cli.report:report_app",
     "attest": "dataforge.cli.attest:attest_app",
     "constraints": "dataforge.cli.constraints:constraints_app",

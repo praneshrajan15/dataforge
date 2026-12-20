@@ -440,3 +440,161 @@ def test_known_assignment_is_a_positive_control(tmp_path):
     d.grant.write_bytes(encode(bad).replace(b'"v":1', b'"v":1,"v":1'))
     with pytest.raises(ValueError, match="Duplicate"):
         d.plan()
+
+class Inspection(Dispatch):
+    def prepare(self, *, choice=False, budget=2, cost=1, scope=None, edition=1, previous=None, effects=("fill",)):
+        self.issue(edition=edition, previous=previous, effects=effects, expires=14)
+        terms = "From 1 until 9 for kind=B, take result from roster.\n"
+        if choice:
+            terms += ("From 1 until 9 for kind=A and flag=Y, take result from roster unless appeals.\n"
+                      "From 1 until 9 for kind=A and flag=N, leave result blank.")
+        else:
+            terms += "From 1 until 9 for kind=A, take result from roster."
+        register = self.doc("court", "Decisions for appeals\nfrom,until,caseID,result\n1,8,01,Gold\n")
+        primary = self.doc("links" if choice else "roster",
+                           "from,until,kind,flag\n1,9,A,Y\n" if choice else "from,until,kind,result\n1,9,A,Blue\n")
+        packet=self.publish(terms, "from,until,kind,result\n1,9,B,NA\n",
+                            more=[primary],required=[register] if choice else None)
+        packet["materials"].pop()
+        charter=packet["charter"]["body"]
+        folder=self.sources.with_suffix(".replies")
+        folder.mkdir(exist_ok=True)
+        self.pages=[]
+        terms={}
+        for n,page in enumerate([primary,register] if choice else [primary]):
+            key=sha(encode(page["body"]))
+            self.pages.append(key)
+            terms[key]={"scope":({} if n else {"kind":"A"} if scope is None else scope),"cost":cost,"firm":True}
+            (folder/(key+".json")).write_bytes(encode(page))
+        charter["catalog"]=terms
+        packet["charter"]=signed(self.root,charter)
+        self.sources.write_bytes(encode(packet))
+        permit=json.loads(self.grant.read_bytes())
+        permit.update(v=2, available=list(terms),budget=budget,queries=3,capture_sha256=sha(self.sources.read_bytes()))
+        self.grant.write_bytes(encode(permit))
+        self.clock=self.grant.with_suffix(".clock")
+        self.clock.write_bytes(b"8")
+        return folder
+
+
+def test_primary_then_exception_and_sealed_replay(tmp_path):
+    from dataforge.evidence import inquiry
+
+    d=Inspection(tmp_path)
+    folder=d.prepare(choice=True)
+    with pytest.raises(ValueError):
+        d.plan()
+    plan=inquiry.collect(*d.args)
+    assert plan["queries"]==d.pages and plan["spent"]==2
+    assert [r["new"] for r in plan["decisions"]]==["Gold","NA"]
+    for key in d.pages:
+        (folder/(key+".json")).unlink()
+    assert inquiry.collect(*d.args)==inquiry.replay(*d.args)==plan
+    receipt=inquiry.apply(*d.args,plan["digest"])
+    with d.target.open(newline="") as stream:
+        assert [r["result"] for r in csv.DictReader(stream)]==["Gold","NA"]
+    assert evidence.undo(d.target,receipt["txn_id"],receipt["head"])["status"]=="reverted"
+    assert d.target.read_bytes()==BASE
+
+
+def test_unread_partition_substitution_and_disjoint_progress(tmp_path):
+    from dataforge.evidence import inquiry
+
+    d=Inspection(tmp_path)
+    d.prepare(budget=0)
+    plan=inquiry.collect(*d.args)
+    assert [r["action"] for r in plan["decisions"]]==["hold","preserve"]
+    assert not plan["queries"] and not plan["write"]
+    d.prepare(edition=2,scope={})
+    d.sources.with_suffix(".replies").joinpath(d.pages[0]+".json").unlink()
+    failed=inquiry.collect(*d.args)
+    assert all(r["action"]=="hold" for r in failed["decisions"])
+    assert failed["spent"]==1 and inquiry.replay(*d.args)==failed
+    folder=d.prepare(edition=3,choice=True)
+    (folder/(d.pages[0]+".json")).write_bytes((folder/(d.pages[1]+".json")).read_bytes())
+    with pytest.raises(ValueError,match="Substituted"):
+        inquiry.collect(*d.args)
+    with pytest.raises(ValueError,match="Interrupted"):
+        inquiry.collect(*d.args)
+    assert d.target.read_bytes()==BASE
+    d.prepare(edition=4,scope={"kind":"B"})
+    with pytest.raises(ValueError,match="partition"):
+        inquiry.collect(*d.args)
+
+
+def test_inquiry_clock_and_grant_rechecked_at_rename(tmp_path,monkeypatch):
+    from dataforge.evidence import inquiry
+
+    d=Inspection(tmp_path)
+    d.prepare()
+    plan=inquiry.collect(*d.args)
+    original=approved_batch.atomic_write_bytes
+    def expire(path,content):
+        if path==d.target:
+            d.clock.write_bytes(b"15")
+        original(path,content)
+    monkeypatch.setattr(approved_batch,"atomic_write_bytes",expire)
+    result=inquiry.apply(*d.args,plan["digest"])
+    assert result["status"]=="unresolved"
+    assert d.target.read_bytes()==BASE
+
+
+def test_partial_costs_and_record_integrity(tmp_path):
+    from dataforge.evidence import inquiry
+
+    d=Inspection(tmp_path)
+    d.prepare(choice=True,cost=2,budget=3)
+    from dataforge.evidence.discovery import reconstruct
+    attempts=[{"id":p,"reply":None,"at":8+2*i} for i,p in enumerate(d.pages)]
+    with pytest.raises(ValueError,match="budget"):
+        reconstruct(*d.args,attempts=attempts)
+    plan=inquiry.collect(*d.args)
+    assert plan["spent"]==2 and plan["queries"]==d.pages[:1]
+    assert plan["decisions"][0]["action"]=="hold"
+    path=next((tmp_path/".evidence-state"/"inquiries").glob("*.json"))
+    record=json.loads(path.read_bytes())
+    record["attempts"].clear()
+    path.write_bytes(encode(record))
+    with pytest.raises(ValueError,match="head"):
+        inquiry.collect(*d.args)
+
+
+def test_reservation_survives_restart_without_second_charge(tmp_path,monkeypatch):
+    from dataforge.evidence import inquiry
+
+    d=Inspection(tmp_path)
+    d.prepare()
+    def interrupt(sources,ref):
+        raise OSError("lost response")
+    with pytest.raises(OSError):
+        inquiry._acquire(*d.args,release=interrupt)
+    with pytest.raises(ValueError,match="Interrupted"):
+        inquiry.collect(*d.args)
+    d.prepare(edition=2)
+    previous=inquiry._save
+    def stale(path,record):
+        previous(path,record)
+        if record["status"]=="reserved":
+            d.grant.write_bytes(d.grant.read_bytes()+b" ")
+    monkeypatch.setattr(inquiry,"_save",stale)
+    with pytest.raises(ValueError,match="Changed"):
+        inquiry._acquire(*d.args,release=interrupt)
+    assert d.target.read_bytes()==BASE
+
+
+def test_learning_cannot_decide_or_carry_private_keys(tmp_path):
+    from dataforge.evidence import inquiry, strategy
+
+    history=[{"size":1,"cost":1,"primary":i%2==0,"firm":True,"success":True,"gain":int(i%2==0)} for i in range(24)]
+    rules=strategy.discover(history)
+    assert rules and rules[0]=={"when":{"primary":True}}
+    adverse=[dict(e,gain=int(not e["primary"])) for e in history]
+    assert strategy.discover(history+adverse[:12])==[]
+    for bad in [{"when":{"issuer":True}},{"when":{"shared":"Gold"}},{"execute":"write"}]:
+        with pytest.raises(ValueError):
+            strategy.validate([bad])
+    d=Inspection(tmp_path)
+    d.prepare(choice=True)
+    plan=inquiry.collect(*d.args,profile=[{"when":{"primary":False}}])
+    assert plan["decisions"][0]["new"]=="Gold"
+    assert inquiry.replay(*d.args)==plan
