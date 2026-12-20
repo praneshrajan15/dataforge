@@ -43,22 +43,28 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         0 < len(rows) <= 512 and len(header) <= 64,
         "Export exceeds supported dimensions or is empty.",
     )
+
     def evaluate() -> list[Record]:
         facts = index(capture, column, header, permit["as_of"])
         require(
-            sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000, "Join budget exhausted."
+            sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000,
+            "Join budget exhausted.",
         )
         seen = set()
         decisions = []
         for i, fields in enumerate(rows):
             row = dict(zip(header, fields, strict=True))
             key, date = row[capture.key], row[capture.date]
-            require(key.strip() and key not in seen and matches(date, DAY), "Ambiguous key or date.")
+            require(
+                key.strip() and key not in seen and matches(date, DAY), "Ambiguous key or date."
+            )
             seen.add(key)
             result = decide(facts, row, int(date), column)
             result.update(row=i, key=key, column=column, day=int(date))
             if result["action"] == "repair":
-                required = "amend" if (i, column) in touched else "replace" if row[column] else "fill"
+                required = (
+                    "amend" if (i, column) in touched else "replace" if row[column] else "fill"
+                )
                 result["effect"] = required
                 if required not in permit["effects"] or (
                     not result["new"] and "clear" not in permit["effects"]

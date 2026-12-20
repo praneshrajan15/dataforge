@@ -48,20 +48,20 @@ class Dispatch:
         self.issue()
 
     def issue(self, *, effects=("fill",), previous=None, edition=1, limit=50, expires=10):
-        permit = dict(
-            v=1,
-            target=str(self.target),
-            source_sha256=sha(self.target.read_bytes()),
-            reader="gate",
-            column="result",
-            root=public(self.root),
-            effects=list(effects),
-            previous=previous,
-            edition=edition,
-            as_of=8,
-            expires=expires,
-            limit=limit,
-        )
+        permit = {
+            "v": 1,
+            "target": str(self.target),
+            "source_sha256": sha(self.target.read_bytes()),
+            "reader": "gate",
+            "column": "result",
+            "root": public(self.root),
+            "effects": list(effects),
+            "previous": previous,
+            "edition": edition,
+            "as_of": 8,
+            "expires": expires,
+            "limit": limit,
+        }
         self.grant.write_bytes(encode(permit))
         self.edition = edition
 
@@ -69,15 +69,15 @@ class Dispatch:
         signer = signer or self.desk
         return signed(
             signer,
-            dict(
-                issuer=public(signer),
-                edition=self.edition,
-                column=column,
-                reader="gate",
-                recorded=recorded,
-                name=name,
-                text=text,
-            ),
+            {
+                "issuer": public(signer),
+                "edition": self.edition,
+                "column": column,
+                "reader": "gate",
+                "recorded": recorded,
+                "name": name,
+                "text": text,
+            },
         )
 
     def publish(
@@ -101,15 +101,15 @@ class Dispatch:
         if required is not None:
             ids = ", ".join(sha(encode(p["body"])) for p in required) or "none"
             text += f"\nAll appeals decisions must be registered here. Through {cutoff} we recorded {ids}."
-        charter = dict(
-            edition=self.edition,
-            reader="gate",
-            column="result",
-            as_of=8,
-            text=text,
-            files=[sha(encode(p["body"])) for p in pages],
-        )
-        packet = dict(charter=signed(self.root, charter), materials=[*pages, *delivered, *other])
+        charter = {
+            "edition": self.edition,
+            "reader": "gate",
+            "column": "result",
+            "as_of": 8,
+            "text": text,
+            "files": [sha(encode(p["body"])) for p in pages],
+        }
+        packet = {"charter": signed(self.root, charter), "materials": [*pages, *delivered, *other]}
         self.sources.write_bytes(encode(packet))
         return packet
 
@@ -380,7 +380,9 @@ def test_second_derivation_and_explicit_erasure(tmp_path, monkeypatch):
     assert d.plan()["decisions"][1]["action"] == "hold"
     d.issue(effects=["replace", "clear"])
     receipt = d.apply()
-    assert d.target.read_bytes() == BASE.replace(b",NA,", b",,")
+    assert d.target.read_bytes() == BASE.replace(b",NA,", b',"",')
+    with d.target.open(newline="") as stream:
+        assert [row["result"] for row in csv.DictReader(stream)] == ["", ""]
     evidence.undo(d.target, receipt["txn_id"], receipt["head"])
     d.publish()
     d.issue()

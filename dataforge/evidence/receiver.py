@@ -51,8 +51,10 @@ def check_claim(
 
     rule = single([f for f in active if f.role == "notices" and matches(f)]).data
     channels = rule["channels"].split()
-    require(result["channels"] == channels and not facts.gaps.keys() & set(channels),
-            "Incomplete exception evidence.")
+    require(
+        result["channels"] == channels and not facts.gaps.keys() & set(channels),
+        "Incomplete exception evidence.",
+    )
     require(rule["mode"] != "unsupported", "Unsupported policy.")
     overrides = [f for f in active if f.role == "decisions" and f.name in channels and matches(f)]
     if overrides:
@@ -60,21 +62,32 @@ def check_claim(
     elif rule["mode"] in {"optional", "blank"}:
         answer = ""
     elif rule["mode"] == "lookup":
-        assignments = [f for f in active if f.role == "history" and f.name == rule["basis"]
-                       and column in f.data and matches(f)]
+        assignments = [
+            f
+            for f in active
+            if f.role == "history" and f.name == rule["basis"] and column in f.data and matches(f)
+        ]
         answer = single(assignments).data[column]
     else:
-        readings = [f for f in active if f.role == "readings" and f.name == rule["basis"] and matches(f)]
+        readings = [
+            f for f in active if f.role == "readings" and f.name == rule["basis"] and matches(f)
+        ]
         sample = single(readings).data
         require(sample["unit"] == rule["unit"], "Unexpected unit.")
-        controls = [f for f in active if f.role == "calibrations"
-                    and all(sample[k] == f.data[k] for k in ("instrument", "lot", "unit"))
-                    and matches(f)]
+        controls = [
+            f
+            for f in active
+            if f.role == "calibrations"
+            and all(sample[k] == f.data[k] for k in ("instrument", "lot", "unit"))
+            and matches(f)
+        ]
         scale = single(controls).data
         with localcontext() as ctx:
             ctx.prec = 96
-            require(Decimal(scale["tolerance"]) >= Decimal(scale["uncertainty"]),
-                    "Insufficient precision.")
+            require(
+                Decimal(scale["tolerance"]) >= Decimal(scale["uncertainty"]),
+                "Insufficient precision.",
+            )
             factor, rate = Decimal(scale["factor"]), Decimal(sample["rate"])
             require(factor > 0 and rate > 0, "Rate or factor missing.")
             computed = Decimal(sample["raw"]) * rate * factor
