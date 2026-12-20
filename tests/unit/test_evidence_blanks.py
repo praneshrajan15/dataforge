@@ -285,3 +285,37 @@ def test_cli_separates_held_values_from_writes_and_preserves_gapped_codes(tmp_pa
     assert not receipt["applied"] and not receipt["applied_fixes"]
     assert [(s["column"], s["new_value"]) for s in receipt["suggested_fixes"]] == [("zone", "z1")]
     assert path.read_bytes() == original
+
+
+def test_moved_donor_cannot_justify_an_orphaned_blank(tmp_path: Path):
+    path = tmp_path / "moved.csv"
+    columns = ["task", "team", "site", "zone"]
+    rows = [
+        ["a", "dispatch", "old", "north"],
+        ["b", "dispatch", "new", "north"],
+        ["c", "dispatch", "new", "north"],
+        ["d", "dispatch", "new", "north"],
+        ["e", "staff", "old", ""],
+        ["f", "sales", "other", "east"],
+        ["g", "sales", "other", "east"],
+        ["h", "sales", "other", ""],
+    ]
+    original = write(path, columns, rows)
+    schema = Schema(
+        columns=dict.fromkeys(columns, "str"),
+        primary_key_columns=frozenset({"task"}),
+        functional_dependencies=(
+            FunctionalDependency(determinant=("team",), dependent="site"),
+            FunctionalDependency(determinant=("site",), dependent="zone"),
+        ),
+    )
+    result = inspect(path, schema=schema)
+    with path.open(newline="", encoding="utf-8") as handle:
+        observed = list(csv.reader(handle))
+    rows[0][2] = "new"
+    rows[7][3] = "east"
+    assert observed == [columns, *rows]
+    assert sorted((f.row, f.column) for f in result.fixes) == [(0, "site"), (7, "zone")]
+    assert any(f.row == 4 and "witness" in f.reason for f in result.failures)
+    revert_transaction(result.receipt.txn_id, search_root=tmp_path)
+    assert path.read_bytes() == original
