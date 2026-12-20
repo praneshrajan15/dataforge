@@ -121,6 +121,16 @@
       "tests/unit/test_dispatch_evidence.py"
     ]
   },
+  "dataforge/evidence/requests.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/receiver.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
   "dataforge/evidence/history.py": {
     "direct_tests": [
       "tests/unit/test_dispatch_evidence.py"

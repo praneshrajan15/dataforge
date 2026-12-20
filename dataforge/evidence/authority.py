@@ -79,9 +79,11 @@ def _verify(key: str, envelope: Record) -> bool:
 def mandate(raw: bytes, target: Path, before: bytes) -> Record:
     """Check the independently controlled grant before opening the capture."""
     grant: Record = decode(raw)
+    require(isinstance(grant, dict), "Missing steward grant.")
+    require(tick(grant.setdefault("queries", 0)) <= 12, "At most twelve register requests.")
     fields(
         grant,
-        "v reader column root target source_sha256 as_of expires edition effects limit previous",
+        "v reader column root target source_sha256 as_of expires edition effects limit previous queries",
     )
     require(tick(grant["v"]) == 1 and matches(grant["root"], HEX), "Invalid grant version or pin.")
     require(matches(grant["reader"], NAME) and matches(grant["column"], NAME), "Invalid objective.")

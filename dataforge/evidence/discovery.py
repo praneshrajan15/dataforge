@@ -19,7 +19,10 @@ from dataforge.evidence.authority import (
 from dataforge.evidence.decision import decide, inquiries
 from dataforge.evidence.documents import index
 from dataforge.evidence.history import ancestry
+from dataforge.evidence.receiver import check_claim
+from dataforge.evidence.requests import choose, fetch
 from dataforge.transactions.conservation import records
+from dataforge.transactions.strict_json import decode
 
 
 def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None = None) -> Record:
@@ -40,32 +43,45 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         0 < len(rows) <= 512 and len(header) <= 64,
         "Export exceeds supported dimensions or is empty.",
     )
-    facts = index(capture, column, header, permit["as_of"])
-    require(
-        sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000, "Join budget exhausted."
-    )
-    seen = set()
-    decisions = []
-    for i, fields in enumerate(rows):
-        row = dict(zip(header, fields, strict=True))
-        key, date = row[capture.key], row[capture.date]
-        require(key.strip() and key not in seen and matches(date, DAY), "Ambiguous key or date.")
-        seen.add(key)
-        result = decide(facts, row, int(date), column)
-        result.update(row=i, key=key, column=column, day=int(date))
-        if result["action"] == "repair":
-            required = "amend" if (i, column) in touched else "replace" if row[column] else "fill"
-            result["effect"] = required
-            if required not in permit["effects"] or (
-                not result["new"] and "clear" not in permit["effects"]
-            ):
-                result.update(
-                    action="hold",
-                    new=row[column],
-                    reason="missing permission for "
-                    + (required if required not in permit["effects"] else "clear"),
-                )
-        decisions.append(result)
+    def evaluate() -> list[Record]:
+        facts = index(capture, column, header, permit["as_of"])
+        require(
+            sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000, "Join budget exhausted."
+        )
+        seen = set()
+        decisions = []
+        for i, fields in enumerate(rows):
+            row = dict(zip(header, fields, strict=True))
+            key, date = row[capture.key], row[capture.date]
+            require(key.strip() and key not in seen and matches(date, DAY), "Ambiguous key or date.")
+            seen.add(key)
+            result = decide(facts, row, int(date), column)
+            result.update(row=i, key=key, column=column, day=int(date))
+            if result["action"] == "repair":
+                required = "amend" if (i, column) in touched else "replace" if row[column] else "fill"
+                result["effect"] = required
+                if required not in permit["effects"] or (
+                    not result["new"] and "clear" not in permit["effects"]
+                ):
+                    result.update(
+                        action="hold",
+                        new=row[column],
+                        reason="missing permission for "
+                        + (required if required not in permit["effects"] else "clear"),
+                    )
+            if result["action"] != "hold":
+                check_claim(facts, row, result, permit["effects"], (i, column) in touched)
+            decisions.append(result)
+        return decisions
+
+    decisions = evaluate()
+    budget = min(permit["queries"], permit["limit"] - len(decode(bundle)["materials"]))
+    queries, outcome = choose(decisions, budget)
+    replies: dict[str, str] = {}
+    if queries:
+        augmented, replies = fetch(sources, bundle, queries)
+        capture = admit(permit, augmented)
+        decisions = evaluate()
     proof: Record = {
         "version": 1,
         "reader": permit["reader"],
@@ -82,7 +98,10 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         "documents": {
             h: [d["name"], d["issuer"], d["recorded"]] for h, d in capture.documents.items()
         },
-        "registers": facts.members,
+        "registers": {k: sorted(ids) for k, (_, ids) in capture.closures.items()},
+        "queries": queries,
+        "request_status": outcome,
+        "replies": replies,
         "excluded": capture.rejected,
         "decisions": decisions,
         "inquiries": inquiries(decisions),

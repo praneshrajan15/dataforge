@@ -35,10 +35,11 @@ class Index:
     facts: list[Fact]
     gaps: dict[str, str]
     members: dict[str, list[str]]
+    absent: dict[str, set[str]]
 
 
 def _notice(line: str, column: str, origin: str, position: int) -> Fact:
-    sentence = re.fullmatch(rf"From ({DAY}) until ({DAY}) for (.+?), (.+)\.", line)
+    sentence = re.fullmatch(rf"From ({DAY}) until ({DAY}) for ([^,]+), (.+)\.", line)
     if not sentence:
         raise ValueError(f"Unsupported notice at {origin} line {position}.")
     start, end, scope, clause = sentence.groups()
@@ -149,6 +150,7 @@ def index(capture: Capture, column: str, header: list[str], now: int) -> Index:
         require(len(facts) <= 1024, "Source row limit exceeded.")
     gaps: dict[str, str] = {}
     members: dict[str, list[str]] = {}
+    absent: dict[str, set[str]] = {}
     requested = {c for f in facts if f.role == "notices" for c in f.data["channels"].split()}
     for name in sorted(requested):
         present = seen.get(name, set())
@@ -162,5 +164,6 @@ def index(capture: Capture, column: str, header: list[str], now: int) -> Index:
         elif present - expected:
             gaps[name] = "conflicting register membership"
         elif expected - present:
+            absent[name] = expected - present
             gaps[name] = "missing pages " + " ".join(sorted(expected - present))
-    return Index(facts, gaps, members)
+    return Index(facts, gaps, members, absent)

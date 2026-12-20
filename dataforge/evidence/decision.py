@@ -60,6 +60,7 @@ def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
     used: list[Fact] = []
     channels: list[str] = []
     questions: dict[str, str] = {}
+    needed: set[str] = set()
 
     def select(role: str, candidates: list[Fact]) -> list[Fact]:
         possible = []
@@ -91,6 +92,9 @@ def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
         if len(exceptions) > 1:
             raise HoldError("conflicting case decisions")
         if questions:
+            if questions.keys() <= index.absent.keys():
+                for channel in questions:
+                    needed.update(index.absent[channel])
             raise HoldError(", ".join(f"{c} {gap}" for c, gap in questions.items()))
         if exceptions:
             return exceptions[0].data[column], "case decision"
@@ -128,6 +132,7 @@ def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
         "citations": [[f.origin, f.line] for f in used],
         "channels": channels,
         "questions": questions,
+        "needs": sorted(needed),
     }
 
 

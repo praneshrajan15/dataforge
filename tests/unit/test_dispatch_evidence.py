@@ -339,3 +339,73 @@ def test_lost_acknowledgement_stays_unresolved_across_restart(tmp_path, monkeypa
     d.issue(edition=2)
     with pytest.raises(ValueError, match="Unconfirmed"):
         d.plan()
+
+
+def test_constrained_queries_replay_and_failure(tmp_path):
+    from dataforge.evidence.requests import choose
+
+    d = Dispatch(tmp_path)
+    choice = d.doc("election", "Decisions for appeals\nfrom,until,caseID,result\n1,8,01,Gold\n")
+    fingerprint = sha(encode(choice["body"]))
+    required = [choice]
+    d.publish(RULE[:-1] + " unless appeals.", required=required)
+    assert d.plan()["request_status"] == "request budget exhausted"
+    grant = json.loads(d.grant.read_bytes())
+    d.grant.write_bytes(encode(dict(grant, queries=1)))
+    absent = d.plan()
+    assert absent["queries"] == [fingerprint] and not absent["write"]
+    folder = d.sources.with_suffix(".replies")
+    folder.mkdir()
+    reply = folder / (fingerprint + ".json")
+    reply.write_bytes(encode(d.doc("wrong", choice["body"]["text"])))
+    assert not d.plan()["write"]
+    reply.write_bytes(encode(choice))
+    preview = d.plan()
+    assert preview["decisions"][0]["new"] == "Gold"
+    reply.unlink()
+    with pytest.raises(ValueError):
+        evidence.apply(*d.args, preview["digest"])
+    assert d.target.read_bytes() == BASE
+    groups = [{"needs": ["a", "b"]}, {"needs": ["c"]}, {"needs": ["c"]}]
+    assert choose(groups, 2)[0] == ["c"]
+    assert "limit" in choose([{"needs": [str(i)]} for i in range(13)], 12)[1]
+
+
+def test_second_derivation_and_explicit_erasure(tmp_path, monkeypatch):
+    from dataforge.evidence import discovery
+
+    d = Dispatch(tmp_path)
+    d.publish("From 1 until 9 for all, leave result blank.")
+    d.issue(effects=["replace"])
+    assert d.plan()["decisions"][1]["action"] == "hold"
+    d.issue(effects=["replace", "clear"])
+    receipt = d.apply()
+    assert d.target.read_bytes() == BASE.replace(b",NA,", b",,")
+    evidence.undo(d.target, receipt["txn_id"], receipt["head"])
+    d.publish()
+    d.issue()
+    correct = discovery.decide
+
+    def wrong(*args):
+        result = correct(*args)
+        result["new"] = "Gold"
+        return result
+
+    monkeypatch.setattr(discovery, "decide", wrong)
+    with pytest.raises(ValueError, match="Unsupported value"):
+        d.plan()
+    assert d.target.read_bytes() == BASE
+
+
+def test_known_assignment_is_a_positive_control(tmp_path):
+    d = Dispatch(tmp_path)
+    d.publish()
+    planned = d.plan()
+    review = tmp_path / "review.json"
+    review.write_bytes(encode(planned))
+    run = CliRunner().invoke(app, ["evidence", "verify", *map(str, d.args), str(review)])
+    assert run.exit_code == 0 and json.loads(run.stdout) == planned
+    bad = json.loads(d.grant.read_bytes())
+    d.grant.write_bytes(encode(bad).replace(b'"v":1', b'"v":1,"v":1'))
+    with pytest.raises(ValueError, match="Duplicate"):
+        d.plan()
