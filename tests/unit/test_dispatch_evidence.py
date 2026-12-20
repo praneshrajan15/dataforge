@@ -709,6 +709,8 @@ def test_interrupted_inquiry_amendment_quarantines_chain(tmp_path, monkeypatch):
         inquiry.profile(d.target, d.grant)
     with pytest.raises(ValueError, match="Unconfirmed"):
         inquiry.collect(*d.args)
-    with pytest.raises(ValueError):
+    from dataforge.transactions.files import SourceLockError
+
+    with pytest.raises(SourceLockError, match="Unconfirmed file operation"):
         evidence.undo(d.target, **parent)
     assert b"Gold" in d.target.read_bytes()

@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3560,
-    "node_ids_sha256": "80322c31bb30872b97bf9db059c418344b00a7f34f2e7cac06b94307e9224401",
+    "node_id_count": 3562,
+    "node_ids_sha256": "9c4f37b62e8115fafd57a03e4554df703b21284b836ffc01d805c44f0577d8af",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1756,6 +1756,8 @@
       "tests/unit/test_dispatch_evidence.py::test_constrained_queries_replay_and_failure",
       "tests/unit/test_dispatch_evidence.py::test_history_links_ambiguity_gap_and_missing_keys",
       "tests/unit/test_dispatch_evidence.py::test_inquiry_clock_and_grant_rechecked_at_rename",
+      "tests/unit/test_dispatch_evidence.py::test_inquiry_requires_readback_even_after_a_confirmed_write",
+      "tests/unit/test_dispatch_evidence.py::test_interrupted_inquiry_amendment_quarantines_chain",
       "tests/unit/test_dispatch_evidence.py::test_known_assignment_is_a_positive_control",
       "tests/unit/test_dispatch_evidence.py::test_learning_cannot_decide_or_carry_private_keys",
       "tests/unit/test_dispatch_evidence.py::test_lost_acknowledgement_stays_unresolved_across_restart",
@@ -3630,6 +3632,12 @@
     "tests/unit/test_table_store_proven_gate.py"
   ],
   "mutants": {
+    "inquiry-learn-during-verification": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
+    "inquiry-accept-unconfirmed-reader": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
     "inquiry-ignore-unread-primary": [
       "tests/unit/test_dispatch_evidence.py"
     ],
@@ -3853,7 +3861,7 @@
       "tests/property/test_no_corruption_invariant.py"
     ]
   },
-  "mutant_count": 70,
+  "mutant_count": 72,
   "mutant_test_paths": [
     "playground/web/scripts/audit_vocabulary.mjs",
     "scripts/ci/generate_domain_vocabulary.py",
