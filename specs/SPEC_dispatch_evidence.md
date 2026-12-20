@@ -193,13 +193,20 @@ contradiction. Use this path only when those issuer controls are trustworthy.
 
 The planner looks ahead through alternative clauses and page failures,
 then reconsiders after each answer. The small search allows eight relevant
-pages, 24 groups, 32 joint alternatives and 12,000 visited states. A
-bounded set search handles larger problems or an inconclusive forecast.
+pages, 24 groups, 32 joint alternatives and 12,000 visited states. Within
+the joint limit, different rows can reveal different governing clauses
+even when their prerequisites coincide. The projection is labeled
+`shared outcomes` when the remaining budget for search only allows
+one outcome per group. A bounded set search handles larger problems
+or an inconclusive forecast.
 `firm_sets` and `mean_sets` estimate how many dependencies could be
 covered. Actual support depends on the released records.
 
-A preference can only break a tie in projected coverage or reorder an
-already selected group. The latest 96 observations from active predecessor
+An inquiry needs at least one affordable path to a complete decision.
+The small search breaks coverage ties using projected charges over
+the remaining requests. It gives equal weight to both availability
+states of an uncertain page. The preferences can break further ties or
+reorder an already selected group. The latest 96 observations from active predecessor
 receipts supply local experience. An amendment removes the older affected
 batch from that history. The learner tests conjunctions of up to three
 boolean predicates, using capped observed decisions per charge. It keeps

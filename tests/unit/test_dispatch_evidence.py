@@ -620,6 +620,66 @@ def test_reservation_survives_restart_without_second_charge(tmp_path, monkeypatc
     assert d.target.read_bytes() == BASE
 
 
+def _contrast_transfers(folder, preferences):
+    """Positive and adverse controls. The same preference can help or hurt."""
+    from dataforge.evidence import inquiry
+
+    for live in (True, False):
+        desk = Dispatch(folder)
+        policy = (
+            "From 1 until 9 for kind=A, take result from roster.\n"
+            "From 1 until 9 for kind=B, result is optional unless appeals."
+        )
+        event = desk.doc(
+            "court",
+            "Decisions for appeals\nfrom,until,caseID,result\n"
+            + ("1,5,02,Gold\n" if live else "1,9,02,Gold\n"),
+        )
+        roster = "from,until,kind,result\n" + ("1,9,A,Blue\n" if live else "1,4,A,Blue\n")
+        packet = desk.publish(policy, roster, required=[event])
+        primary = packet["materials"].pop()
+        pages = {sha(encode(p["body"])): p for p in (primary, event)}
+        body = packet["charter"]["body"]
+        body["catalog"] = {
+            key: {"cost": 1, "firm": True, "scope": {"kind": "A"} if p is primary else {}}
+            for key, p in pages.items()
+        }
+        packet["charter"] = signed(desk.root, body)
+        for i, profile in enumerate(preferences):
+            location = folder / f"trial-{live}-{i}"
+            location.mkdir()
+            d = Dispatch(location)
+            d.root = desk.root
+            d.issue(effects=["fill", "replace"])
+            d.sources.write_bytes(encode(packet))
+            permit = json.loads(d.grant.read_bytes())
+            permit.update(
+                v=2,
+                queries=1,
+                budget=1,
+                available=list(pages),
+                capture_sha256=sha(encode(packet)),
+            )
+            d.grant.write_bytes(encode(permit))
+            d.grant.with_suffix(".clock").write_bytes(b"8")
+            replies = d.sources.with_suffix(".replies")
+            replies.mkdir()
+            for name, page in pages.items():
+                (replies / (name + ".json")).write_bytes(encode(page))
+            outcome = inquiry.process(*d.args, profile=profile)
+            assert outcome["plan"]["queries"] == [list(pages)[i]]
+            assert outcome["plan"]["spent"] == 1
+            if live == (i == 0):
+                assert outcome["status"] == "applied"
+                with d.target.open(newline="") as stream:
+                    values = [r["result"] for r in csv.DictReader(stream)]
+                assert values == (["Blue", "NA"] if live else ["", "Gold"])
+                evidence.undo(d.target, outcome["txn_id"], outcome["head"])
+            else:
+                assert outcome["status"] == "held"
+            assert d.target.read_bytes() == BASE
+
+
 def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
     from dataforge.evidence import inquiry, strategy
 
@@ -638,6 +698,7 @@ def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
     assert rules and rules[0] == {"when": {"primary": True}}
     adverse = [dict(e, gain=int(not e["primary"])) for e in history]
     assert strategy.discover(history + adverse[:12]) == []
+    _contrast_transfers(tmp_path, (rules, strategy.discover(adverse)))
     for bad in [{"when": {"issuer": True}}, {"when": {"shared": "Gold"}}, {"execute": "write"}]:
         with pytest.raises(ValueError):
             strategy.validate([bad])
@@ -654,6 +715,23 @@ def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
     open_plan = {"replies": {}, "spent": 0, "decisions": [{"needs": ["a"]}, {"needs": ["z"]}]}
     assert strategy.next_page(permit, packet, open_plan, rules, 8)[0] == "z"
     assert strategy.next_page(permit, packet, open_plan, rules, 8, disabled=0)[0] == "a"
+    # If every route needs a second page, a single remaining tick buys nothing.
+    open_plan["decisions"] = [{"needs": ["z"], "paths": [["a"], ["denied"]]}]
+    assert strategy.next_page(permit, packet, open_plan, rules, 8) is None
+    # Failure of the optional page would spare the second charge.
+    permit.update(queries=2, budget=2, expires=10)
+    terms["z"]["firm"] = False
+    open_plan["decisions"] = [{"needs": ["a", "z"]}]
+    first, reason = strategy.next_page(permit, packet, open_plan, [{"when": {"firm": True}}], 8)
+    assert first == "z" and reason["mean_cost"] == 1.5
+    # Only one of the two registers is affordable after the primary.
+    # Two rows on the same page may need different registers.
+    terms["z"]["firm"] = True
+    terms["b"] = {"cost": 1, "firm": True}
+    permit["available"].append("b")
+    open_plan["decisions"] = [{"needs": ["z"], "paths": [["a"], ["b"]]}] * 2
+    first, reason = strategy.next_page(permit, packet, open_plan, [], 8)
+    assert first == "z" and reason["firm_sets"] == 1 and reason["mean_sets"] == 1.5
 
 
 def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):

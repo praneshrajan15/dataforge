@@ -2,6 +2,8 @@
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterator
+from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from functools import cache
 from typing import Any
@@ -11,6 +13,18 @@ from native import Database, bytes_of, checksum, unpack
 Document = dict[str, Any]
 Row = dict[str, str]
 Bundle = frozenset[str]
+Table = tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _Inputs:
+    """Minimum missing roles and consistent assumptions along one forecast path."""
+
+    tables: frozenset[Table] = frozenset()
+    bindings: frozenset[tuple[str, str]] = frozenset()
+
+
+_EMPTY = _Inputs()
 
 
 class _Index(Database):
@@ -89,29 +103,83 @@ class _Forecast:
         self.day = int(row[db.date])
         self.old = row[db.column]
         self.primary = db.missing(row)
-        self.values = {k: v or None for k, v in row.items() if k != db.column}
+        self.values = {k: v for k, v in row.items() if k != db.column}
+        self.indeterminate = {k for k, v in self.values.items() if not v}
+        self.requires_override = True
+        # Resolve complete joins in layers. A missing field in one alternative
+        # need not matter once another condition definitively rules it out.
+        unresolved = {t[1] for t in db.tables if t[0] == "aliases"}
+        for _ in range(16):
+            layer = {}
+            for name in unresolved:
+                known, pending = self._lookup(("aliases", name))
+                if len(known) > 1:
+                    self.indeterminate.add(name)
+                elif known and not pending:
+                    layer.update(known[0])
+            if not layer:
+                break
+            self.values.update(layer)
+            unresolved.difference_update(layer)
 
-    def _value(self, key: str) -> str | None:
-        if key not in self.values:
-            self.values[key] = None  # cycles remain unresolved
-            known, possible = self._lookup(("aliases", key))
-            if len(known) == 1 and not possible:
-                self.values[key] = known[0][key]
-        return self.values[key]
-
-    def _lookup(self, table: str | tuple[str, ...]) -> tuple[list, list]:
+    def _lookup(self, table: str | Table, inputs: _Inputs = _EMPTY) -> tuple[list, list]:
+        values = self.values | dict(inputs.bindings) if inputs.bindings else self.values
         known, possible = [], []
         for start, end, scope, _, _, payload in self.db.tables.get(table, ()):
             if not start <= self.day < end:
                 continue
-            if any(self.values.get(k) not in (None, v) for k, v in scope.items()):
+            if any(values.get(k) and values[k] != v for k, v in scope.items()):
                 continue
-            keys = [(self._value(k), v) for k, v in scope.items()]
-            if all(actual == wanted for actual, wanted in keys):
+            if all(values.get(k) for k in scope):
                 known.append(payload)
-            elif all(actual in (None, wanted) for actual, wanted in keys):
-                possible.append(payload)
+            else:
+                possible.append((scope, payload))
         return known, possible
+
+    def _stuck(self, scope: Row, inputs: _Inputs = _EMPTY) -> bool:
+        """Detect predicates no future page can resolve or rule out."""
+        bound = dict(inputs.bindings)
+        return not self.primary or all(
+            self.values.get(k) or k in self.indeterminate or k in bound for k in scope
+        )
+
+    def _inputs(self, scope: Row, needed: _Inputs) -> _Inputs | None:
+        """Find a lower bound on distinct missing CSV roles to match a predicate.
+
+        A table can supply many records but only one output role. Count a new
+        alias table only if no currently possible producer has the wanted value.
+        Shared inputs count once, even across a notice, reading and calibration.
+        """
+        tables = set(needed.tables)
+        bound = dict(needed.bindings)
+        for key, value in scope.items():
+            if self.values.get(key):
+                continue
+            if key in self.indeterminate or not self.primary or bound.get(key, value) != value:
+                return None
+            bound[key] = value
+            known, pending = self._lookup(("aliases", key))
+            if known and known[0][key] != value:
+                return None
+            if not known and not any(item[key] == value for _, item in pending):
+                tables.add(("aliases", key))
+        if len(tables) > len(self.primary):
+            return None
+        return _Inputs(frozenset(tables), frozenset(bound.items()))
+
+    def _sources(self, table: Table, needed: _Inputs) -> Iterator[tuple[Row | None, _Inputs]]:
+        """Yield viable visible sources and, if there is room, a future source."""
+        fixed, pending = self._lookup(table, needed)
+        if len(fixed) > 1 or any(self._stuck(scope, needed) for scope, _ in pending):
+            return
+        if fixed:
+            yield fixed[0], needed
+            return
+        for scope, entry in pending:
+            if (inputs := self._inputs(scope, needed)) is not None:
+                yield entry, inputs
+        if len(needed.tables) < len(self.primary):
+            yield None, _Inputs(needed.tables.union({table}), needed.bindings)
 
     def _permitted(self, desired: str) -> bool:
         if desired == self.old:
@@ -120,42 +188,57 @@ class _Forecast:
         permitted = ("replace" if self.old else "fill") in effects
         return permitted and (bool(desired) or "clear" in effects)
 
-    def _default_possible(self, clause: str, elections: list[str]) -> bool:
+    def _default_possible(self, clause: str, elections: list[str], needed: _Inputs) -> bool:
         col = self.db.column
         if clause == f"leave {col} blank":
             return self._permitted("")
         if clause == f"{col} is optional":
             return bool(elections) and not self.old
         if re.fullmatch(rf"take {col} from \w+", clause):
-            records, _ = self._lookup(("history", clause.split()[-1]))
-            return not records or (len(records) == 1 and self._permitted(records[0][col]))
+            table = ("history", clause.split()[-1])
+            return any(
+                item is None or self._permitted(item[col])
+                for item, _ in self._sources(table, needed)
+            )
         measurement = re.fullmatch(rf"calculate {col} in (\w+) from (\w+)", clause)
         if not measurement:
             return False
         unit, name = measurement.groups()
-        samples, _ = self._lookup(("readings", name))
-        if not samples:
-            return True
-        if len(samples) > 1 or samples[0]["unit"] != unit:
-            return False
-        raw = samples[0]
-        rate = Decimal(raw["rate"])
-        if rate <= 0:
-            return False
-        scales, _ = self._lookup(("scale", raw["instrument"], raw["lot"], unit))
-        if not scales:
-            return True
-        scale = scales[0]
-        if len(scales) > 1 or Decimal(scale["uncertainty"]) > Decimal(scale["tolerance"]):
-            return False
-        with localcontext() as context:
-            context.prec = 96
-            factor = Decimal(scale["factor"])
-            amount = Decimal(raw["raw"]) * rate * factor
-            value = f"{amount:.{int(scale['places'])}f}"
-            return factor > 0 and amount == Decimal(value) and self._permitted(value)
+        for sample, inputs in self._sources(("readings", name), needed):
+            if sample is None:
+                # A missing reading and a missing calibration need separate pages.
+                if len(inputs.tables) < len(self.primary):
+                    return True
+                tables = [t for t in self.db.tables if t[0] == "scale" and t[-1] == unit]
+            else:
+                if sample["unit"] != unit or Decimal(sample["rate"]) <= 0:
+                    continue
+                tables = [("scale", sample["instrument"], sample["lot"], unit)]
+            for table in tables:
+                for scale, _ in self._sources(table, inputs):
+                    if scale is None:
+                        return True
+                    factor = Decimal(scale["factor"])
+                    if factor <= 0 or Decimal(scale["uncertainty"]) > Decimal(scale["tolerance"]):
+                        continue
+                    if sample is None:
+                        return True
+                    with localcontext() as context:
+                        context.prec = 96
+                        amount = Decimal(sample["raw"]) * Decimal(sample["rate"]) * factor
+                        value = f"{amount:.{int(scale['places'])}f}"
+                        if amount == Decimal(value) and self._permitted(value):
+                            return True
+        return False
 
-    def _bundle(self, clause: str, channels: list[str]) -> Bundle | None:
+    def _bundle(self, clause: str, channels: list[str], needed: _Inputs) -> Bundle | None:
+        col = self.db.column
+        if not (
+            clause == f"leave {col} blank"
+            or (clause == f"{col} is optional" and channels)
+            or re.fullmatch(rf"take {col} from \w+|calculate {col} in \w+ from \w+", clause)
+        ):
+            return None
         missing = set()
         fixed, ambiguous = [], []
         for channel in channels:
@@ -164,24 +247,36 @@ class _Forecast:
             if register is None or not found <= register:
                 return None
             missing.update(register - found)
-            matches, pending = self._lookup(("decisions", channel))
+            matches, pending = self._lookup(("decisions", channel), needed)
             fixed.extend(matches)
             ambiguous.extend(pending)
-        if len(fixed) > 1 or (ambiguous and not self.primary):
+        if len(fixed) > 1 or any(self._stuck(scope, needed) for scope, _ in ambiguous):
             return None
         if fixed:
-            if not self._permitted(fixed[0][self.db.column]):
+            if not self._permitted(fixed[0][col]):
                 return None
-        elif not missing and not ambiguous and not self._default_possible(clause, channels):
+            self.requires_override = False
+        elif self._default_possible(clause, channels, needed):
+            self.requires_override = False
+        elif not missing and not any(
+            self._permitted(item[col]) and self._inputs(scope, needed) is not None
+            for scope, item in ambiguous
+        ):
             return None
         return self.primary.union(missing)
 
     def alternatives(self) -> list[Bundle | None]:
         """Account for possible notices unlocked by a still-hidden derived key."""
         fixed, pending = self._lookup("policy")
-        if len(fixed) > 1 or (pending and not self.primary):
+        if len(fixed) > 1 or any(self._stuck(scope) for scope, _ in pending):
             return []
-        return [self._bundle(*rule) for rule in fixed or pending]
+        if fixed:
+            return [self._bundle(*fixed[0], _EMPTY)]
+        options = []
+        for scope, rule in pending:
+            needed = self._inputs(scope, _EMPTY)
+            options.append(self._bundle(*rule, needed) if needed is not None else None)
+        return options
 
 
 def _estimate(
@@ -225,7 +320,10 @@ def choose(
         return None
     db = _Index(grant, packet, rows)
     catalog = db.catalog
-    budget = grant["budget"] - sum(catalog[k]["cost"] for k in tried)
+    allowance = min(grant["budget"], grant["expires"] - grant["as_of"])
+    budget = allowance - sum(catalog[k]["cost"] for k in tried)
+    if budget <= 0:
+        return None
     allowed = set(grant["available"]).difference(tried, db.available)
     groups = []
     for row in rows:
@@ -242,11 +340,11 @@ def choose(
             and sum(catalog[k]["cost"] for k in need) <= budget
         ]
         if valid:
-            groups.append((valid, len(options), case.primary))
+            groups.append((valid, len(options), case.primary, case.requires_override))
     if not groups:
         return None
 
-    names = sorted({k for valid, _, _ in groups for need in valid for k in need})
+    names = sorted({k for valid, *_ in groups for need in valid for k in need})
     if len(names) > 12:
         raise ValueError("trial search bound")
     bits = {k: 1 << i for i, k in enumerate(names)}
@@ -257,8 +355,10 @@ def choose(
     # joint state space at the size of a twelve-page delivery search. Beyond
     # that, require all plausible registers for worst-case coverage.
     reveals = []
-    states = 3 ** len(names)
-    for options, total, primary in groups:
+    states = 1
+    for page_id in names:
+        states *= 2 if catalog[page_id]["firm"] else 3
+    for options, total, primary, _ in groups:
         union = 0
         outcomes = Counter()
         for need in options:
@@ -283,13 +383,19 @@ def choose(
     spent = [0] * count
     for name, bit in bits.items():
         page = catalog[name]
-        size = sum(any(name in need for need in paths) for paths, _, _ in groups)
+        affected = [
+            forced for paths, _, _, forced in groups if any(name in need for need in paths)
+        ]
+        size = len(affected)
         primary = name in db.files
         prices[bit] = page["cost"]
         chances[bit], yield_rate = _estimate(history, primary, page["firm"], page["cost"], size)
         if page["firm"]:
             firm |= bit
-        priority[bit] = (primary, size / max(1, page["cost"]), yield_rate, -page["cost"])
+        # Break equal forecasts in favor of evidence with a viable default.
+        # A nonempty optional value, for instance, may need a positive election.
+        viable = 1 - sum(affected) / size
+        priority[bit] = (viable, primary, size / page["cost"], yield_rate, -page["cost"])
         # Subset sums give a constant-time terminal score for each delivered set.
         for mask in range(count):
             if mask & bit:

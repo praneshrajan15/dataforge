@@ -139,13 +139,26 @@ def next_page(
     eligible = set(permit["available"]) - seen.keys()
     budget = min(permit["budget"] - plan["spent"], permit["expires"] - now)
     slots = min(permit["queries"], permit["limit"] - len(packet["materials"])) - len(seen)
-    if not slots or budget <= 0:
+    if slots <= 0 or budget <= 0:
         return None
-    needs = Counter(
-        frozenset(row["needs"])
-        for row in plan["decisions"]
-        if row["needs"] and row.get("paths", True) and set(row["needs"]) <= eligible
-    )
+
+    def feasible(row: Record) -> bool:
+        # At least one complete interpretation must be affordable. A primary
+        # page alone is useless if every possible register is out of reach.
+        if not row["needs"]:
+            return False
+        for path in row.get("paths", [[]]):
+            bundle = set(row["needs"]).union(path)
+            if (
+                len(bundle) <= slots
+                and bundle <= eligible
+                and sum(terms[ref]["cost"] for ref in bundle) <= budget
+            ):
+                return True
+        return False
+
+    rows = [row for row in plan["decisions"] if feasible(row)]
+    needs = Counter(frozenset(row["needs"]) for row in rows)
     pages = sorted(set().union(*needs))
     events = {}
     priority = {}
@@ -160,7 +173,7 @@ def next_page(
             "firm": terms[page]["firm"],
             "joint": any(len(group) > 1 for group in involved),
             "conditional": any(
-                page in r["needs"] and len(r.get("paths", [])) > 1 for r in plan["decisions"]
+                page in r["needs"] and len(r.get("paths", [])) > 1 for r in rows
             ),
             "after_failure": "unavailable" in seen.values(),
             "after_primary": bool(seen.keys() & primary),
@@ -175,13 +188,15 @@ def next_page(
         priority[page] = sum(4 - i for i in matches)
     if not pages:
         return None
-    choice = _forecast(plan, eligible, terms, slots, budget, priority)
+    choice = _forecast(rows, eligible, terms, slots, budget, priority)
     if choice:
-        page, floor, mean = choice
+        page, floor, mean, expense, projection = choice
         return page, {
             **events[page],
             "firm_sets": floor,
             "mean_sets": mean,
+            "mean_cost": expense,
+            "projection": projection,
             "search": "conditional",
         }
     # Optimize firm complete evidence sets before speculative ones. A released
@@ -197,7 +212,7 @@ def next_page(
             firm = sum(needs[g] for g in ready if all(terms[p]["firm"] for p in g))
             reach = sum(needs[g] for g in ready)
             useful = set().union(*ready)
-            score = (firm, reach, sum(priority[p] for p in useful), -cost)
+            score = (firm, reach, -cost, sum(priority[p] for p in useful))
             if score > best:
                 chosen, best = group, score
     if not chosen:
@@ -224,30 +239,35 @@ def next_page(
 
 
 def _forecast(
-    plan: Record,
+    rows: list[Record],
     allowed: set[str],
     terms: Record,
     slots: int,
     budget: int,
     priority: dict[str, int],
-) -> tuple[str, int, float] | None:
+) -> tuple[str, int, float, float, str] | None:
     """Optimize the next inquiry under success, missing pages and newly revealed clauses.
 
     Enumerate possible required registers once primary prerequisites are observed.
     Use the least favorable projected coverage, then mean coverage for ordering.
     These forecasts never appear as promises about the values on unseen pages.
     """
-    rows = [
-        d
-        for d in plan["decisions"]
-        if d["needs"] and d.get("paths", True) and set(d["needs"]) <= allowed
-    ]
     groups = Counter(
         (frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths", [[]]))) for r in rows
     )
     if not groups or len(groups) > 24:
         return None
-    bundles = list(groups)
+    # Sharing a primary page need not mean that two rows take the same
+    # conditional branch. Enumerate mixed outcomes when the state limit
+    # permits. Label the cheaper shared-outcome approximation otherwise.
+    separate = prod(max(1, len(options)) ** n for (_, options), n in groups.items()) <= 32
+    projection = "individual rows" if separate else "shared outcomes"
+    bundles = []
+    weights = []
+    for group, count in groups.items():
+        copies = count if separate and len(group[1]) > 1 else 1
+        bundles.extend([group] * copies)
+        weights.extend([count // copies] * copies)
     relevant = set(priority)
     for _, options in bundles:
         for option in options:
@@ -263,7 +283,7 @@ def _forecast(
     @lru_cache(maxsize=12000)
     def solve(
         have: frozenset[str], failed: frozenset[str], active: tuple[int, ...]
-    ) -> tuple[int, float, str]:
+    ) -> tuple[int, float, float, str]:
         nonlocal visited
         visited += 1
         if visited > 12000:
@@ -280,35 +300,43 @@ def _forecast(
                     solve(have, failed, active[:i] + (j,) + active[i + 1 :])
                     for j in range(len(options))
                 ]
-                return min(v[0] for v in arms), sum(v[1] for v in arms) / len(arms), ""
+                return (
+                    min(v[0] for v in arms),
+                    sum(v[1] for v in arms) / len(arms),
+                    sum(v[2] for v in arms) / len(arms),
+                    "",
+                )
             requirements = prereqs if active[i] < 0 else prereqs.union(options[active[i]])
             missing = requirements - have
             if not missing:
-                wins += groups[prereqs, options]
+                wins += weights[i]
             elif (
                 missing <= allowed - failed
                 and len(missing) + len(done) <= slots
                 and sum(costs[p] for p in missing) <= remaining
             ):
                 actions.update(prereqs - have or missing)
-        best = (wins, float(wins), 0, 0)
+        best = (wins, float(wins), 0.0, 0, 0)
         selected = ""
         for page in sorted(actions):
             positive = solve(have.union([page]), failed, active)
-            floor, mean = positive[:2]
+            floor, mean, expense, _ = positive
             if not terms[page]["firm"]:
                 negative = solve(have, failed.union([page]), active)
                 floor = min(floor, negative[0])
                 mean = (mean + negative[1]) / 2
-            rank = (floor, mean, priority.get(page, 0), -costs[page])
+                expense = (expense + negative[2]) / 2
+            # Value a cheap early failure that can avoid an entire useless
+            # suffix. Never exchange a higher projected floor for lower cost.
+            rank = (floor, mean, -costs[page] - expense, priority.get(page, 0), -costs[page])
             if rank > best and mean > wins:
                 best, selected = rank, page
-        return best[0], best[1], selected
+        return best[0], best[1], -best[2], selected
 
     try:
-        lower, mean, first = solve(frozenset(), frozenset(), pending)
+        lower, mean, expense, first = solve(frozenset(), frozenset(), pending)
         if first and first in priority:
-            return first, lower, mean
+            return first, lower, mean, expense, projection
         return None
     except OverflowError:
         return None
