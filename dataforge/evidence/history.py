@@ -25,8 +25,13 @@ def state(target: Path) -> Path:
     return root
 
 
-def ancestry(target: Path, previous: Record | None, *, pending: str | None = None,
-             grant: Record | None = None) -> set[tuple[int | None, str]]:
+def ancestry(
+    target: Path,
+    previous: Record | None,
+    *,
+    pending: str | None = None,
+    grant: Record | None = None,
+) -> set[tuple[int | None, str]]:
     """Check predecessor heads, protect earlier changes and reject disconnected history."""
     directory = state(target) / "approved-batches"
     active: dict[str, Record] = {}
@@ -42,12 +47,18 @@ def ancestry(target: Path, previous: Record | None, *, pending: str | None = Non
             continue
         require(record["status"] == "applied", "Unconfirmed predecessor. Reconcile before writing.")
         auth = record.get("source_authorization")
-        if not isinstance(auth, dict) or batch.review_id != _EVIDENCE_PREFIX + str(auth.get("plan_sha256")):
+        if not isinstance(auth, dict) or batch.review_id != _EVIDENCE_PREFIX + str(
+            auth.get("plan_sha256")
+        ):
             raise ValueError("Unknown authority in evidence state.")
         active[path.stem] = {
-            "before": batch.source_sha256, "after": record.get("after_sha256"),
-            "head": sha256_file(path), "parent": decode(auth["previous"]),
-            "edition": int(auth["edition"]), "reader": auth["reader"], "root": auth["root"],
+            "before": batch.source_sha256,
+            "after": record.get("after_sha256"),
+            "head": sha256_file(path),
+            "parent": decode(auth["previous"]),
+            "edition": int(auth["edition"]),
+            "reader": auth["reader"],
+            "root": auth["root"],
             "as_of": int(auth["as_of"]),
         }
         touched.update((edit.row, edit.column) for edit in batch.edits)
@@ -58,9 +69,13 @@ def ancestry(target: Path, previous: Record | None, *, pending: str | None = Non
         if not entry or entry["head"] != previous["head"] or entry["after"] != version:
             raise ValueError("Stale predecessor or intervening edit.")
         if newer is not None:
-            require(newer["edition"] > entry["edition"] and newer["as_of"] >= entry["as_of"]
-                    and newer["reader"] == entry["reader"] and newer["root"] == entry["root"],
-                    "Expected a later edition for this reader and trust pin.")
+            require(
+                newer["edition"] > entry["edition"]
+                and newer["as_of"] >= entry["as_of"]
+                and newer["reader"] == entry["reader"]
+                and newer["root"] == entry["root"],
+                "Expected a later edition for this reader and trust pin.",
+            )
         newer = entry
         version, previous = entry["before"], entry["parent"]
     require(not active, "Supply the latest verified predecessor and its head.")

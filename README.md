@@ -56,6 +56,14 @@ The guidance below applies to version 0.1.0 of each installed distribution.
 The following API and CLI examples describe the source checkout. Check the tools
 and commands exposed by an installed release before using them.
 
+## Check a dispatch export
+
+The experimental `dataforge evidence` commands in the candidate with the
+`standing` extra interpret signed dispatch notices and dated CSV records.
+They distinguish a supported edit, a verified unchanged value and an open
+question. The [offline walkthrough](docs/operator/README.md#dispatch-evidence-v1)
+covers an amendment, reader checks and recovery. Use synthetic files only.
+
 ## Reconcile a disposable invoice CSV
 
 Use one operator-authorized issuer export to compare gross USD invoice totals by

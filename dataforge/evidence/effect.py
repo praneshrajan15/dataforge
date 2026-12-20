@@ -69,9 +69,7 @@ def batch_id(target: Path, proof: dict[str, Any]) -> str:
     return _batch(target, proof).sha256()
 
 
-def _bound_record(
-    target: Path, path: Path, txn_id: str
-) -> tuple[ApprovedBatch, dict[str, object]]:
+def _bound_record(target: Path, path: Path, txn_id: str) -> tuple[ApprovedBatch, dict[str, object]]:
     batch, record = _read_record(path, txn_id)
     authority = record.get("source_authorization")
     if (
@@ -152,6 +150,7 @@ def undo(target: Path, txn_id: str, head: str) -> dict[str, Any]:
         batch, record = _bound_record(target, path, txn_id)
         if sha256_file(path) != head or record["status"] != "applied":
             raise ValueError("An unchanged applied receipt is required for undo.")
+
         def latest() -> None:
             ancestry(target, {"txn_id": txn_id, "head": head})
 

@@ -4,6 +4,14 @@ Use [the support index](support.json) with the **Installed safety qualification*
 
 To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), select the automatic run for the target commit or choose **Run workflow** on `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after seven days. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
 
+## Dispatch evidence v1
+
+The experimental workflow uses the candidate wheel with the `standing` extra.
+From a disposable hosted installation run `python -I docs/operator/evidence.py`.
+The command compares two outcomes for the same export, withdraws permission,
+verifies a preview, reopens the CSV, applies a later amendment and undoes
+both changes. Expect the original bytes after recovery.
+
 ## Deciding whether a blank needs repair
 
 Run `dataforge repair export.csv --dry-run --json` on the authorized snapshot. A review-only result returns status 1 when there are no eligible fixes. Read `receipt.suggested_fixes`, `failure_reasons` and `applied_fixes` separately. A `plausibility_only` value with reason `inferred_fd_not_declared` describes what other records suggest. Its confidence field is zero because no probability has been calibrated. An exception or an intentionally empty field can look identical to a missing value. Keep the value empty until that distinction is settled.

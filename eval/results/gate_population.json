@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3543,
-    "node_ids_sha256": "fbcb04b8c728309fdcdc35186cba8a31899ddd894d4c793a038238bc8c22444c",
+    "node_id_count": 3551,
+    "node_ids_sha256": "d2c6bd84a26d6d1bb8694b0d076e6366fc112750366669c2b4761deb1557f688",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1750,6 +1750,14 @@
       "tests/unit/test_direct_verifier.py::test_not_null_and_unique",
       "tests/unit/test_direct_verifier.py::test_out_of_bounds_and_missing_column_reject",
       "tests/unit/test_direct_verifier.py::test_type_ok_and_type_unparseable_is_unknown",
+      "tests/unit/test_dispatch_evidence.py::test_amendments_need_predecessor_and_distinct_authority",
+      "tests/unit/test_dispatch_evidence.py::test_authority_expiry_budget_and_copied_notices",
+      "tests/unit/test_dispatch_evidence.py::test_closed_case_membership_and_selective_progress",
+      "tests/unit/test_dispatch_evidence.py::test_history_links_ambiguity_gap_and_missing_keys",
+      "tests/unit/test_dispatch_evidence.py::test_lost_acknowledgement_stays_unresolved_across_restart",
+      "tests/unit/test_dispatch_evidence.py::test_precise_measurement_needs_permission_and_all_conditions",
+      "tests/unit/test_dispatch_evidence.py::test_reject_modified_path_forged_conclusion_and_stale_source",
+      "tests/unit/test_dispatch_evidence.py::test_rename_rechecks_grant_and_generic_caller_cannot_bypass",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_artifact_drift_is_detected",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_missing_artifact_field_is_detected",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_prose_falsification_is_detected",
@@ -3613,6 +3621,12 @@
     "tests/unit/test_table_store_proven_gate.py"
   ],
   "mutants": {
+    "dispatch-grant-unchecked-at-rename": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
+    "dispatch-substitute-equal-size-register": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
     "M1-primitive-gate-removed": [
       "tests/integration/test_autoapply_decision_table.py"
     ],
@@ -3821,7 +3835,7 @@
       "tests/property/test_no_corruption_invariant.py"
     ]
   },
-  "mutant_count": 65,
+  "mutant_count": 67,
   "mutant_test_paths": [
     "playground/web/scripts/audit_vocabulary.mjs",
     "scripts/ci/generate_domain_vocabulary.py",
@@ -3839,6 +3853,7 @@
     "tests/unit/test_column_scoped_authority.py",
     "tests/unit/test_conservation.py",
     "tests/unit/test_corpus_tiering.py",
+    "tests/unit/test_dispatch_evidence.py",
     "tests/unit/test_duckdb_revert_integrity.py",
     "tests/unit/test_entailment_witness.py",
     "tests/unit/test_future_ready_architecture.py",

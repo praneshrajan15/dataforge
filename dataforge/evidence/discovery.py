@@ -32,12 +32,18 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
     header, *rows = records(before)
     column = permit["column"]
     names = {capture.key, capture.date, column}
-    require(len(names) == 3 and names <= set(header) and all(matches(k, NAME) for k in header),
-            "Invalid identity, date or objective column.")
-    require(0 < len(rows) <= 512 and len(header) <= 64, "Export exceeds supported dimensions or is empty.")
+    require(
+        len(names) == 3 and names <= set(header) and all(matches(k, NAME) for k in header),
+        "Invalid identity, date or objective column.",
+    )
+    require(
+        0 < len(rows) <= 512 and len(header) <= 64,
+        "Export exceeds supported dimensions or is empty.",
+    )
     facts = index(capture, column, header, permit["as_of"])
-    require(sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000,
-            "Join budget exhausted.")
+    require(
+        sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000, "Join budget exhausted."
+    )
     seen = set()
     decisions = []
     for i, fields in enumerate(rows):
@@ -50,18 +56,36 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         if result["action"] == "repair":
             required = "amend" if (i, column) in touched else "replace" if row[column] else "fill"
             result["effect"] = required
-            if required not in permit["effects"] or (not result["new"] and "clear" not in permit["effects"]):
-                result.update(action="hold", new=row[column], reason="missing permission for " +
-                              (required if required not in permit["effects"] else "clear"))
+            if required not in permit["effects"] or (
+                not result["new"] and "clear" not in permit["effects"]
+            ):
+                result.update(
+                    action="hold",
+                    new=row[column],
+                    reason="missing permission for "
+                    + (required if required not in permit["effects"] else "clear"),
+                )
         decisions.append(result)
     proof: Record = {
-        "version": 1, "reader": permit["reader"], "edition": permit["edition"],
-        "as_of": permit["as_of"], "previous": permit["previous"], "root": permit["root"],
-        "source_sha256": digest(before), "grant_sha256": digest(policy), "sources_sha256": digest(bundle),
-        "column": column, "key_column": capture.key, "date_column": capture.date,
-        "documents": {h: [d["name"], d["issuer"], d["recorded"]] for h, d in capture.documents.items()},
-        "registers": facts.members, "excluded": capture.rejected,
-        "decisions": decisions, "inquiries": inquiries(decisions),
+        "version": 1,
+        "reader": permit["reader"],
+        "edition": permit["edition"],
+        "as_of": permit["as_of"],
+        "previous": permit["previous"],
+        "root": permit["root"],
+        "source_sha256": digest(before),
+        "grant_sha256": digest(policy),
+        "sources_sha256": digest(bundle),
+        "column": column,
+        "key_column": capture.key,
+        "date_column": capture.date,
+        "documents": {
+            h: [d["name"], d["issuer"], d["recorded"]] for h, d in capture.documents.items()
+        },
+        "registers": facts.members,
+        "excluded": capture.rejected,
+        "decisions": decisions,
+        "inquiries": inquiries(decisions),
         "write": any(d["action"] == "repair" for d in decisions),
     }
     proof["digest"] = digest(wire(proof))

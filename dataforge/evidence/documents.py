@@ -51,8 +51,10 @@ def _notice(line: str, column: str, origin: str, position: int) -> Fact:
             where[match[1]] = match[2]
     body, separator, exceptions = clause.partition(" unless ")
     channels = exceptions.split(" or ") if separator else []
-    require(all(matches(c, NAME) for c in channels) and len(set(channels)) == len(channels),
-            "Unsupported exception channel.")
+    require(
+        all(matches(c, NAME) for c in channels) and len(set(channels)) == len(channels),
+        "Unsupported exception channel.",
+    )
     data = {"channels": " ".join(channels)}
     lookup = re.fullmatch(rf"take {column} from ({NAME})", body)
     scale = re.fullmatch(rf"calculate {column} in ({NAME}) from ({NAME})", body)
@@ -79,26 +81,36 @@ def _table(doc: Record, origin: str, key: str, column: str) -> tuple[str, str, l
         name = line.removeprefix("Decisions for ")
         require(matches(name, NAME), "Unknown decision register.")
     header, *rows = records(text.encode())
-    require(header[:2] == ["from", "until"] and len(header) >= 3 and
-            all(matches(h, NAME) for h in header), "Unsupported history header.")
+    require(
+        header[:2] == ["from", "until"]
+        and len(header) >= 3
+        and all(matches(h, NAME) for h in header),
+        "Unsupported history header.",
+    )
     if event:
         role, outputs = "decisions", [column]
         require(header[-1] == column and key in header[2:-1], "Expected a case-specific decision.")
-    elif header[-len(CALIBRATION):] == CALIBRATION:
+    elif header[-len(CALIBRATION) :] == CALIBRATION:
         role, outputs = "calibrations", CALIBRATION
-    elif header[-len(READING):] == READING:
+    elif header[-len(READING) :] == READING:
         role, outputs = "readings", READING
     else:
         role, outputs = "history", [header[-1]]
     result = []
     for line_no, row in enumerate(rows, 2):
         require(all(matches(x, DAY) for x in row[:2]), "Invalid effective date.")
-        keys = header[2:-len(outputs)]
-        where = dict(zip(keys, row[2:-len(outputs)], strict=True))
-        data = dict(zip(outputs, row[-len(outputs):], strict=True))
+        keys = header[2 : -len(outputs)]
+        where = dict(zip(keys, row[2 : -len(outputs)], strict=True))
+        data = dict(zip(outputs, row[-len(outputs) :], strict=True))
         require(all(matches(x, TOKEN) for x in where.values()), "Empty or invalid source key.")
         for field, value in data.items():
-            if role in {"readings", "calibrations"} and field in {"factor", "uncertainty", "tolerance", "raw", "rate"}:
+            if role in {"readings", "calibrations"} and field in {
+                "factor",
+                "uncertainty",
+                "tolerance",
+                "raw",
+                "rate",
+            }:
                 require(matches(value, NUMBER), "Invalid decimal spelling.")
             elif role == "calibrations" and field == "places":
                 require(matches(value, "[0-6]"), "Unsupported precision.")
@@ -115,18 +127,24 @@ def index(capture: Capture, column: str, header: list[str], now: int) -> Index:
     for origin, doc in sorted(capture.documents.items()):
         if doc["text"].startswith("From "):
             role = "notices"
-            batch = [_notice(line, column, origin, pos)
-                     for pos, line in enumerate(doc["text"].splitlines(), 1)]
+            batch = [
+                _notice(line, column, origin, pos)
+                for pos, line in enumerate(doc["text"].splitlines(), 1)
+            ]
         else:
             role, name, batch = _table(doc, origin, capture.key, column)
             if role == "decisions":
                 seen.setdefault(name, set()).add(origin)
         require(role in capture.powers[doc["issuer"]], f"No delegation for {role} at {origin}.")
         for fact in batch:
-            require(fact.start < fact.end and column not in fact.where,
-                    "Invalid interval or circular use of the objective.")
+            require(
+                fact.start < fact.end and column not in fact.where,
+                "Invalid interval or circular use of the objective.",
+            )
             if role == "history" and column not in fact.data:
-                require(not fact.data.keys() & set(header), "A lookup cannot redefine protected inputs.")
+                require(
+                    not fact.data.keys() & set(header), "A lookup cannot redefine protected inputs."
+                )
         facts.extend(batch)
         require(len(facts) <= 1024, "Source row limit exceeded.")
     gaps: dict[str, str] = {}
