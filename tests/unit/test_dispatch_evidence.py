@@ -440,3 +440,389 @@ def test_known_assignment_is_a_positive_control(tmp_path):
     d.grant.write_bytes(encode(bad).replace(b'"v":1', b'"v":1,"v":1'))
     with pytest.raises(ValueError, match="Duplicate"):
         d.plan()
+
+
+class Inspection(Dispatch):
+    def prepare(
+        self,
+        *,
+        choice=False,
+        budget=2,
+        cost=1,
+        scope=None,
+        edition=1,
+        previous=None,
+        effects=("fill",),
+    ):
+        self.issue(edition=edition, previous=previous, effects=effects, expires=14)
+        terms = "From 1 until 9 for kind=B, take result from roster.\n"
+        if choice:
+            terms += (
+                "From 1 until 9 for kind=A and flag=Y, take result from roster unless appeals.\n"
+                "From 1 until 9 for kind=A and flag=N, leave result blank."
+            )
+        else:
+            terms += "From 1 until 9 for kind=A, take result from roster."
+        register = self.doc(
+            "court", "Decisions for appeals\nfrom,until,caseID,result\n1,8,01,Gold\n"
+        )
+        primary = self.doc(
+            "links" if choice else "roster",
+            "from,until,kind,flag\n1,9,A,Y\n" if choice else "from,until,kind,result\n1,9,A,Blue\n",
+        )
+        packet = self.publish(
+            terms,
+            "from,until,kind,result\n1,9,B,NA\n",
+            more=[primary],
+            required=[register] if choice else None,
+        )
+        packet["materials"].pop()
+        charter = packet["charter"]["body"]
+        folder = self.sources.with_suffix(".replies")
+        folder.mkdir(exist_ok=True)
+        self.pages = []
+        terms = {}
+        for n, page in enumerate([primary, register] if choice else [primary]):
+            key = sha(encode(page["body"]))
+            self.pages.append(key)
+            terms[key] = {
+                "scope": ({} if n else {"kind": "A"} if scope is None else scope),
+                "cost": cost,
+                "firm": True,
+            }
+            (folder / (key + ".json")).write_bytes(encode(page))
+        charter["catalog"] = terms
+        packet["charter"] = signed(self.root, charter)
+        self.sources.write_bytes(encode(packet))
+        permit = json.loads(self.grant.read_bytes())
+        permit.update(
+            v=2,
+            available=list(terms),
+            budget=budget,
+            queries=3,
+            capture_sha256=sha(self.sources.read_bytes()),
+        )
+        self.grant.write_bytes(encode(permit))
+        self.clock = self.grant.with_suffix(".clock")
+        self.clock.write_bytes(b"8")
+        return folder
+
+
+def test_primary_then_exception_and_sealed_replay(tmp_path):
+    from dataforge.evidence import inquiry
+
+    d = Inspection(tmp_path)
+    folder = d.prepare(choice=True)
+    with pytest.raises(ValueError):
+        d.plan()
+    plan = inquiry.collect(*d.args)
+    assert plan["queries"] == d.pages and plan["spent"] == 2
+    assert [r["new"] for r in plan["decisions"]] == ["Gold", "NA"]
+    for key in d.pages:
+        (folder / (key + ".json")).unlink()
+    assert inquiry.collect(*d.args) == inquiry.replay(*d.args) == plan
+    receipt = inquiry.apply(*d.args, plan["digest"])
+    with d.target.open(newline="") as stream:
+        assert [r["result"] for r in csv.DictReader(stream)] == ["Gold", "NA"]
+    assert evidence.undo(d.target, receipt["txn_id"], receipt["head"])["status"] == "reverted"
+    assert d.target.read_bytes() == BASE
+
+    # A known register can be probed before an outstanding primary.
+    # Its absence makes the primary alone insufficient for the affected row.
+    folder = d.prepare(choice=True, edition=2)
+    packet = json.loads(d.sources.read_bytes())
+    terms = (
+        "From 1 until 9 for kind=A, take result from roster unless appeals.\n"
+        "From 1 until 9 for kind=B, take result from roster."
+    )
+    packet["materials"][0] = d.doc("terms", terms)
+    charter = packet["charter"]["body"]
+    charter["files"][0] = sha(encode(packet["materials"][0]["body"]))
+    charter["catalog"][d.pages[1]]["firm"] = False
+    packet["charter"] = signed(d.root, charter)
+    d.sources.write_bytes(encode(packet))
+    permit = json.loads(d.grant.read_bytes())
+    permit["capture_sha256"] = sha(encode(packet))
+    d.grant.write_bytes(encode(permit))
+    (folder / (d.pages[1] + ".json")).unlink()
+    blocked = inquiry.collect(*d.args)
+    assert blocked["queries"] == [d.pages[1]] and blocked["spent"] == 1
+    assert blocked["search"]["steps"][0]["affected"] == ["01"]
+    assert [r["action"] for r in blocked["decisions"]] == ["hold", "preserve"]
+    assert d.target.read_bytes() == BASE
+
+
+def test_unread_partition_substitution_and_disjoint_progress(tmp_path):
+    from dataforge.evidence import inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare(budget=0)
+    plan = inquiry.collect(*d.args)
+    assert [r["action"] for r in plan["decisions"]] == ["hold", "preserve"]
+    assert not plan["queries"] and not plan["write"]
+    d.prepare(edition=2, scope={})
+    d.sources.with_suffix(".replies").joinpath(d.pages[0] + ".json").unlink()
+    failed = inquiry.collect(*d.args)
+    assert all(r["action"] == "hold" for r in failed["decisions"])
+    assert failed["spent"] == 1 and inquiry.replay(*d.args) == failed
+    folder = d.prepare(edition=3, choice=True)
+    (folder / (d.pages[0] + ".json")).write_bytes((folder / (d.pages[1] + ".json")).read_bytes())
+    with pytest.raises(ValueError, match="Substituted"):
+        inquiry.collect(*d.args)
+    with pytest.raises(ValueError, match="Interrupted"):
+        inquiry.collect(*d.args)
+    assert d.target.read_bytes() == BASE
+    d.prepare(edition=4, scope={"kind": "B"})
+    with pytest.raises(ValueError, match="partition"):
+        inquiry.collect(*d.args)
+
+
+def test_inquiry_clock_and_grant_rechecked_at_rename(tmp_path, monkeypatch):
+    from dataforge.evidence import inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare()
+    plan = inquiry.collect(*d.args)
+    original = approved_batch.atomic_write_bytes
+
+    def expire(path, content):
+        if path == d.target:
+            d.clock.write_bytes(b"15")
+        original(path, content)
+
+    monkeypatch.setattr(approved_batch, "atomic_write_bytes", expire)
+    result = inquiry.apply(*d.args, plan["digest"])
+    assert result["status"] == "unresolved"
+    assert d.target.read_bytes() == BASE
+
+
+def test_partial_costs_and_record_integrity(tmp_path):
+    from dataforge.evidence import inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare(choice=True, cost=2, budget=3)
+    from dataforge.evidence.discovery import reconstruct
+
+    attempts = [{"id": p, "reply": None, "at": 8 + 2 * i} for i, p in enumerate(d.pages)]
+    with pytest.raises(ValueError, match="budget"):
+        reconstruct(*d.args, attempts=attempts)
+    plan = inquiry.collect(*d.args)
+    assert plan["spent"] == 2 and plan["queries"] == d.pages[:1]
+    assert plan["decisions"][0]["action"] == "hold"
+    path = next((tmp_path / ".evidence-state" / "inquiries").glob("*.json"))
+    record = json.loads(path.read_bytes())
+    record["attempts"].clear()
+    path.write_bytes(encode(record))
+    with pytest.raises(ValueError, match="head"):
+        inquiry.collect(*d.args)
+
+
+def test_reservation_survives_restart_without_second_charge(tmp_path, monkeypatch):
+    from dataforge.evidence import inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare()
+
+    def interrupt(sources, ref):
+        raise OSError("lost response")
+
+    with pytest.raises(OSError):
+        inquiry._acquire(*d.args, release=interrupt)
+    with pytest.raises(ValueError, match="Interrupted"):
+        inquiry.collect(*d.args)
+    d.prepare(edition=2)
+    previous = inquiry._save
+
+    def stale(path, record):
+        previous(path, record)
+        if record["status"] == "reserved":
+            d.grant.write_bytes(d.grant.read_bytes() + b" ")
+
+    monkeypatch.setattr(inquiry, "_save", stale)
+    with pytest.raises(ValueError, match="Changed"):
+        inquiry._acquire(*d.args, release=interrupt)
+    assert d.target.read_bytes() == BASE
+
+
+def _contrast_transfers(folder, preferences):
+    """Positive and adverse controls. The same preference can help or hurt."""
+    from dataforge.evidence import inquiry
+
+    for live in (True, False):
+        desk = Dispatch(folder)
+        policy = (
+            "From 1 until 9 for kind=A, take result from roster.\n"
+            "From 1 until 9 for kind=B, result is optional unless appeals."
+        )
+        event = desk.doc(
+            "court",
+            "Decisions for appeals\nfrom,until,caseID,result\n"
+            + ("1,5,02,Gold\n" if live else "1,9,02,Gold\n"),
+        )
+        roster = "from,until,kind,result\n" + ("1,9,A,Blue\n" if live else "1,4,A,Blue\n")
+        packet = desk.publish(policy, roster, required=[event])
+        primary = packet["materials"].pop()
+        pages = {sha(encode(p["body"])): p for p in (primary, event)}
+        body = packet["charter"]["body"]
+        body["catalog"] = {
+            key: {"cost": 1, "firm": True, "scope": {"kind": "A"} if p is primary else {}}
+            for key, p in pages.items()
+        }
+        packet["charter"] = signed(desk.root, body)
+        for i, profile in enumerate(preferences):
+            location = folder / f"trial-{live}-{i}"
+            location.mkdir()
+            d = Dispatch(location)
+            d.root = desk.root
+            d.issue(effects=["fill", "replace"])
+            d.sources.write_bytes(encode(packet))
+            permit = json.loads(d.grant.read_bytes())
+            permit.update(
+                v=2,
+                queries=1,
+                budget=1,
+                available=list(pages),
+                capture_sha256=sha(encode(packet)),
+            )
+            d.grant.write_bytes(encode(permit))
+            d.grant.with_suffix(".clock").write_bytes(b"8")
+            replies = d.sources.with_suffix(".replies")
+            replies.mkdir()
+            for name, page in pages.items():
+                (replies / (name + ".json")).write_bytes(encode(page))
+            outcome = inquiry.process(*d.args, profile=profile)
+            assert outcome["plan"]["queries"] == [list(pages)[i]]
+            assert outcome["plan"]["spent"] == 1
+            if live == (i == 0):
+                assert outcome["status"] == "applied"
+                with d.target.open(newline="") as stream:
+                    values = [r["result"] for r in csv.DictReader(stream)]
+                assert values == (["Blue", "NA"] if live else ["", "Gold"])
+                evidence.undo(d.target, outcome["txn_id"], outcome["head"])
+            else:
+                assert outcome["status"] == "held"
+            assert d.target.read_bytes() == BASE
+
+
+def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
+    from dataforge.evidence import inquiry, strategy
+
+    history = [
+        {
+            "size": 1,
+            "cost": 1,
+            "primary": i % 2 == 0,
+            "firm": True,
+            "success": True,
+            "gain": int(i % 2 == 0),
+        }
+        for i in range(24)
+    ]
+    rules = strategy.discover(history)
+    assert rules and rules[0] == {"when": {"primary": True}}
+    adverse = [dict(e, gain=int(not e["primary"])) for e in history]
+    assert strategy.discover(history + adverse[:12]) == []
+    _contrast_transfers(tmp_path, (rules, strategy.discover(adverse)))
+    for bad in [{"when": {"issuer": True}}, {"when": {"shared": "Gold"}}, {"execute": "write"}]:
+        with pytest.raises(ValueError):
+            strategy.validate([bad])
+    d = Inspection(tmp_path)
+    d.prepare(choice=True)
+    plan = inquiry.collect(*d.args, profile=[{"when": {"primary": False}}])
+    assert plan["decisions"][0]["new"] == "Gold"
+    monkeypatch.setattr(inquiry, "evaluate", lambda *_: pytest.fail("learned during replay"))
+    assert inquiry.replay(*d.args) == plan
+    assert strategy.evaluate(history)["scores"][0][1] > 0
+    terms = {"a": {"cost": 1, "firm": True}, "z": {"cost": 1, "firm": True}}
+    packet = {"materials": [], "charter": {"body": {"files": ["z"], "catalog": terms}}}
+    permit = {"available": ["a", "z"], "queries": 1, "limit": 2, "budget": 1, "expires": 9}
+    open_plan = {"replies": {}, "spent": 0, "decisions": [{"needs": ["a"]}, {"needs": ["z"]}]}
+    assert strategy.next_page(permit, packet, open_plan, rules, 8)[0] == "z"
+    assert strategy.next_page(permit, packet, open_plan, rules, 8, disabled=0)[0] == "a"
+    # If every route needs a second page, a single remaining tick buys nothing.
+    open_plan["decisions"] = [{"needs": ["z"], "paths": [["a"], ["denied"]]}]
+    assert strategy.next_page(permit, packet, open_plan, rules, 8) is None
+    # Failure of the optional page would spare the second charge.
+    permit.update(queries=2, budget=2, expires=10)
+    terms["z"]["firm"] = False
+    open_plan["decisions"] = [{"needs": ["a", "z"]}]
+    first, reason = strategy.next_page(permit, packet, open_plan, [{"when": {"firm": True}}], 8)
+    assert first == "z" and reason["mean_cost"] == 1.5
+    # Only one of the two registers is affordable after the primary.
+    # Two rows on the same page may need different registers.
+    terms["z"]["firm"] = True
+    terms["b"] = {"cost": 1, "firm": True}
+    permit["available"].append("b")
+    open_plan["decisions"] = [{"needs": ["z"], "paths": [["a"], ["b"]]}] * 2
+    first, reason = strategy.next_page(permit, packet, open_plan, [], 8)
+    assert first == "z" and reason["firm_sets"] == 1 and reason["mean_sets"] == 1.5
+    # Try the uncertain register first. Either outcome leaves two slots
+    # for the appropriate pair, whereas committing to a primary can strand us.
+    terms["b"]["firm"] = False
+    terms["c"] = {"cost": 1, "firm": True}
+    permit.update(available=list(terms), queries=3, limit=3, budget=3, expires=11)
+    open_plan["decisions"] = [{"needs": ["z"], "paths": [["b"]]}] * 3 + [{"needs": ["a", "c"]}]
+    first, reason = strategy.next_page(permit, packet, open_plan, [], 8)
+    assert first == "b" and reason["firm_sets"] == 1 and reason["mean_sets"] == 2
+    open_plan.update(replies={"b": "unavailable"}, spent=1)
+    assert strategy.next_page(permit, packet, open_plan, [], 9)[0] in ("a", "c")
+
+
+def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):
+    from dataforge.evidence import effect, inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare()
+    plan = inquiry.collect(*d.args)
+    txn = evidence.batch_id(d.target, plan)
+    original = effect.status
+
+    def mismatch(target, txn_id):
+        receipt = original(target, txn_id)
+        return {**receipt, "observed_sha256": "0" * 64}
+
+    monkeypatch.setattr(effect, "status", mismatch)
+    with pytest.raises(approved_batch.BatchOutcomeUnknownError, match="Reconcile"):
+        inquiry.apply(*d.args, plan["digest"])
+    assert b"Blue" in d.target.read_bytes()
+    checked = original(d.target, txn)
+    assert checked["status"] == "applied"
+    assert checked["observed_sha256"] == sha(d.target.read_bytes())
+    with pytest.raises(ValueError):
+        inquiry.apply(*d.args, plan["digest"])
+    evidence.undo(d.target, txn, checked["head"])
+    assert d.target.read_bytes() == BASE
+
+
+def test_interrupted_inquiry_amendment_quarantines_chain(tmp_path, monkeypatch):
+    from dataforge.evidence import inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare()
+    first = inquiry.process(*d.args)
+    parent = {k: first[k] for k in ("txn_id", "head")}
+    d.prepare(edition=2, previous=parent, effects=["amend"], choice=True)
+    original = approved_batch._save_record
+
+    def interrupt(path, record):
+        if record["status"] == "applied":
+            raise OSError("lost acknowledgement")
+        original(path, record)
+
+    monkeypatch.setattr(approved_batch, "_save_record", interrupt)
+    amendment = inquiry.process(*d.args)
+    assert amendment["status"] == "unresolved"
+    assert b"Gold" in d.target.read_bytes()
+    result = evidence.status(d.target, amendment["txn_id"])
+    assert result["status"] == "unresolved"
+    assert result["observed_sha256"] == result["intended_after_sha256"]
+    d.prepare(edition=3, previous=parent, effects=["amend"])
+    with pytest.raises(ValueError, match="Unconfirmed"):
+        inquiry.profile(d.target, d.grant)
+    with pytest.raises(ValueError, match="Unconfirmed"):
+        inquiry.collect(*d.args)
+    from dataforge.transactions.files import SourceLockError
+
+    with pytest.raises(SourceLockError, match="Unconfirmed file operation"):
+        evidence.undo(d.target, **parent)
+    assert b"Gold" in d.target.read_bytes()

@@ -1,0 +1,353 @@
+"""Learn conditional inquiry preferences. No business identifiers enter the grammar."""
+
+from __future__ import annotations
+
+from collections import Counter
+from functools import lru_cache
+from itertools import combinations
+from math import prod
+from typing import Any
+
+from dataforge.evidence.authority import Record, require
+
+# Only these structural predicates and their complements can reach another installation.
+FEATURES = (
+    "primary",
+    "firm",
+    "shared",
+    "cheap",
+    "joint",
+    "conditional",
+    "after_failure",
+    "after_primary",
+)
+Rule = tuple[tuple[str, bool], ...]
+
+
+def _features(event: Record) -> dict[str, bool]:
+    return {
+        "primary": bool(event["primary"]),
+        "firm": bool(event["firm"]),
+        "shared": event["size"] > 1,
+        "cheap": event["cost"] == 1,
+        "joint": bool(event.get("joint")),
+        "conditional": bool(event.get("conditional")),
+        "after_failure": bool(event.get("after_failure")),
+        "after_primary": bool(event.get("after_primary")),
+    }
+
+
+def _fires(rule: Rule, features: dict[str, bool]) -> bool:
+    return all(features[key] == value for key, value in rule)
+
+
+def _score(rule: Rule, observations: list[tuple[dict[str, bool], int]]) -> int:
+    # Require contrasting evidence, including the cost of unsuccessful investigations.
+    selected = [gain for event, gain in observations if _fires(rule, event)]
+    n, k = len(observations), len(selected)
+    if min(k, n - k) < 2:
+        return 0
+    return n * sum(selected) - k * sum(gain for _, gain in observations)
+
+
+def evaluate(history: list[Record]) -> Record:
+    """Derive predicates from traces. Reserve the newest third to challenge each rule.
+
+    The action is to explore matching dependencies first, then reconsider on each
+    response. Only observed outcomes enter the comparison. No imputed labels.
+    """
+    observations = [
+        (_features(e), min(4, e["gain"]) * 12 // e["cost"] if e["success"] else 0)
+        for e in history[-96:]
+    ]
+    split = len(observations) * 2 // 3
+    train, challenge = observations[:split], observations[split:]
+    report: Record = {
+        "version": 1,
+        "training": len(train),
+        "challenge": len(challenge),
+        "candidates": 0,
+        "qualified": 0,
+        "rules": [],
+        "scores": [],
+    }
+    if len(challenge) < 4:
+        return report
+    candidates: set[Rule] = set()
+    for features, gain in train:
+        if gain:
+            for size in range(1, 4):
+                candidates.update(combinations(features.items(), size))
+    ranked = []
+    for rule in candidates:
+        training = _score(rule, train)
+        if training > 0:
+            validation = _score(rule, challenge)
+            if validation > 0:
+                ranked.append((min(training, validation), -len(rule), rule))
+    # Don't give a pattern repeated votes through observationally equivalent tests.
+    report.update(candidates=len(candidates), qualified=len(ranked))
+    patterns = set()
+    for _, _, rule in sorted(ranked, reverse=True):
+        mask = tuple(_fires(rule, event) for event, _ in observations)
+        if mask in patterns:
+            continue
+        patterns.add(mask)
+        report["rules"].append({"when": dict(rule)})
+        report["scores"].append([_score(rule, train), _score(rule, challenge)])
+        if len(patterns) == 4:
+            break
+    return report
+
+
+def discover(history: list[Record]) -> list[Record]:
+    """Transfer only a bounded, literal-free ordering policy."""
+    return validate(evaluate(history)["rules"])
+
+
+def validate(rules: Any) -> list[Record]:
+    """Accept no literals, code, identifiers or arbitrary parameters."""
+    if not isinstance(rules, list) or len(rules) > 4:
+        raise ValueError("Invalid investigation strategy.")
+    for item in rules:
+        require(isinstance(item, dict) and set(item) == {"when"}, "Unknown strategy action.")
+        when = item["when"]
+        require(
+            isinstance(when, dict)
+            and 1 <= len(when) <= 3
+            and set(when) <= set(FEATURES)
+            and all(type(v) is bool for v in when.values()),
+            "Invalid structural test.",
+        )
+    return rules
+
+
+def prerequisites(row: Record) -> set[str]:
+    """Expose register pages already known to be required before primary delivery."""
+    required = set(row["needs"])
+    paths = row.get("paths", [])
+    if len(paths) == 1:
+        required.update(paths[0])
+    return required
+
+
+def next_page(
+    permit: Record,
+    packet: Record,
+    plan: Record,
+    rules: list[Record],
+    now: int,
+    *,
+    disabled: int | None = None,
+) -> tuple[str, Record] | None:
+    """Search complete bundles under both allowances and adapt after each observed reply."""
+    book = packet["charter"]["body"]
+    terms = book["catalog"]
+    seen = plan["replies"]
+    primary = set(book["files"])
+    eligible = set(permit["available"]) - seen.keys()
+    budget = min(permit["budget"] - plan["spent"], permit["expires"] - now)
+    slots = min(permit["queries"], permit["limit"] - len(packet["materials"])) - len(seen)
+    if slots <= 0 or budget <= 0:
+        return None
+
+    def feasible(row: Record) -> bool:
+        # At least one complete interpretation must be affordable. A primary
+        # page alone is useless if every possible register is out of reach.
+        if not row["needs"]:
+            return False
+        for path in row.get("paths", [[]]):
+            bundle = set(row["needs"]).union(path)
+            if (
+                len(bundle) <= slots
+                and bundle <= eligible
+                and sum(terms[ref]["cost"] for ref in bundle) <= budget
+            ):
+                return True
+        return False
+
+    rows = [row for row in plan["decisions"] if feasible(row)]
+    needs = Counter(frozenset(prerequisites(row)) for row in rows)
+    pages = sorted(set().union(*needs))
+    events = {}
+    priority = {}
+    for page in pages:
+        price = terms[page]["cost"]
+        involved = [group for group in needs if page in group]
+        count = sum(needs[group] for group in involved)
+        event = {
+            "size": count,
+            "primary": page in primary,
+            "cost": price,
+            "firm": terms[page]["firm"],
+            "joint": any(len(group) > 1 for group in involved),
+            "conditional": any(page in r["needs"] and len(r.get("paths", [])) > 1 for r in rows),
+            "after_failure": "unavailable" in seen.values(),
+            "after_primary": bool(seen.keys() & primary),
+        }
+        tests = _features(event)
+        matches = [
+            i
+            for i, r in enumerate(validate(rules))
+            if i != disabled and _fires(tuple(r["when"].items()), tests)
+        ]
+        events[page] = {**event, "matches": matches}
+        priority[page] = sum(4 - i for i in matches)
+    if not pages:
+        return None
+    choice = _forecast(rows, eligible, terms, slots, budget, priority)
+    if choice:
+        page, floor, mean, expense, projection = choice
+        return page, {
+            **events[page],
+            "firm_sets": floor,
+            "mean_sets": mean,
+            "mean_cost": expense,
+            "projection": projection,
+            "search": "conditional",
+        }
+    # Optimize firm complete evidence sets before speculative ones. A released
+    # document may still be inconclusive. This is no guarantee of a repair.
+    best: tuple[int, ...] = (0, 0, 0, 0)
+    chosen: tuple[str, ...] = ()
+    for n in range(1, min(slots, len(pages)) + 1):
+        for group in combinations(pages, n):
+            cost = sum(terms[p]["cost"] for p in group)
+            if cost > budget:
+                continue
+            ready = [g for g in needs if g.issubset(group)]
+            firm = sum(needs[g] for g in ready if all(terms[p]["firm"] for p in g))
+            reach = sum(needs[g] for g in ready)
+            useful = set().union(*ready)
+            score = (firm, reach, -cost, sum(priority[p] for p in useful))
+            if score > best:
+                chosen, best = group, score
+    if not chosen:
+        return None
+
+    # Probe dependencies that can invalidate an entire bundle before paying
+    # for its other members. A primary can reveal the governing register.
+    def order(page: str) -> tuple[int, bool, bool, int]:
+        e = events[page]
+        return (
+            priority[page],
+            e["joint"] and not e["firm"],
+            e["primary"],
+            e["size"] * 12 // e["cost"],
+        )
+
+    fallback = max(chosen, key=order)
+    return fallback, {
+        **events[fallback],
+        "firm_sets": best[0],
+        "reachable": best[1],
+        "search": "bounded sets",
+    }
+
+
+def _forecast(
+    rows: list[Record],
+    allowed: set[str],
+    terms: Record,
+    slots: int,
+    budget: int,
+    priority: dict[str, int],
+) -> tuple[str, int, float, float, str] | None:
+    """Optimize the next inquiry under success, missing pages and newly revealed clauses.
+
+    Enumerate possible required registers once primary prerequisites are observed.
+    Use the least favorable projected coverage, then mean coverage for ordering.
+    These forecasts never appear as promises about the values on unseen pages.
+    """
+    groups = Counter(
+        (frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths", [[]]))) for r in rows
+    )
+    if not groups or len(groups) > 24:
+        return None
+    # Sharing a primary page need not mean that two rows take the same
+    # conditional branch. Enumerate mixed outcomes when the state limit
+    # permits. Label the cheaper shared-outcome approximation otherwise.
+    separate = prod(max(1, len(options)) ** n for (_, options), n in groups.items()) <= 32
+    projection = "individual rows" if separate else "shared outcomes"
+    bundles = []
+    weights = []
+    for group, count in groups.items():
+        copies = count if separate and len(group[1]) > 1 else 1
+        bundles.extend([group] * copies)
+        weights.extend([count // copies] * copies)
+    relevant = set(priority)
+    for _, options in bundles:
+        for option in options:
+            relevant.update(allowed.intersection(option))
+    if len(relevant) > 8 or prod(max(1, len(v)) for _, v in bundles) > 32:
+        return None
+    # No value is inferred from a page's name. Once any reply arrives the
+    # actual interpreter replaces the corresponding hypothetical dependency.
+    costs = {k: terms[k]["cost"] for k in relevant}
+    pending = tuple(-1 if len(options) > 1 else 0 for _, options in bundles)
+    visited = 0
+
+    @lru_cache(maxsize=12000)
+    def solve(
+        have: frozenset[str], failed: frozenset[str], active: tuple[int, ...]
+    ) -> tuple[int, float, float, str]:
+        nonlocal visited
+        visited += 1
+        if visited > 12000:
+            raise OverflowError
+        done = have | failed
+        remaining = budget - sum(costs[p] for p in done)
+        actions: set[str] = set()
+        wins = 0
+        for i, (prereqs, options) in enumerate(bundles):
+            if not options or prereqs & failed:
+                continue
+            if active[i] < 0 and prereqs <= have:
+                arms = [
+                    solve(have, failed, active[:i] + (j,) + active[i + 1 :])
+                    for j in range(len(options))
+                ]
+                return (
+                    min(v[0] for v in arms),
+                    sum(v[1] for v in arms) / len(arms),
+                    sum(v[2] for v in arms) / len(arms),
+                    "",
+                )
+            requirements = prereqs if active[i] < 0 else prereqs.union(options[active[i]])
+            missing = requirements - have
+            if not missing:
+                wins += weights[i]
+            elif (
+                missing <= allowed - failed
+                and len(missing) + len(done) <= slots
+                and sum(costs[p] for p in missing) <= remaining
+            ):
+                # A determined register is already an authorized option.
+                # Probe it first when failure leaves a better fallback.
+                actions.update(missing)
+        best = (wins, float(wins), 0.0, 0, 0)
+        selected = ""
+        for page in sorted(actions):
+            positive = solve(have.union([page]), failed, active)
+            floor, mean, expense, _ = positive
+            if not terms[page]["firm"]:
+                negative = solve(have, failed.union([page]), active)
+                floor = min(floor, negative[0])
+                mean = (mean + negative[1]) / 2
+                expense = (expense + negative[2]) / 2
+            # Value a cheap early failure that can avoid an entire useless
+            # suffix. Never exchange a higher projected floor for lower cost.
+            rank = (floor, mean, -costs[page] - expense, priority.get(page, 0), -costs[page])
+            if rank > best and mean > wins:
+                best, selected = rank, page
+        return best[0], best[1], -best[2], selected
+
+    try:
+        lower, mean, expense, first = solve(frozenset(), frozenset(), pending)
+        if first and first in priority:
+            return first, lower, mean, expense, projection
+        return None
+    except OverflowError:
+        return None
+    finally:
+        solve.cache_clear()

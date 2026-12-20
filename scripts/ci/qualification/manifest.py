@@ -42,6 +42,7 @@ files = (
     "walkthrough",
     "evidence.json",
     "dispatch-inputs.json",
+    "investigation.json",
     "advisories.json",
     "result.xml",
     "dispatch.xml",

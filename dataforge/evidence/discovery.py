@@ -16,7 +16,8 @@ from dataforge.evidence.authority import (
     require,
     wire,
 )
-from dataforge.evidence.decision import decide, inquiries
+from dataforge.evidence.coverage import check_catalog, ledger, outstanding
+from dataforge.evidence.decision import _join, decide, inquiries
 from dataforge.evidence.documents import index
 from dataforge.evidence.history import ancestry
 from dataforge.evidence.receiver import check_claim
@@ -25,13 +26,37 @@ from dataforge.transactions.conservation import records
 from dataforge.transactions.strict_json import decode
 
 
-def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None = None) -> Record:
+def reconstruct(
+    target: Path,
+    grant: Path,
+    sources: Path,
+    *,
+    pending: str | None = None,
+    attempts: list[Record] | None = None,
+) -> Record:
     """Resolve all protected inputs before selecting any edits, including on recheck."""
     before, policy = read(target), read(grant)
-    permit = mandate(policy, target, before)
+    partial = attempts is not None
+    permit = mandate(policy, target, before, partial=partial)
     touched = ancestry(target, permit["previous"], pending=pending, grant=permit)
     bundle = read(sources)
-    capture = admit(permit, bundle)
+    capture = admit(permit, bundle, partial=partial)
+    packet = decode(bundle)
+    replies: dict[str, str] = {}
+    spent = 0
+    if attempts is not None:
+        require(digest(bundle) == permit["capture_sha256"], "Changed source edition.")
+        body = packet["charter"]["body"]
+        require(
+            not capture.documents.keys() & body["catalog"].keys(),
+            "Unmetered page in initial capture.",
+        )
+        replies, spent = ledger(packet, permit, attempts)
+        capture = admit(permit, wire(packet), partial=True)
+        require(
+            all(r == "unavailable" or p in capture.documents for p, r in replies.items()),
+            "Unverified response.",
+        )
     header, *rows = records(before)
     column = permit["column"]
     names = {capture.key, capture.date, column}
@@ -53,6 +78,8 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
             sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000,
             "Join budget exhausted.",
         )
+        if partial:
+            check_catalog(packet, permit, capture, header, facts)
         seen = set()
         decisions = []
         for i, fields in enumerate(rows):
@@ -64,6 +91,67 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
             seen.add(key)
             result = decide(facts, row, int(date), column)
             result.update(row=i, key=key, column=column, day=int(date))
+            if partial:
+                missing = outstanding(packet["charter"]["body"], capture, row)
+                if missing:
+                    # Only for ordering. An observed relationship can narrow the
+                    # possible notices but cannot discharge an unread partition.
+                    values = {k: v for k, v in row.items() if k != column}
+                    _join(
+                        [
+                            f
+                            for f in facts.facts
+                            if f.role == "history"
+                            and column not in f.data
+                            and f.start <= int(date) < f.end
+                        ],
+                        values,
+                        [],
+                    )
+                    paths = []
+                    for clause in facts.facts:
+                        if clause.role != "notices" or not clause.start <= int(date) < clause.end:
+                            continue
+                        if any(values.get(k) and values[k] != v for k, v in clause.where.items()):
+                            continue
+                        channels = clause.data["channels"].split()
+                        if clause.data["mode"] == "unsupported" or any(
+                            c in facts.gaps and c not in facts.absent for c in channels
+                        ):
+                            paths.append(["unresolved"])
+                        else:
+                            paths.append(
+                                sorted({p for c in channels for p in facts.absent.get(c, set())})
+                            )
+                    if result["reason"] in {
+                        "conflicting notices",
+                        "conflicting case decisions",
+                        "conflicting history",
+                        "conflicting calibrations",
+                        "conflicting readings",
+                        "optional entry needs an explicit decision before removal",
+                        "unit differs from notice",
+                        "uncertainty exceeds the permitted tolerance",
+                        "no exact answer at the stated precision",
+                        "need positive scale and rate",
+                    }:
+                        paths = []
+                    result["paths"] = paths
+                    result.update(
+                        action="hold",
+                        new=row[column],
+                        needs=missing,
+                        reason="unread primary partition",
+                        questions={"primary": "missing " + " ".join(missing)},
+                    )
+                elif result["action"] != "hold":
+                    # Check the exclusion witness even if forward discovery missed an alternative.
+                    for ref in set(packet["charter"]["body"]["files"]) - capture.documents.keys():
+                        scope = packet["charter"]["body"]["catalog"][ref]["scope"]
+                        require(
+                            any(row[k] and row[k] != v for k, v in scope.items()),
+                            "Unresolved partition.",
+                        )
             if result["action"] == "repair":
                 required = (
                     "amend" if (i, column) in touched else "replace" if row[column] else "fill"
@@ -84,15 +172,17 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         return decisions
 
     decisions = evaluate()
-    budget = min(permit["queries"], permit["limit"] - len(decode(bundle)["materials"]))
-    queries, outcome = choose(decisions, budget)
-    replies: dict[str, str] = {}
-    if queries:
+    if partial:
+        queries, outcome = list(replies), "recorded attempts"
+    else:
+        budget = min(permit["queries"], permit["limit"] - len(packet["materials"]))
+        queries, outcome = choose(decisions, budget)
+    if queries and not partial:
         augmented, replies = fetch(sources, bundle, queries)
         capture = admit(permit, augmented)
         decisions = evaluate()
     proof: Record = {
-        "version": 1,
+        "version": permit["v"],
         "reader": permit["reader"],
         "edition": permit["edition"],
         "as_of": permit["as_of"],
@@ -117,6 +207,8 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         "inquiries": inquiries(decisions),
         "write": any(d["action"] == "repair" for d in decisions),
     }
+    if partial:
+        proof.update(spent=spent, transcript=digest(wire(attempts)))
     proof["digest"] = digest(wire(proof))
     require(len(wire(proof)) <= 2**20, "Evidence preview exceeds 1 MiB.")
     return proof

@@ -4,6 +4,57 @@ Use [the support index](support.json) with the **Installed safety qualification*
 
 To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), select the automatic run for the target commit or choose **Run workflow** on `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after seven days. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
 
+## Investigate partial dispatch evidence
+
+Use the candidate wheel with the `standing` extra on a disposable hosted
+Ubuntu 24.04 runner. The [example](investigation.py) creates signed synthetic
+materials, uses the installed CLI and checks the CSV from a separate reader.
+
+```bash
+python -I docs/operator/investigation.py
+```
+
+A stale roster says trip 01 belongs in B. The current page for its route
+is unavailable. The first inspection spends one tick, holds trip 01 and
+establishes D for trip 02. The next edition supplies C for 01 and E for
+02. The fill grant cannot amend D. Substituting a new grant after the
+inspection is refused. A fresh edition explicitly permits both changes.
+The example protects a later outside edit, then checks both reversals
+after that editor withdraws the change.
+
+For your own **synthetic** test, follow the [version 2 contract](../../specs/SPEC_dispatch_evidence.md#partial-evidence-under-a-version-2-grant).
+Keep the source directory and the clock under steward control. Supply
+absolute paths. The first command can spend the allowance even if a page
+is missing. The second reconstructs the same plan without a new request.
+
+```bash
+dataforge investigate collect "$target" "$grant" "$sources"
+dataforge investigate verify "$target" "$grant" "$sources"
+```
+
+Save the sealed plan, `investigation_head` and original inputs independently.
+Inspect `search.steps`, `replies` and each key under `decisions`. An unread
+partition can leave a row open. Other rows can still be ready. Use the exact
+verified `digest` when the plan has authorized changes.
+
+```bash
+dataforge investigate apply "$target" "$grant" "$sources" "$digest"
+```
+
+**Apply can replace the CSV.** Under standing permission, `investigate run`
+combines collection and application. The Python equivalents are `collect`,
+`replay`, `apply` and `process` in `dataforge.evidence.inquiry`. Verify the
+reader, keep the transaction ID and head and follow the status and undo
+instructions below. If a request or write is interrupted, preserve the full
+installation and reconcile the attempt before continuing. Never delete a
+reservation or reissue an uncertain write to obtain a fresh allowance.
+
+With the next valid grant, `dataforge investigate profile "$target" "$grant"`
+returns reusable structural preferences from the active receipt chain.
+Supply its saved JSON with `--profile` to collect or run. A short or
+contradictory history can yield no rules. Check the profile's origin and
+withdraw stale copies. It conveys no permissions or business answers.
+
 ## Dispatch evidence v1
 
 Use this experimental path only on synthetic files in an isolated, steward-controlled

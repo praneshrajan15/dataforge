@@ -135,6 +135,11 @@ captures=("$HOME/out/dispatch-inputs.json")
 if [[ -d "$HOME/saved" ]]; then
     captures+=("$HOME/saved/out/dispatch-inputs.json" "$HOME/saved/out/evidence.json")
 fi
+investigation=("$HOME/out/investigation.json")
+if [[ -d "$HOME/saved" ]]; then
+    investigation+=("$HOME/saved/out/investigation.json")
+fi
+python -I "$src/docs/operator/investigation.py" "${investigation[@]}"
 python -I "$src/docs/operator/evidence.py" "${captures[@]}" | tee "$HOME/out/evidence.json"
 pip install -q pytest
 python -I -m pytest --noconftest -q -c /dev/null --import-mode=importlib \

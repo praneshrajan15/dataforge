@@ -33,6 +33,18 @@
   },
   "effects": [
     {
+      "id": "dispatch-inquiry-v2",
+      "status": "experimental",
+      "commands": ["investigate"],
+      "caller": "dataforge.evidence.inquiry with the standing extra",
+      "operator": "dispatch data steward",
+      "authority": "version 2 inspection allowance, exact export, signed partitions and explicit effect classes",
+      "protectedState": "unresolved rows, protected inputs, inquiry allowance, receipt history and outside edits",
+      "reader": "separate CSV reader after the sealed investigation",
+      "recovery": "replay without new reads, evidence status and guarded undo, quarantine uncertain operations",
+      "checks": ["investigation", "test_dispatch_evidence"]
+    },
+    {
       "id": "dispatch-evidence-v1",
       "status": "experimental",
       "commands": ["evidence"],

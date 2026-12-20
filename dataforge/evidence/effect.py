@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -142,15 +143,25 @@ def status(target: Path, txn_id: str) -> dict[str, Any]:
 
 def apply(target: Path, grant: Path, sources: Path, expected: str) -> dict[str, Any]:
     """Reconstruct from trusted inputs and recheck just before the guarded rename."""
+
+    def rebuild(pending: str | None) -> dict[str, Any]:
+        return reconstruct(target, grant, sources, pending=pending)
+
+    return _commit(target, expected, rebuild)
+
+
+def _commit(
+    target: Path, expected: str, rebuild: Callable[[str | None], dict[str, Any]]
+) -> dict[str, Any]:
     root = state(target)
-    proof = plan(target, grant, sources)
+    proof = rebuild(None)
     if proof["digest"] != expected:
         raise ValueError("The evidence plan changed. Review the current decisions.")
     batch = _batch(target, proof)
     txn_id = batch.sha256()
 
     def recheck() -> None:
-        if state(target) != root or reconstruct(target, grant, sources, pending=txn_id) != proof:
+        if state(target) != root or rebuild(txn_id) != proof:
             raise ValueError("Evidence, permission or target changed before replacement.")
 
     try:
