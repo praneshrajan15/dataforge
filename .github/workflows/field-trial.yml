@@ -1,0 +1,65 @@
+name: Paired CSV field trial
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths: [experiments/field_trial/round]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ac7fd5cc93925ea239d25008ba7191fb07097b2c
+          path: prior
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Acquire frozen inputs
+        run: |
+          set -euo pipefail
+          git -C candidate ls-tree HEAD dataforge/evidence experiments/field_trial .github/workflows/field-trial.yml
+          mkdir "$RUNNER_TEMP/prior"
+          git -C prior archive ac7fd5cc93925ea239d25008ba7191fb07097b2c dataforge pyproject.toml README.md LICENSE | tar -x -C "$RUNNER_TEMP/prior"
+          python -m pip download --only-binary=:all: --require-hashes -q -d "$RUNNER_TEMP/house" -r candidate/scripts/ci/qualification/3.12.txt
+      - name: Build two installed editions offline
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 PATH="$PATH" HOME="$RUNNER_TEMP" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
+            bash -euo pipefail <<'STOP'
+          python -VV
+          for project in "$HOME/prior" "$PWD/candidate"; do
+            name=$(basename "$project")
+            python -m venv "/tmp/field-$name"
+            pip="/tmp/field-$name/bin/pip"
+            "$pip" wheel -q --no-deps -w "$HOME/dist-$name" "$project"
+            sha256sum "$HOME/dist-$name"/*.whl
+            "$pip" install -q "$HOME/dist-$name"/*.whl cryptography
+            "$pip" check
+          done
+          STOP
+      - name: Measure isolated procedures against a separate CSV reader
+        run: |
+          set -euo pipefail
+          round=$(cat candidate/experiments/field_trial/round)
+          [[ "$round" = 1 || "$round" = 2 || "$round" = both ]]
+          if [[ "$round" = both ]]; then rounds=(1 2); else rounds=("$round"); fi
+          for family in "${rounds[@]}"; do
+            sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/field-candidate/bin:/usr/bin:/bin \
+              python -IBu candidate/experiments/field_trial/trial.py "$family" "$RUNNER_TEMP/trial-$family.json" "$GITHUB_SHA"
+          done
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: field-trial
+          retention-days: 7
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/trial-*.json

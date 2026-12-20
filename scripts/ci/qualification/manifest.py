@@ -18,7 +18,7 @@ def sha(path):
 
 
 checks = {}
-for suite in ("result", "invoices", "surfaces", "clients"):
+for suite in ("result", "invoices", "surfaces", "clients", "dispatch"):
     cases = ET.parse(out / f"{suite}.xml").findall(".//testcase")
     assert cases and not any(
         case.find(tag) is not None for case in cases for tag in ("skipped", "error", "failure")
@@ -40,8 +40,11 @@ files = (
     "numeric_replay.json",
     "signed.txt",
     "walkthrough",
+    "evidence.json",
+    "dispatch-inputs.json",
     "advisories.json",
     "result.xml",
+    "dispatch.xml",
     "invoices.xml",
     "surfaces.xml",
     "clients.xml",
