@@ -60,7 +60,7 @@ def _history(target: Path, permit: Record) -> tuple[list[Record], list[list[Reco
     """Only confirmed, active local receipts may teach. Rebuild after any undo."""
     previous = permit["previous"]
     history = []
-    episodes = []
+    episodes: list[list[Record]] = []
     newer: set[tuple[int | None, str]] = set()
     while previous:
         txn = previous["txn_id"]

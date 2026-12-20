@@ -46,64 +46,113 @@ def chain_example(folder, saved):
             packet = (saved["captures"] if saved else captures)[name]
         else:
             issuer = desk.public_key().public_bytes_raw().hex()
+
             def page(label, text):
-                return sign(desk, dict(issuer=issuer, reader="Ops", column=field, edition=edition,
-                            recorded=7, name=label, text=text))
-            board = page("Policy", f"From 1 until 9 for lane=A, take {field} from Yard unless appeals.\n"
-                            f"From 1 until 9 for lane=B, {field} is optional unless choices.")
+                return sign(
+                    desk,
+                    dict(
+                        issuer=issuer,
+                        reader="Ops",
+                        column=field,
+                        edition=edition,
+                        recorded=7,
+                        name=label,
+                        text=text,
+                    ),
+                )
+
+            board = page(
+                "Policy",
+                f"From 1 until 9 for lane=A, take {field} from Yard unless appeals.\n"
+                f"From 1 until 9 for lane=B, {field} is optional unless choices.",
+            )
             yard = page("Yard", f"from,until,lane,{field}\n1,{4 if adverse else 9},A,Blue\n")
             reg = f"from,until,id,{field}\n"
             appeals = page("Clerk", "Decisions for appeals\n" + reg + "1,4,01,Red\n")
             finish = 9 if adverse else 5
-            choices = [page("Part"+key, "Decisions for choices\n" + reg +
-                            f"1,{finish},{key},Gold\n") for key in ("02","03")]
+            choices = [
+                page("Part" + key, "Decisions for choices\n" + reg + f"1,{finish},{key},Gold\n")
+                for key in ("02", "03")
+            ]
             pages = [yard, appeals, *choices]
             ids = [digest(encode(doc["body"])) for doc in pages]
-            catalog = {ref:dict(firm=True, cost=1, scope={"lane":"A"} if i==0 else {})
-                       for i,ref in enumerate(ids)}
+            catalog = {
+                ref: dict(firm=True, cost=1, scope={"lane": "A"} if i == 0 else {})
+                for i, ref in enumerate(ids)
+            }
             with target.open(newline="") as stream:
-                protected = [{k:v for k,v in row.items() if k != field} for row in csv.DictReader(stream)]
-            charter = dict(reader="Ops",column=field,edition=edition,as_of=8,anchors=digest(encode(protected)),
-                          catalog=catalog,files=[digest(encode(board["body"])),ids[0]],
-                          text="Identify records by id and date them by day.\n"
-                          f"{issuer} may issue history, notices, decisions through 12.\n"
-                          f"All appeals decisions must be registered here. Through 8 we recorded {ids[1]}.\n"
-                          f"All choices decisions must be registered here. Through 8 we recorded {ids[2]}, {ids[3]}.")
-            packet = dict(pin=root.public_key().public_bytes_raw().hex(), replies=pages,
-                          sources=dict(charter=sign(root,charter), materials=[board]))
+                protected = [
+                    {k: v for k, v in row.items() if k != field} for row in csv.DictReader(stream)
+                ]
+            charter = dict(
+                reader="Ops",
+                column=field,
+                edition=edition,
+                as_of=8,
+                anchors=digest(encode(protected)),
+                catalog=catalog,
+                files=[digest(encode(board["body"])), ids[0]],
+                text="Identify records by id and date them by day.\n"
+                f"{issuer} may issue history, notices, decisions through 12.\n"
+                f"All appeals decisions must be registered here. Through 8 we recorded {ids[1]}.\n"
+                f"All choices decisions must be registered here. Through 8 we recorded {ids[2]}, {ids[3]}.",
+            )
+            packet = dict(
+                pin=root.public_key().public_bytes_raw().hex(),
+                replies=pages,
+                sources=dict(charter=sign(root, charter), materials=[board]),
+            )
         captures[name] = packet
         bundle.write_bytes(encode(packet["sources"]))
         bank = bundle.with_suffix(".replies")
         bank.mkdir(exist_ok=True)
         for doc in packet["replies"]:
-            (bank/(digest(encode(doc["body"]))+".json")).write_bytes(encode(doc))
+            (bank / (digest(encode(doc["body"])) + ".json")).write_bytes(encode(doc))
         allowance = 4 if name.startswith("lesson") else 2
-        grant.write_bytes(encode(dict(v=2, target=str(target), column=field, reader="Ops",
-                            source_sha256=digest(target.read_bytes()),edition=edition,
-                            as_of=8, expires=14, root=packet["pin"], effects=["fill","replace"],
-                            previous=previous, queries=allowance, budget=allowance, limit=8,
-                            available=sorted(packet["sources"]["charter"]["body"]["catalog"]),
-                            capture_sha256=digest(bundle.read_bytes()))))
+        grant.write_bytes(
+            encode(
+                dict(
+                    v=2,
+                    target=str(target),
+                    column=field,
+                    reader="Ops",
+                    source_sha256=digest(target.read_bytes()),
+                    edition=edition,
+                    as_of=8,
+                    expires=14,
+                    root=packet["pin"],
+                    effects=["fill", "replace"],
+                    previous=previous,
+                    queries=allowance,
+                    budget=allowance,
+                    limit=8,
+                    available=sorted(packet["sources"]["charter"]["body"]["catalog"]),
+                    capture_sha256=digest(bundle.read_bytes()),
+                )
+            )
+        )
         grant.with_suffix(".clock").write_bytes(b"8")
         return target, grant, bundle
 
     history = []
     previous = None
     keys = (Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate())
-    for i, column in enumerate(("one","two","three"),1):
+    for i, column in enumerate(("one", "two", "three"), 1):
         args = prepare(folder, f"lesson{i}", i, column, previous, keys)
-        receipt = execute("teach", "investigate","run",*args,"--chains")
+        receipt = execute("teach", "investigate", "run", *args, "--chains")
         plan = receipt["plan"]
         assert receipt["status"] == "applied" and plan["spent"] == 4
         with args[0].open(newline="") as stream:
-            assert [r[column] for r in csv.DictReader(stream)] == ["Blue","NA","NA"]
-        assert sorted((g["total"],g["verified"]) for g in plan["search"]["chains"]["observed"]) == [(1,1),(2,0)]
-        previous = {key:receipt[key] for key in ("txn_id","head")}
+            assert [r[column] for r in csv.DictReader(stream)] == ["Blue", "NA", "NA"]
+        assert sorted(
+            (g["total"], g["verified"]) for g in plan["search"]["chains"]["observed"]
+        ) == [(1, 1), (2, 0)]
+        previous = {key: receipt[key] for key in ("txn_id", "head")}
         history.append(previous)
-    args = prepare(folder, "renew",4,"one",previous,keys)
-    profile = execute("export", "investigate","profile",*args[:2],"--chains")
+    args = prepare(folder, "renew", 4, "one", previous, keys)
+    profile = execute("export", "investigate", "profile", *args[:2], "--chains")
     assert profile["version"] == 2 and len(profile["rules"]) == 1
-    strategy = folder/"rules.json"
+    strategy = folder / "rules.json"
     strategy.write_bytes(encode(profile))
     readers = []
     for adverse in (False, True):
@@ -111,35 +160,44 @@ def chain_example(folder, saved):
         for use in (False, True):
             where = folder / f"consumer-{adverse}-{use}"
             where.mkdir()
-            sample = prepare(where, "shift" if adverse else "new", 1,"one",None,incoming,adverse=adverse)
+            sample = prepare(
+                where, "shift" if adverse else "new", 1, "one", None, incoming, adverse=adverse
+            )
             target = sample[0]
             if use:
-                execute("version", "investigate","collect",*sample,"--profile",strategy,fail=True)
-            opts = ["--profile",strategy] if use else []
-            plan = execute("collect","investigate","collect",*sample,"--chains",*opts)
+                execute(
+                    "version", "investigate", "collect", *sample, "--profile", strategy, fail=True
+                )
+            opts = ["--profile", strategy] if use else []
+            plan = execute("collect", "investigate", "collect", *sample, "--chains", *opts)
             assert target.read_bytes() == original and plan["spent"] == 2
-            assert execute("recheck","investigate","verify",*sample) == plan
+            assert execute("recheck", "investigate", "verify", *sample) == plan
             won = use != adverse
             assert plan["write"] == won
             if won:
-                result = execute("apply", "investigate","apply",*sample,plan["digest"])
+                result = execute("apply", "investigate", "apply", *sample, plan["digest"])
                 assert result["status"] == "applied"
             with target.open(newline="") as stream:
                 rows = list(csv.DictReader(stream))
-            assert [r["serial"] for r in rows] == ["007","008","009"]
-            expected = (["Blue","NA","NA"] if use else ["","Gold","Gold"]) if won else ["","NA","NA"]
+            assert [r["serial"] for r in rows] == ["007", "008", "009"]
+            expected = (
+                (["Blue", "NA", "NA"] if use else ["", "Gold", "Gold"]) if won else ["", "NA", "NA"]
+            )
             assert [r["one"] for r in rows] == expected
             readers.append(digest(target.read_bytes()))
             if won:
-                execute("undo","evidence","undo",target,result["txn_id"],result["head"])
+                execute("undo", "evidence", "undo", target, result["txn_id"], result["head"])
             assert target.read_bytes() == original
     for head in reversed(history):
-        execute("recover", "evidence","undo",args[0],head["txn_id"],head["head"])
+        execute("recover", "evidence", "undo", args[0], head["txn_id"], head["head"])
     assert args[0].read_bytes() == original
-    execute("stale", "investigate","profile",*args[:2],"--chains",fail=True)
-    fresh = prepare(folder,"reset",5,"one",None,keys)
-    assert execute("reset","investigate","profile",*fresh[:2],"--chains") == {"version":2,"rules":[]}
-    return dict(captures=captures,profile=profile,readers=readers)
+    execute("stale", "investigate", "profile", *args[:2], "--chains", fail=True)
+    fresh = prepare(folder, "reset", 5, "one", None, keys)
+    assert execute("reset", "investigate", "profile", *fresh[:2], "--chains") == {
+        "version": 2,
+        "rules": [],
+    }
+    return dict(captures=captures, profile=profile, readers=readers)
 
 
 def main(folder, saved):

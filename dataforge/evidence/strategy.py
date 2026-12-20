@@ -169,9 +169,7 @@ def next_page(
 
     values = estimates if estimates is not None else [1] * len(plan["decisions"])
     rows = [
-        (row, units)
-        for row, units in zip(plan["decisions"], values, strict=True)
-        if feasible(row)
+        (row, units) for row, units in zip(plan["decisions"], values, strict=True) if feasible(row)
     ]
     needs: Counter[frozenset[str]] = Counter()
     for row, units in rows:

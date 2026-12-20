@@ -7,7 +7,7 @@ import sys
 from itertools import combinations
 from pathlib import Path
 
-from dataforge.evidence import inquiry
+from dataforge.evidence import chains, inquiry
 from dataforge.evidence.effect import undo
 from dataforge.evidence.strategy import discover, next_page
 
@@ -52,10 +52,25 @@ def main():
     history = cfg["history"]
     profile = cfg["profile"]
     prior = cfg["local"]
-    if mode == "native":
+    if mode in {"native", "rival"}:
         sys.path.insert(0, str(Path.cwd()))
         import competitor
-    if mode in {"full", "local", "transfer"}:
+        if mode == "rival":
+            import rival
+    review = None
+    initial = []
+    estimates = None
+    if "episodes" in cfg:
+        rules = discover(prior) if mode in {"full","plain","local"} else []
+        if mode == "legacy":
+            rules = discover(history + prior)
+        if mode in {"full", "local", "transfer"}:
+            practice = chains.learn(cfg["episodes"])["rules"] if mode != "local" else []
+            recent = [] if mode == "transfer" else cfg["recent"]
+            review = chains.adapt(recent, practice)
+            if "disable" in cfg:
+                del review["active"][cfg["disable"]]
+    elif mode in {"full", "local", "transfer"}:
         learned = discover(history + prior)
         rules = learned if len(history+prior) >= 10 else profile
     else:
@@ -71,7 +86,15 @@ def main():
         return reply
 
     def choose(allowed, public, plan, active, now):
-        if mode == "native":
+        nonlocal initial, estimates
+        if not tried and (review is not None or mode == "rival"):
+            initial = chains.describe(public, plan)
+            if review is not None:
+                estimates = chains.weights(initial, review["active"])
+        if mode == "rival":
+            ref = rival.choose(allowed, packet, rows, tried, history + prior,
+                               cfg["episodes"] + cfg["recent"], plan, initial)
+        elif mode == "native":
             ref = competitor.choose(allowed, packet, rows, tried, history + prior)
         elif mode == "frequency":
             pool = public["charter"]["body"]["catalog"]
@@ -89,7 +112,7 @@ def main():
         elif mode == "forced":
             ref = next((r for r in cfg["choices"] if r not in tried), None)
         else:
-            return next_page(allowed, public, plan, active, now, disabled=cfg.get("disabled"))
+            return next_page(allowed, public, plan, active, now, disabled=cfg.get("disabled"), estimates=estimates)
         if ref is None:
             return None
         item = public["charter"]["body"]["catalog"][ref]
@@ -101,14 +124,15 @@ def main():
                          conditional=any(len(d.get("paths", ())) > 1 for d in involved))
 
     plan = inquiry._acquire(target, grant, book, profile=rules, select=choose, release=supply)
-    independent = competitor.assess(permit, packet, rows) if mode == "native" else None
+    independent = competitor.assess(permit, packet, rows) if mode in ("native", "rival") else None
     receipt = None
     if plan["write"]:
         receipt = inquiry.apply(target, grant, book, plan["digest"])
         if receipt["status"] != "applied":
             raise ValueError("unconfirmed")
     send("reader", dict(decisions=plan["decisions"], native=independent, search=plan["search"],
-                        spent=plan["spent"], queries=plan["queries"], digest=plan["digest"]))
+                        spent=plan["spent"], queries=plan["queries"], digest=plan["digest"],
+                        adaptation=review, estimated=estimates))
     if input() != "recover":
         raise ValueError("missing independent observation")
     if receipt and undo(target, receipt["txn_id"], receipt["head"])["status"] != "reverted":

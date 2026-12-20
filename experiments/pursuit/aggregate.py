@@ -76,7 +76,8 @@ if __name__=="__main__":
     for i in range(int(expected)):
         data=json.loads((Path(source)/f"business-{i}.json").read_bytes())
         assert data["revision"]==rev and data["number"]==i
-        shared=(data["files"],data["training"]["traces"],data["training"]["profile"])
+        shared=(data["files"],data["training"]["traces"],data["training"]["profile"],
+                data["training"].get("episodes"))
         assert prior is None or prior==shared
         prior=shared
         result=describe(data)
@@ -85,5 +86,7 @@ if __name__=="__main__":
     comparison={m:{s:compare(reports,m,s) for s in ("first_rate","later_rate")}
                 for m in reports[0]["scores"] if m!="full"}
     print("PAIRED",comparison["native"])
+    if "rival" in comparison:
+        print("RIVAL",comparison["rival"])
     Path(output).write_text(json.dumps(dict(revision=rev,comparison=comparison,businesses=reports),
                                       sort_keys=True,indent=2,allow_nan=False)+"\n")

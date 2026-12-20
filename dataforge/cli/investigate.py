@@ -44,11 +44,7 @@ def collect(
     chains: bool = False,
 ) -> None:
     """Spend the permitted inspection allowance without changing the export."""
-    _emit(
-        lambda: inquiry.collect(
-            target, grant, sources, **_rules(profile, chains)
-        )
-    )
+    _emit(lambda: inquiry.collect(target, grant, sources, **_rules(profile, chains)))
 
 
 @investigate_app.command()
@@ -72,8 +68,4 @@ def run(
     chains: bool = False,
 ) -> None:
     """Investigate and apply supported edits under standing authority."""
-    _emit(
-        lambda: inquiry.process(
-            target, grant, sources, **_rules(profile, chains)
-        )
-    )
+    _emit(lambda: inquiry.process(target, grant, sources, **_rules(profile, chains)))

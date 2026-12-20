@@ -93,9 +93,7 @@ def observe(initial: Record, final: Record, signals: list[Signals]) -> Record:
     delivered = {k for k, v in final["replies"].items() if v != "unavailable"}
     groups: dict[Pattern, Record] = {}
     censored = 0
-    for before, after, tests in zip(
-        initial["decisions"], final["decisions"], signals, strict=True
-    ):
+    for before, after, tests in zip(initial["decisions"], final["decisions"], signals, strict=True):
         require(before["key"] == after["key"], "Changed inquiry population.")
         if not before["needs"]:
             continue
@@ -121,7 +119,8 @@ def observe(initial: Record, final: Record, signals: list[Signals]) -> Record:
 
 def validate(rules: Any) -> list[Record]:
     """Accept only short structural predicates and quantized completion rates."""
-    require(isinstance(rules, list) and len(rules) <= 4, "Invalid chain profile.")
+    if not isinstance(rules, list) or len(rules) > 4:
+        raise ValueError("Invalid chain profile.")
     seen = set()
     for rule in rules:
         fields(rule, "when units")
