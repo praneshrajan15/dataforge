@@ -33,6 +33,18 @@
   },
   "effects": [
     {
+      "id": "dispatch-evidence-v1",
+      "status": "experimental",
+      "commands": ["evidence"],
+      "caller": "dataforge.evidence with the standing extra",
+      "operator": "dispatch data steward",
+      "authority": "private grant for an exact CSV, signed edition, permitted effect and prior receipt",
+      "protectedState": "every field outside verified changes, earlier journals and later edits",
+      "reader": "independent CSV reader in the installed walkthrough",
+      "recovery": "evidence status and undo with a verified receipt head, quarantine interrupted operations",
+      "checks": ["evidence", "test_dispatch_evidence"]
+    },
+    {
       "id": "core",
       "status": "qualified",
       "commands": [

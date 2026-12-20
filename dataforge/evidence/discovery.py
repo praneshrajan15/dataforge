@@ -1,0 +1,81 @@
+"""Rebuild a bounded decision for every original key without accepting worker premises."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from dataforge.evidence.authority import (
+    DAY,
+    NAME,
+    Record,
+    admit,
+    digest,
+    mandate,
+    matches,
+    read,
+    require,
+    wire,
+)
+from dataforge.evidence.decision import decide, inquiries
+from dataforge.evidence.documents import index
+from dataforge.evidence.history import ancestry
+from dataforge.transactions.conservation import records
+
+
+def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None = None) -> Record:
+    """Resolve all protected inputs before selecting any edits, including on recheck."""
+    before, policy = read(target), read(grant)
+    permit = mandate(policy, target, before)
+    touched = ancestry(target, permit["previous"], pending=pending, grant=permit)
+    bundle = read(sources)
+    capture = admit(permit, bundle)
+    header, *rows = records(before)
+    column = permit["column"]
+    names = {capture.key, capture.date, column}
+    require(len(names) == 3 and names <= set(header) and all(matches(k, NAME) for k in header),
+            "Invalid identity, date or objective column.")
+    require(0 < len(rows) <= 512 and len(header) <= 64, "Export exceeds supported dimensions or is empty.")
+    facts = index(capture, column, header, permit["as_of"])
+    require(sum(len(f.where) + 1 for f in facts.facts) * len(rows) <= 250000,
+            "Join budget exhausted.")
+    seen = set()
+    decisions = []
+    for i, fields in enumerate(rows):
+        row = dict(zip(header, fields, strict=True))
+        key, date = row[capture.key], row[capture.date]
+        require(key.strip() and key not in seen and matches(date, DAY), "Ambiguous key or date.")
+        seen.add(key)
+        result = decide(facts, row, int(date), column)
+        result.update(row=i, key=key, column=column, day=int(date))
+        if result["action"] == "repair":
+            required = "amend" if (i, column) in touched else "replace" if row[column] else "fill"
+            result["effect"] = required
+            if required not in permit["effects"] or (not result["new"] and "clear" not in permit["effects"]):
+                result.update(action="hold", new=row[column], reason="missing permission for " +
+                              (required if required not in permit["effects"] else "clear"))
+        decisions.append(result)
+    proof: Record = {
+        "version": 1, "reader": permit["reader"], "edition": permit["edition"],
+        "as_of": permit["as_of"], "previous": permit["previous"], "root": permit["root"],
+        "source_sha256": digest(before), "grant_sha256": digest(policy), "sources_sha256": digest(bundle),
+        "column": column, "key_column": capture.key, "date_column": capture.date,
+        "documents": {h: [d["name"], d["issuer"], d["recorded"]] for h, d in capture.documents.items()},
+        "registers": facts.members, "excluded": capture.rejected,
+        "decisions": decisions, "inquiries": inquiries(decisions),
+        "write": any(d["action"] == "repair" for d in decisions),
+    }
+    proof["digest"] = digest(wire(proof))
+    return proof
+
+
+def plan(target: Path, grant: Path, sources: Path) -> Record:
+    """Inspect a synthetic export, trusted standing permission and original materials."""
+    return reconstruct(target, grant, sources)
+
+
+def verify(target: Path, grant: Path, sources: Path, proposal: Record) -> Record:
+    """Reopen all sources and reject any omission, invented path or forged conclusion."""
+    expected = plan(target, grant, sources)
+    if wire(expected) != wire(proposal):
+        raise ValueError("The supplied plan differs from the receiver reconstruction.")
+    return expected

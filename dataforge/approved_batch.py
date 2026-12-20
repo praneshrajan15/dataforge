@@ -24,6 +24,7 @@ from dataforge.transactions.pending import pending_write
 from dataforge.transactions.strict_json import Instruction, decode
 
 _DIGEST = r"^[0-9a-f]{64}$"
+_EVIDENCE_PREFIX = "evidence-v1:"
 
 
 class ApprovedEdit(BaseModel):
@@ -140,6 +141,8 @@ def _read_record(path: Path, batch_id: str) -> tuple[ApprovedBatch, dict[str, ob
 
 def record_approval(batch: ApprovedBatch, confirmation: str, *, state_root: Path) -> str:
     """Save the plan only after the local operator confirms its displayed digest."""
+    if batch.review_id.startswith(_EVIDENCE_PREFIX):
+        raise ValueError("Reserved review ID. Use the evidence workflow.")
     batch_id = batch.sha256()
     if confirmation != batch_id:
         raise ValueError("The confirmation does not match the reviewed digest.")
@@ -283,6 +286,8 @@ def _execute_csv(
                 raise ValueError(f"This batch was {status}, and the CSV has changed since then.")
             return "already_reverted" if undo else "already_applied"
         if undo:
+            if check_source is not None:
+                check_source()
             if current_digest != record.get("after_sha256"):
                 raise ValueError(
                     "The CSV changed after apply. Undo would overwrite a later change."
@@ -293,6 +298,14 @@ def _execute_csv(
             result = base64.b64decode(encoded_before, validate=True)
             if hashlib.sha256(result).hexdigest() != batch.source_sha256:
                 raise ValueError("The recorded CSV snapshot does not match the approval.")
+            intended = _csv_after_edits(
+                result,
+                batch.edits,
+                expected_sha256=batch.source_sha256,
+                preserve_fields=record.get("source_authorization") is not None,
+            )
+            if current != intended:
+                raise ValueError("The current CSV differs from the exact approved edits.")
             record["status"] = "undo_pending"
         else:
             authority = record.get("source_authorization")
@@ -308,8 +321,15 @@ def _execute_csv(
             record["before_bytes"] = base64.b64encode(current).decode("ascii")
             record["after_sha256"] = hashlib.sha256(result).hexdigest()
             record["status"] = "apply_pending"
-        _save_record(path, record)
+
+        def verify_intent() -> None:
+            if _read_record(path, batch.sha256())[1] != record:
+                raise ValueError("Pending approval or recovery bytes changed.")
+            if check_source is not None and not undo:
+                check_source()
+
         try:
+            _save_record(path, record)
             effect = "undo-batch" if undo else "apply-batch"
             with pending_write(
                 target,
@@ -318,19 +338,22 @@ def _execute_csv(
                 current,
                 result,
                 path,
-                precondition=check_source,
+                precondition=verify_intent,
             ):
                 atomic_write_bytes(target, result)
-                if target.read_bytes() != result:
+                observed = target.read_bytes()
+                if observed != result:
                     raise BatchOutcomeUnknownError(
                         "The target readback differs from the journaled result. "
                         "Check batch-status before continuing."
                     )
+                if not undo:
+                    check_csv(current, observed, batch.edits)
                 record["status"] = "reverted" if undo else "applied"
                 _save_record(path, record)
                 if _read_record(path, batch.sha256())[1] != record:
                     raise BatchOutcomeUnknownError("Unable to confirm approval journal readback.")
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             raise BatchOutcomeUnknownError(
                 "CSV operation stopped after recording its intent. Check the target and "
                 "preserve the approval record for reconciliation."
@@ -390,6 +413,8 @@ def execute_approved_batch(
         ):
             raise ValueError("The approved target does not match this invocation.")
         if batch.backend == "csv":
+            if batch.review_id.startswith(_EVIDENCE_PREFIX):
+                raise ValueError("Use the evidence workflow with its original receipt.")
             if not undo and record.get("source_authorization") is not None:
                 raise ValueError("Run reconcile-csv with the operator's source authorization.")
             return _execute_csv(batch, path, record, undo=undo)

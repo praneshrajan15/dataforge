@@ -71,6 +71,23 @@ class Mutant:
 
 MUTANTS: tuple[Mutant, ...] = (
     Mutant(
+        name="dispatch-grant-unchecked-at-rename",
+        target="dataforge/approved_batch.py",
+        old="                precondition=verify_intent,",
+        new="                precondition=None,",
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="a withdrawn grant reaches the reader after the last check",
+    ),
+    Mutant(
+        name="dispatch-substitute-equal-size-register",
+        target="dataforge/evidence/documents.py",
+        old="elif present - expected:",
+        new="elif len(present) > len(expected):",
+        also=(("elif expected - present:", "elif len(expected) > len(present):"),),
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="a different election can close a register with the same count",
+    ),
+    Mutant(
         name="M1-primitive-gate-removed",
         target="dataforge/engine/repair.py",
         old="        enforce_constraint_checkable_only(fixes)\n",

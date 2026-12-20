@@ -132,6 +132,10 @@ pip install -q --report "$HOME/out/host.json" 'dataforge-07[standing]' dataforge
 pip check
 dataforge report autonomous understand --help >/dev/null
 python -I "$src/docs/operator/evidence.py" | tee "$HOME/out/evidence.json"
+pip install -q pytest
+python -I -m pytest --noconftest -q -c /dev/null --import-mode=importlib \
+    "$src/tests/unit/test_dispatch_evidence.py" --junitxml="$HOME/out/dispatch.xml"
+if grep -Eq 'skipped="[1-9]' "$HOME/out/dispatch.xml"; then exit 1; fi
 echo "QUALIFIED standalone and host"
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done

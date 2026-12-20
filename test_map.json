@@ -96,9 +96,45 @@
     "dataforge/reports/series.py",
     "dataforge/reports/stage.py"
   ],
+  "dataforge/evidence/authority.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/decision.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/discovery.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/documents.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/effect.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/history.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/cli/evidence.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
   "dataforge/approved_batch.py": {
     "direct_tests": [
       "tests/integration/test_approved_batch.py",
+      "tests/unit/test_dispatch_evidence.py",
       "tests/integration/test_invoice_reconciliation.py",
       "tests/integration/test_invoice_proof.py"
     ]
