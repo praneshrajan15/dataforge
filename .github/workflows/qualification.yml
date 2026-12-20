@@ -62,6 +62,22 @@ jobs:
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
             bash scripts/ci/qualification/install.sh
+      - name: Preserve failed offline observations
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: failed-blank-${{ matrix.python }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/out/blank.seed
+            ${{ runner.temp }}/out/blank.json
+            ${{ runner.temp }}/out/transfer.json
+            ${{ runner.temp }}/out/numeric.json
+            ${{ runner.temp }}/out/authority.json
+            ${{ runner.temp }}/out/replay.json
+            ${{ runner.temp }}/out/transfer_replay.json
+            ${{ runner.temp }}/out/numeric_replay.json
       - name: Verify signed correction at physical readers
         if: "!cancelled()"
         run: |
@@ -87,6 +103,14 @@ jobs:
             ${{ runner.temp }}/dist/*.tar.gz
             ${{ runner.temp }}/dist/manifest.sha256
             ${{ runner.temp }}/out/observed
+            ${{ runner.temp }}/out/blank.seed
+            ${{ runner.temp }}/out/blank.json
+            ${{ runner.temp }}/out/transfer.json
+            ${{ runner.temp }}/out/numeric.json
+            ${{ runner.temp }}/out/authority.json
+            ${{ runner.temp }}/out/replay.json
+            ${{ runner.temp }}/out/transfer_replay.json
+            ${{ runner.temp }}/out/numeric_replay.json
             ${{ runner.temp }}/out/walkthrough
             ${{ runner.temp }}/out/signed.txt
             ${{ runner.temp }}/out/manifest.json
@@ -141,4 +165,7 @@ jobs:
             bash scripts/ci/qualification/incident.sh
           cmp "$RUNNER_TEMP/saved/out/observed" /tmp/report-lab/observed
           cmp "$RUNNER_TEMP/saved/out/walkthrough" "$RUNNER_TEMP/out/walkthrough"
+          for record in blank transfer numeric authority replay transfer_replay numeric_replay; do
+            cmp "$RUNNER_TEMP/saved/out/$record.json" "$RUNNER_TEMP/out/$record.json"
+          done
           echo "RESTORED all observed claims match"

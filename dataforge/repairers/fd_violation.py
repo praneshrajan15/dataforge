@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
 from dataforge.detectors.base import FunctionalDependency, Issue, Schema
+from dataforge.detectors.missing_value import is_missing
 from dataforge.fd_index import DeterminantGroupIndex
 from dataforge.repairers.base import ProposedFix, ProvenanceLiteral, RetryContext
 from dataforge.table import TableLike, cell_value, column_names, row_count
@@ -146,6 +147,11 @@ class FDViolationRepairer:
                         return self._build_fix(issue, old_val, ref_val, "deterministic")
                     return None
 
+        # Majority voting on a conflicted group cannot justify filling a blank
+        # or rewriting a possible code such as NA.
+        if is_missing(cell_value(df, issue.row, issue.column)):
+            return None
+
         applicable: list[tuple[FunctionalDependency, list[dict[str, str]], Counter[str]]] = []
         for fd in schema.functional_dependencies:
             if fd.dependent != issue.column:
@@ -199,7 +205,7 @@ class FDViolationRepairer:
             # disagrees is how a clean cell gets overwritten -- measured at +45 corruptions on
             # hospital's shipped_accept_all arm (116 -> 161) when this returned instead of
             # falling through. So agreement with the current value ends the search.
-            if candidate_value == old_value:
+            if is_missing(candidate_value) or candidate_value == old_value:
                 return None
             # A value the VERIFIER refused is a different matter: the search should continue
             # to the next dependency's answer. Without this the engine's three-attempt loop

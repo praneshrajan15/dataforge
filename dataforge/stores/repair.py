@@ -19,6 +19,7 @@ from dataforge.engine.repair import (
     partition_auto_apply,
     propose_repairs,
     verify_and_apply,
+    verify_retained_batch,
 )
 from dataforge.repairers.base import ProposedFix, ProvenanceLiteral
 from dataforge.safety.disposition import evaluate_batch_disposition
@@ -121,6 +122,7 @@ def run_table_store_repair(
         confirm_escalations=confirm_escalations,
         interactive=False,
         verification_schema=verification_schema,
+        blank_basis=(table, schema),
     )
     # One shared disposition, and the context is actually passed. Until 2026-09-09 this line
     # read ``SafetyFilter().evaluate_batch(accepted_fixes)`` with no context, so
@@ -145,6 +147,15 @@ def run_table_store_repair(
         allow_unproven_autoapply=allow_unproven_autoapply,
     )
     held_fixes = [*batch_held_fixes, *calibration_held, *plausibility_held]
+    if schema is not None and any(
+        item.fix.detector_id == "missing_value" for item in accepted_fixes
+    ):
+        checked, failures = verify_retained_batch(table, schema, accepted_fixes, governing=schema)
+        for item in accepted_fixes:
+            failure = failures.get((item.fix.row, item.fix.column))
+            if failure is not None:
+                held_fixes.append(item.model_copy(update={"reason": failure.reason}))
+        accepted_fixes = checked
     plan = store.build_patch_plan(
         accepted_fixes,
         schema=schema,

@@ -48,6 +48,9 @@
       "checks": [
         "test_boundary",
         "test_engine_repair",
+        "test_evidence_blanks",
+        "test_numeric_roles",
+        "blank_authority",
         "test_verify_and_apply",
         "test_conservation",
         "installed_csv_delivery"

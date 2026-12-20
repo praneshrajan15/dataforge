@@ -31,6 +31,7 @@ from dataforge.calibration import (
 from dataforge.calibration_map import CalibrationMap
 from dataforge.detectors import run_all_detectors
 from dataforge.detectors.base import Issue, Schema
+from dataforge.detectors.missing_value import is_missing
 from dataforge.domain.premise import authoritative_columns, weak_only_authority_columns
 from dataforge.domain.vocabulary import (
     CALIBRATED_PROVENANCE,
@@ -42,10 +43,13 @@ from dataforge.domain.vocabulary import (
 from dataforge.domain.vocabulary import (
     verification_strength_for as _domain_verification_strength_for,
 )
+from dataforge.fd_index import DeterminantGroupIndex
 from dataforge.observability import repair_stage_span
 from dataforge.repair_contract import CONTRACT_VERSION
 from dataforge.repairers import build_repairers
 from dataforge.repairers.base import ProposedFix, RepairAttempt, RetryContext
+from dataforge.repairers.blank_evidence import discover_peer_evidence
+from dataforge.repairers.missing_value import MissingValueRepairer
 from dataforge.safety import (
     SafetyContext,
     SafetyFilter,
@@ -890,6 +894,7 @@ def propose_repairs(
     interactive: bool,
     escalation_resolver: EscalationResolver | None = None,
     verification_schema: Schema | None = None,
+    blank_basis: tuple[TableLike, Schema | None] | None = None,
     require_independent_agreement: bool = True,
     allow_entity_consensus: bool = False,
     corrector_pool_constrained: bool = False,
@@ -956,8 +961,23 @@ def propose_repairs(
 
         accepted = False
         retry_context = RetryContext(issue=issue)
+        proposal_df, proposal_schema = working_df, schema
+        if blank_basis is not None:
+            original, governing = blank_basis
+            if issue.issue_type == "missing_value":
+                # No self-training on earlier candidates or substitution of
+                # a reviewed dependency for a different declared one.
+                proposal_df, proposal_schema = original, governing
+            elif (
+                issue.issue_type == "fd_violation"
+                and governing is not None
+                and any(fd.dependent == issue.column for fd in governing.functional_dependencies)
+            ):
+                proposal_schema = governing
         for attempt_number in range(1, 4):
-            candidate = repairer.propose(issue, working_df, schema, retry_context=retry_context)
+            candidate = repairer.propose(
+                issue, proposal_df, proposal_schema, retry_context=retry_context
+            )
             if candidate is None:
                 # A repairer that abstains AFTER a real failure must not erase why. The
                 # summary block below only rewrites a trailing attempt whose status is not
@@ -1097,7 +1117,12 @@ def propose_repairs(
             if not attempts or attempts[-1].status == "accepted":
                 continue
             for attempt in attempts:
-                if attempt.fix is not None and attempt.fix.provenance == "deterministic":
+                if (
+                    attempt.fix is not None
+                    and attempt.fix.provenance == "deterministic"
+                    and safety_filter.evaluate(attempt.fix, schema, safety_context).verdict
+                    == SafetyVerdict.ALLOW
+                ):
                     key = (attempt.fix.fix.column, attempt.fix.fix.new_value)
                     coupled_by_key.setdefault(key, []).append((idx, attempt.fix))
                     break
@@ -1539,6 +1564,200 @@ def _suggestion_candidates(
         )
         for fix in fixes
     ]
+
+
+def _unsupported_fills(
+    df: TableLike, governing: Schema | None, fixes: list[ProposedFix]
+) -> dict[tuple[int, str], VerificationResult]:
+    """Require an original donor that still belongs to the recipient's group.
+
+    Consistency alone can become vacuous when an edit moves the last witness
+    away. Never let a repaired key or another fill supply that witness.
+    """
+    fills = [
+        item.fix
+        for item in fixes
+        if item.provenance == "deterministic" and item.fix.detector_id == "missing_value"
+    ]
+    if not fills:
+        return {}
+    changed = {(item.fix.row, item.fix.column) for item in fixes}
+    columns = set(column_names(df))
+    dependencies = governing.functional_dependencies if governing is not None else ()
+    index = DeterminantGroupIndex()
+    rejected: dict[tuple[int, str], VerificationResult] = {}
+    for fix in fills:
+        for fd in dependencies:
+            if fd.dependent != fix.column or not columns.issuperset(fd.determinant):
+                continue
+            if any(
+                (fix.row, col) in changed or is_missing(cell_value(df, fix.row, col))
+                for col in fd.determinant
+            ):
+                continue
+            relevant = (*fd.determinant, fix.column)
+            if any(
+                cell_value(df, row, fix.column) == fix.new_value
+                and all((row, col) not in changed for col in relevant)
+                for row in index.rows_for_row(df, fd.determinant, fix.row)
+            ):
+                break
+        else:
+            rejected[fix.row, fix.column] = VerificationResult(
+                verdict=VerificationVerdict.REJECT,
+                reason="No unchanged witness remains for the proposed blank fill.",
+            )
+    return rejected
+
+
+def verify_retained_batch(
+    df: TableLike,
+    schema: Schema,
+    accepted: list[ProposedFix],
+    *,
+    governing: Schema | None,
+    independent: bool = True,
+) -> tuple[list[ProposedFix], dict[tuple[int, str], VerificationResult]]:
+    """Prove exactly the retained patch against the immutable input.
+
+    A calibration or premise hold may remove the very edit that made another
+    proposal consistent. A rejected batch is rebuilt in acceptance order.
+    Each surviving prefix must pass with every held cell at its original value.
+    """
+    rejected = _unsupported_fills(df, governing, accepted)
+    eligible = [f for f in accepted if (f.fix.row, f.fix.column) not in rejected]
+    if not eligible:
+        return [], rejected
+
+    def check(items: list[ProposedFix]) -> VerificationResult:
+        if independent:
+            result = differential_verify(df, items, schema)
+            return VerificationResult(
+                verdict=result.verdict, reason=result.reason, unsat_core=result.unsat_core
+            )
+        return SMTVerifier().verify(df, items, schema)
+
+    whole = check(eligible)
+    if whole.verdict == VerificationVerdict.ACCEPT:
+        return eligible, rejected
+    kept: list[ProposedFix] = []
+    for item in eligible:
+        verdict = whole if len(eligible) == 1 else check([*kept, item])
+        if verdict.verdict == VerificationVerdict.ACCEPT:
+            kept.append(item)
+        else:
+            rejected[item.fix.row, item.fix.column] = verdict
+    return kept, rejected
+
+
+def _record_final_failures(
+    attempts: list[list[RepairAttempt]], rejected: dict[tuple[int, str], VerificationResult]
+) -> None:
+    """Keep explanations for final refusals in the same per-issue trace."""
+    for group in attempts:
+        if not group or group[-1].status != "accepted":
+            continue
+        issue = group[-1].issue
+        failure = rejected.get((issue.row, issue.column))
+        if failure is not None:
+            group[-1] = group[-1].model_copy(
+                update={
+                    "status": "attempted_not_fixed",
+                    "reason": f"Final patch failed on the original snapshot. {failure.reason}",
+                    "unsat_core": failure.unsat_core,
+                }
+            )
+
+
+def _recover_peer_blanks(
+    original: TableLike,
+    declared: Schema,
+    effective: Schema,
+    attempts: list[list[RepairAttempt]],
+    accepted: list[ProposedFix],
+    context: SafetyContext,
+) -> None:
+    """Check coupled blank fills against one original snapshot and the final write set.
+
+    A second blank with the same determinant falsifies a one-cell trial. Both
+    proposals must be derivable without using the other. Never revive a denied,
+    escalated, untrusted or merely reviewed candidate.
+    """
+    if any(item.fix.detector_id != "missing_value" for item in accepted):
+        return
+    safety = SafetyFilter()
+    groups: dict[tuple[str, tuple[str, ...], tuple[str, ...]], list[int]] = {}
+    columns = set(column_names(original))
+    for index, group in enumerate(attempts):
+        if not group or group[-1].status != "attempted_not_fixed":
+            continue
+        attempt = group[-1]
+        item = attempt.fix
+        if (
+            item is None
+            or item.provenance != "deterministic"
+            or item.fix.detector_id != "missing_value"
+            or item.fix.old_value != ""
+            or safety.evaluate(item, effective, context).verdict != SafetyVerdict.ALLOW
+            or MissingValueRepairer().propose(attempt.issue, original, declared) != item
+        ):
+            continue
+        for fd in declared.functional_dependencies:
+            if fd.dependent != item.fix.column or not columns.issuperset(fd.determinant):
+                continue
+            key = tuple(cell_value(original, item.fix.row, col) for col in fd.determinant)
+            groups.setdefault((item.fix.column, fd.determinant, key), []).append(index)
+
+    for indices in groups.values():
+        pending = [i for i in dict.fromkeys(indices) if attempts[i][-1].status != "accepted"]
+        if len(pending) < 2:
+            continue
+        peers = [fix for i in pending if (fix := attempts[i][-1].fix) is not None]
+        checked = differential_verify(original, [*accepted, *peers], effective)
+        if checked.verdict != VerificationVerdict.ACCEPT:
+            continue
+        accepted.extend(peers)
+        for i in pending:
+            attempts[i][-1] = attempts[i][-1].model_copy(
+                update={
+                    "status": "accepted",
+                    "reason": "Both verifiers accepted the declared group on the original table.",
+                    "unsat_core": (),
+                }
+            )
+
+
+def _peer_suggestions(
+    df: TableLike, issues: list[Issue], attempt_groups: list[list[RepairAttempt]]
+) -> list[CandidateRepair]:
+    """Annotate abstentions without introducing proposals into the write pipeline."""
+    evidence = discover_peer_evidence(df, issues)
+    suggestions: list[CandidateRepair] = []
+    for idx, issue in enumerate(issues):
+        finding = evidence.get((issue.row, issue.column))
+        attempts = attempt_groups[idx]
+        if finding is None or not attempts or any(a.fix is not None for a in attempts):
+            continue
+        if finding.value is None:
+            attempts[-1] = attempts[-1].model_copy(update={"reason": finding.reason})
+            continue
+        attempt_groups[idx] = []
+        suggestions.append(
+            CandidateRepair(
+                row=issue.row,
+                column=issue.column,
+                old_value=cell_value(df, issue.row, issue.column),
+                new_value=finding.value,
+                detector_id=issue.issue_type,
+                reason=finding.reason,
+                confidence=0.0,  # No calibrated probability of correctness.
+                provenance="entity_consensus",
+                verifier_reason="Only observed in this snapshot. A governing rule is required.",
+                review_reason="inferred_fd_not_declared",
+                verification_strength="plausibility_only",
+            )
+        )
+    return suggestions
 
 
 def _detection_only_suggestions(issues: list[Issue]) -> list[CandidateRepair]:
@@ -2014,6 +2233,12 @@ def run_repair_pipeline(
     # authoritative schema exists. Never drives repairs or raises issues; only
     # gates LLM-originated values in propose_repairs.
     verification_schema = infer_verification_schema(df) if effective_schema is None else None
+    governing_schema = (
+        effective_schema
+        if request.mined_constraints_grant_write_authority
+        and not request.require_declared_fds_for_autoapply
+        else declared_repair_schema
+    )
     with repair_stage_span("propose", issue_count=len(issues)):
         accepted_fixes, attempt_groups = propose_repairs(
             issues,
@@ -2027,6 +2252,7 @@ def run_repair_pipeline(
             confirm_escalations=request.confirm_escalations,
             interactive=request.interactive,
             verification_schema=verification_schema,
+            blank_basis=(df, governing_schema),
             require_independent_agreement=request.require_independent_agreement,
             allow_entity_consensus=request.allow_entity_consensus,
             corrector_pool_constrained=request.corrector_pool_constrained,
@@ -2142,6 +2368,33 @@ def run_repair_pipeline(
         allow_unproven_autoapply=request.allow_unproven_autoapply,
         calibration_map_by_class=request.calibration_map_by_class,
     )
+    if (
+        declared_repair_schema is not None
+        and effective_schema is not None
+        and request.require_independent_agreement
+        and request.gazetteer is None
+    ):
+        _recover_peer_blanks(
+            df,
+            declared_repair_schema,
+            effective_schema,
+            attempt_groups,
+            accepted_fixes,
+            SafetyContext(
+                allow_pii=request.allow_pii,
+                confirm_pii=request.confirm_pii,
+                confirm_escalations=request.confirm_escalations,
+            ),
+        )
+    if effective_schema is not None:
+        accepted_fixes, rejected = verify_retained_batch(
+            df,
+            effective_schema,
+            accepted_fixes,
+            governing=governing_schema,
+            independent=request.require_independent_agreement,
+        )
+        _record_final_failures(attempt_groups, rejected)
     escalated_suggestions = _escalated_llm_suggestions(attempt_groups)
 
     with repair_stage_span("safety_gate", fixes_count=len(accepted_fixes)):
@@ -2154,6 +2407,11 @@ def run_repair_pipeline(
             reason=batch_disposition.reason,
             rule_ids=batch_disposition.rule_ids,
         )
+    peer_suggestions = (
+        _peer_suggestions(df, issues, attempt_groups)
+        if effective_schema is None and request.fd_detection_source == "accepted"
+        else []
+    )
     failures = _failed_attempts(attempt_groups)
     transaction: RepairTransaction | None = None
     txn_id: str | None = None
@@ -2297,6 +2555,7 @@ def run_repair_pipeline(
             ),
         )
         + _detection_only_suggestions(issues)
+        + peer_suggestions
         + _suggestion_candidates(
             batch_held,
             review_reason=batch_held_reason,

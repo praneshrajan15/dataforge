@@ -41,10 +41,15 @@ The detector is **pure**: no LLM calls, no I/O, no side effects.
 from __future__ import annotations
 
 import math
+import re
+from collections import Counter
+from decimal import Decimal
+from fractions import Fraction
+from itertools import combinations
 from statistics import median
 
 from dataforge.detectors.base import Issue, Schema, Severity
-from dataforge.table import TableLike, column_names, column_values
+from dataforge.table import TableLike, column_names, column_values, row_count
 
 # Minimum non-null numeric values required for meaningful statistics.
 #
@@ -126,6 +131,182 @@ def _try_float(value: object) -> float | None:
         return None
 
 
+def _identifier_like(name: str, parsed: list[tuple[int, float, str]]) -> bool:
+    """Recognize integral codes and unique dense progressions in any row order."""
+    if re.search(r"(?:^|[\W_])(?:id|identifier|serial|uuid|sku|zip|postcode|code)$", name, re.I):
+        return True
+    if not all(raw.strip().isascii() and raw.strip().isdigit() for _, _, raw in parsed):
+        return False
+    # Fixed-width padding is part of a code. Avoid converting arbitrarily
+    # long integers or collapsing distinct identifiers through float rounding.
+    if any(len(raw.strip()) > 128 for _, _, raw in parsed):
+        return True
+    if len({len(raw.strip()) for _, _, raw in parsed}) == 1 and any(
+        raw.strip().startswith("0") and len(raw.strip()) > 1 for _, _, raw in parsed
+    ):
+        return True
+    numbers = {int(raw) for _, _, raw in parsed}
+    if len(numbers) != len(parsed):
+        return False
+    low = min(numbers)
+    step = 0
+    for number in numbers:
+        step = math.gcd(step, number - low)
+    # A range with holes is still code-like when more positions along
+    # its exact integer progression are occupied than missing.
+    positions = (max(numbers) - low) // step + 1
+    return len(numbers) > positions - len(numbers)
+
+
+def _shifted_text(raw: str, power: int) -> str | None:
+    """Move the decimal point without rounding or dropping the original scale."""
+    number = Decimal(raw.strip())
+    sign, digits, exponent = number.as_tuple()
+    if not isinstance(exponent, int) or abs(exponent) > 1024:
+        return None
+    shifted = Decimal((sign, digits, exponent - power))
+    whole, _, fraction = format(shifted, "f").partition(".")
+    places = max(0, -exponent)
+    tail = fraction.rstrip("0").ljust(places, "0")
+    return f"{whole}.{tail}" if tail else whole
+
+
+def _number(value: object) -> Fraction | None:
+    """Read fixed-point values exactly, with no float or exponent expansion."""
+    raw = str(value).strip()
+    if len(raw) > 64 or not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", raw):
+        return None
+    return Fraction(raw)
+
+
+# Limit additional pair and triple searches independently of the basic detector.
+_MAX_RELATION_VISITS = 2_000_000
+
+
+def _preserved_products(
+    numeric: dict[str, list[Fraction | None]], issues: list[Issue], size: int
+) -> set[tuple[int, str]]:
+    """Test varying factors on unflagged rows before challenging a proposed shift."""
+    width = len(numeric)
+    if width < 3 or size * width**3 > _MAX_RELATION_VISITS:
+        return set()
+    explained: set[tuple[int, str]] = set()
+    by_column: dict[str, list[Issue]] = {}
+    for issue in issues:
+        by_column.setdefault(issue.column, []).append(issue)
+    for triple in combinations(numeric, 3):
+        flagged = [item for name in triple for item in by_column.get(name, [])]
+        if not flagged:
+            continue
+        held_out = {i.row for i in flagged}
+        for output in triple:
+            first, second = (col for col in triple if col != output)
+            left, right, result = numeric[first], numeric[second], numeric[output]
+            # Unit conversion is part of the hypothesis. All unaffected rows
+            # must imply exactly the same ratio even when the factors vary.
+            scale: Fraction | None = None
+            factors: set[Fraction] = set()
+            rates: set[Fraction] = set()
+            for index in range(size):
+                if index in held_out:
+                    continue
+                x, y, z = left[index], right[index], result[index]
+                if not x or not y or not z:
+                    break
+                if scale is None:
+                    scale = z / (x * y)
+                if scale * x * y != z:
+                    break
+                factors.add(x)
+                rates.add(y)
+            else:
+                if scale is None or len(factors) < 2 or len(rates) < 2:
+                    continue
+                for issue in flagged:
+                    row = issue.row
+                    a, b = left[row], right[row]
+                    if a and b and scale * a * b == result[row]:
+                        explained.add((row, issue.column))
+    return explained
+
+
+def _rate_exceptions(
+    left: list[Fraction | None],
+    right: list[Fraction | None],
+    candidates: dict[int, Issue],
+    others: set[int],
+) -> set[int]:
+    """Veto an isolated change when two flagged quantities move together.
+
+    Estimate the range of positive rates without either column's flagged
+    rows. A one-field edit that alone leaves this range is ambiguous.
+    """
+    joint = candidates.keys() & others
+    if not joint:
+        return set()
+    rates: set[Fraction] = set()
+    for i, (x, y) in enumerate(zip(left, right, strict=True)):
+        if i in candidates or i in others:
+            continue
+        if not x or not y or x < 0 or y < 0:
+            return set()
+        rates.add(x / y)
+    if len(rates) < 2:
+        return set()
+    low, high = min(rates), max(rates)
+    protected: set[int] = set()
+    for i in joint:
+        a, b = left[i], right[i]
+        expected = _number(candidates[i].expected)
+        if not a or not b or not expected:
+            continue
+        if low <= a / b <= high and not low <= expected / b <= high:
+            protected.add(i)
+    return protected
+
+
+def _shared_scale(df: TableLike, issues: list[Issue], protected: set[str]) -> set[tuple[int, str]]:
+    """Find scale changes that preserve an observed rate between two fields.
+
+    Repeated prices for a unit quantity can explain a bulk transaction.
+    Altering just one coordinate would destroy that relation. This is
+    counterevidence to the shift, never a rule for calculating a price.
+    """
+    if not issues:
+        return set()
+    subjects = {issue.column for issue in issues}
+    columns = [name for name in column_names(df) if name not in protected]
+    # Bound pair scans before allocating numeric vectors. Outside this
+    # envelope retain the original distributional review signal.
+    visits = len(subjects) * len(columns) * row_count(df)
+    if len(columns) < 2 or visits > _MAX_RELATION_VISITS:
+        return set()
+    numeric: dict[str, list[Fraction | None]] = {}
+    for name in columns:
+        values = [_number(v) for v in column_values(df, name)]
+        if any(values):
+            numeric[name] = values
+    explained = _preserved_products(numeric, issues, row_count(df))
+    scales = [Fraction(10) ** k for k in _SHIFT_POWERS]
+    flagged: dict[str, dict[int, Issue]] = {}
+    for issue in issues:
+        flagged.setdefault(issue.column, {})[issue.row] = issue
+    for subject in subjects.intersection(numeric):
+        rows = flagged[subject]
+        for other, values in numeric.items():
+            if other == subject:
+                continue
+            if other in flagged:
+                guarded = _rate_exceptions(numeric[subject], values, rows, set(flagged[other]))
+                explained.update((i, subject) for i in guarded)
+            pairs = Counter(zip(numeric[subject], values, strict=True))
+            for index in rows:
+                x, y = numeric[subject][index], values[index]
+                if x and y and any(pairs[x * k, y * k] >= 2 for k in scales):
+                    explained.add((index, subject))
+    return explained
+
+
 class DecimalShiftDetector:
     """Detects values that are power-of-10 multiples of the column distribution.
 
@@ -151,7 +332,7 @@ class DecimalShiftDetector:
 
         Args:
             df: The input DataFrame to analyze.
-            schema: Optional declared schema (unused by this detector).
+            schema: Declared identity and relationship columns are protected.
 
         Returns:
             A list of Issue objects for values that appear to be shifted
@@ -159,11 +340,18 @@ class DecimalShiftDetector:
         """
         issues: list[Issue] = []
 
+        protected: set[str] = set()
+        if schema is not None:
+            protected.update(schema.primary_key_columns | schema.unique_columns)
+            protected.update(rule.column for rule in schema.relationships)
         for col_name in column_names(df):
+            if col_name in protected:
+                continue
             col_issues = self._check_column(df, str(col_name))
             issues.extend(col_issues)
 
-        return issues
+        explained = _shared_scale(df, issues, protected)
+        return [i for i in issues if (i.row, i.column) not in explained]
 
     def _check_column(self, df: TableLike, col_name: str) -> list[Issue]:
         """Check a single column for decimal-shift outliers.
@@ -179,10 +367,10 @@ class DecimalShiftDetector:
         parsed: list[tuple[int, float, str]] = []
         for row_idx, val in enumerate(column_values(df, col_name)):
             fval = _try_float(val)
-            if fval is not None:
+            if fval is not None and math.isfinite(fval):
                 parsed.append((row_idx, fval, str(val)))
 
-        if len(parsed) < _MIN_COLUMN_SIZE:
+        if len(parsed) < _MIN_COLUMN_SIZE or _identifier_like(col_name, parsed):
             return []
 
         center = float(median([v for _, v, _ in parsed]))
@@ -224,7 +412,9 @@ class DecimalShiftDetector:
 
             if best_power is not None:
                 correction_factor = 10.0**best_power
-                expected_val = fval / correction_factor
+                replacement = _shifted_text(str_val, best_power)
+                if replacement is None:
+                    continue
 
                 # Confidence: closer to exact power → higher confidence.
                 confidence = round(min(0.95, max(0.70, 1.0 - best_distance * 2.0)), 2)
@@ -249,7 +439,7 @@ class DecimalShiftDetector:
                         issue_type="decimal_shift",
                         severity=Severity.REVIEW,
                         confidence=confidence,
-                        expected=f"{expected_val:g}",
+                        expected=replacement,
                         actual=str_val.strip(),
                         reason=reason,
                     )

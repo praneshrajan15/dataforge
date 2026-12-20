@@ -38,7 +38,7 @@ cp "$src/tests/unit/test_transaction_audit.py" .
 cp "$src/tests/unit/test_duckdb_revert_integrity.py" .
 cp "$src"/tests/integration/test_{approved_batch,external_agent_guardrail,guardrail_attestation}.py .
 cp "$src/tests/support/tables.py" tests/support/
-cp "$src"/tests/unit/test_{verify_and_apply,cli_verify_apply,cli_repair,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
+cp "$src"/tests/unit/test_{evidence_blanks,verify_and_apply,cli_verify_apply,cli_repair,legacy_journal_revert,transactions,engine_repair,conservation,snapshot_recoverable_gate}.py .
 pids=()
 for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals dataforge-07-agent-patterns; do
     (
@@ -53,15 +53,43 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
     esac
     if [[ $edition == dataforge-07 ]]; then
         dataforge15 --help >/dev/null
+        if [[ -d "$HOME/saved" ]]; then
+            cp "$HOME/saved/out/blank.seed" "$HOME/out/blank.seed"
+        else
+            python -I -c 'import secrets; print(secrets.randbits(64))' > "$HOME/out/blank.seed"
+        fi
+        printf 'Installed blank challenge seed %s\n' "$(cat "$HOME/out/blank.seed")"
+        failed=0
+        seed=$(cat "$HOME/out/blank.seed")
+        python -I "$q/blank_challenge.py" "$seed" "$HOME/out/blank.json" || failed=1
+        python -I "$q/blank_transfer.py" "$seed" "$HOME/out/transfer.json" || failed=1
+        python -I "$q/numeric_transfer.py" "$seed" "$HOME/out/numeric.json" || failed=1
+        python -I "$q/blank_authority.py" "$seed" "$HOME/out/authority.json" || failed=1
+        # Rerun the first two historical draws separately from fresh evidence.
+        if [[ $(python -I -c 'import sys; print(sys.version_info.minor)') == 12 ]]; then
+            replay=16697916358299325996
+            transfer=9390535799971492979
+            numeric=5428570719217831942
+        else
+            replay=10107243949439930094
+            transfer=11494564323591077596
+            numeric=1882853495723477354
+        fi
+        echo "REPLAY original challenge $replay"
+        python -I "$q/blank_challenge.py" "$replay" "$HOME/out/replay.json" || failed=1
+        python -I "$q/blank_transfer.py" "$transfer" "$HOME/out/transfer_replay.json" || failed=1
+        python -I "$q/numeric_transfer.py" "$numeric" "$HOME/out/numeric_replay.json" || failed=1
         python -I "$src/docs/operator/walkthrough.py" | tee "$HOME/out/walkthrough"
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow duckdb
+        python -I -m pytest -q -s "$src/tests/unit/test_numeric_roles.py" --noconftest -c /dev/null --import-mode=importlib
         python -I -m pytest -q test_*.py --junitxml="$HOME/out/result.xml"
         python -I -c 'import pytest,sys; sys.path.insert(0, "."); sys.exit(pytest.main(sys.argv[1:]))' \
             -c /dev/null --noconftest --import-mode=importlib -q "$src/tests/integration/test_surface_uniformity.py" \
             --junitxml="$HOME/out/surfaces.xml"
         if grep -Eq 'skipped="[1-9]' "$HOME/out/surfaces.xml"; then exit 1; fi
         if grep -Eq 'skipped="[1-9]' "$HOME/out/result.xml"; then exit 1; fi
+        exit "$failed"
     else
         if [[ $edition == dataforge-07-dbt ]]; then
             python -I -c 'from importlib.util import find_spec; assert find_spec("sqlparse") is find_spec("dbt") is None'

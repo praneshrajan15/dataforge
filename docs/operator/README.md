@@ -4,6 +4,25 @@ Use [the support index](support.json) with the **Installed safety qualification*
 
 To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), select the automatic run for the target commit or choose **Run workflow** on `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after seven days. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
 
+## Deciding whether a blank needs repair
+
+Run `dataforge repair export.csv --dry-run --json` on the authorized snapshot. A review-only result returns status 1 when there are no eligible fixes. Read `receipt.suggested_fixes`, `failure_reasons` and `applied_fixes` separately. A `plausibility_only` value with reason `inferred_fd_not_declared` describes what other records suggest. Its confidence field is zero because no probability has been calibrated. An exception or an intentionally empty field can look identical to a missing value. Keep the value empty until that distinction is settled.
+
+Check the stated grouping with the data steward. Does a site always have a required zone for this export, or can it change by period, transfer or waiver? Declare only a rule that actually governs every affected record. For example, in a synthetic extract where the steward has confirmed that each site requires its single recorded zone, a schema may contain the following dependency.
+
+```yaml
+columns:
+  site: string
+  zone: string
+functional_dependencies:
+  - determinant: [site]
+    dependent: zone
+```
+
+Use `--schema` to preview again. Check the source digest, donors, protected values and exact patch before authorizing `--apply`. A reviewed discovery alone supplies no default authority. Missing keys, conflicts and absent witnesses require further evidence. Never replace possible codes such as `NA` based on the vote of neighboring rows. A blank derived from a declared rule still depends on the accuracy of that declaration and its witnesses. At least one supporting row must retain the same key and value after the proposed edits. If another edit moves the last donor out of the group, the fill is withheld. Inspect the remaining edits separately. If the owner cannot resolve the scope, retain the original.
+
+In each qualification archive, `out/blank.json` and `out/transfer.json` compare suggestions and actual effects against synthetic business cases. The same input may have two possible interpretations. Count those as alternative scenarios. `out/replay.json`, `out/transfer_replay.json` and `out/numeric_replay.json` repeat earlier draws. `out/numeric.json` tests measurements and codes under varying units. `out/authority.json` tracks authorized changes and independent readback through recovery. Restore reuses the saved seed and compares all seven records byte for byte.
+
 ## One repair from start to finish
 
 The data steward owns the premise. This synthetic file describes a single approved city per state. That premise would be inappropriate for a general address book. In this fixture nine rows say `boston` and the last says `bostonn`. The authority for repair comes from the declared functional dependency and the operator's decision to apply it.

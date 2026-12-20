@@ -30,6 +30,14 @@ for label in ("Group/3/2", "Group/3/3", "Local/3/2"):
     assert sum(line.startswith(f"READER {label} ") for line in reports) == 1
 files = (
     "observed",
+    "blank.seed",
+    "blank.json",
+    "transfer.json",
+    "numeric.json",
+    "authority.json",
+    "replay.json",
+    "transfer_replay.json",
+    "numeric_replay.json",
     "signed.txt",
     "walkthrough",
     "advisories.json",

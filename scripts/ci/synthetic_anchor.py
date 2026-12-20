@@ -55,13 +55,19 @@ def main() -> None:
     proposals, detected = _repairs_from_proposed_fixes(case)
     print("Proposed", proposals)
     assert all((i, "zone") in detected for i in range(10))
-    # Freeze the observed negative result. A changed proposal needs review.
-    assert (result.tp, result.fp, result.fn, result.llm_calls) == (0, 2, 10, 0)
+    # 0bddfd3 scored 0 TP, 2 FP and 10 FN. Verify coordinates and values
+    # separately in the benchmark and in the actual file workflow.
+    expected = [(i, "zone", f"zone{i}") for i in range(10)]
+    assert (result.tp, result.fp, result.fn, result.llm_calls) == (10, 0, 0, 0)
+    assert sorted((p.row, p.column, p.new_value) for p in proposals) == expected
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory) / "sites.csv"
         before = dirty.to_csv(index=False).encode()
         source.write_bytes(before)
-        run_repair_pipeline(RepairPipelineRequest(source_path=source, mode="apply"))
+        run = run_repair_pipeline(RepairPipelineRequest(source_path=source, mode="apply"))
+        held = run.receipt.suggested_fixes
+        assert sorted((p.row, p.column, p.new_value) for p in held) == expected
+        assert not run.fixes and not run.receipt.applied
         assert source.read_bytes() == before, "a schema-free proposal changed protected values"
 
 
