@@ -517,6 +517,14 @@ def test_primary_then_exception_and_sealed_replay(tmp_path):
         d.plan()
     plan = inquiry.collect(*d.args)
     assert plan["queries"] == d.pages and plan["spent"] == 2
+    assert [step["gain"] for step in plan["search"]["lessons"]] == [0, 1]
+    # The first page reveals the governing register. Credit the whole path once.
+    chains = plan["search"]["chains"]
+    assert chains["censored"] == 0
+    assert len(chains["observed"]) == 1
+    chain = chains["observed"][0]
+    assert chain["signals"]["conditional"] and chain["signals"]["register"]
+    assert chain["verified"] == chain["total"] == 1
     assert [r["new"] for r in plan["decisions"]] == ["Gold", "NA"]
     for key in d.pages:
         (folder / (key + ".json")).unlink()
@@ -547,6 +555,7 @@ def test_primary_then_exception_and_sealed_replay(tmp_path):
     (folder / (d.pages[1] + ".json")).unlink()
     blocked = inquiry.collect(*d.args)
     assert blocked["queries"] == [d.pages[1]] and blocked["spent"] == 1
+    assert blocked["search"]["chains"] == {"observed": [], "censored": 1}
     assert blocked["search"]["steps"][0]["affected"] == ["01"]
     assert [r["action"] for r in blocked["decisions"]] == ["hold", "preserve"]
     assert d.target.read_bytes() == BASE
