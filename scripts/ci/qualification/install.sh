@@ -75,6 +75,7 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         python -I "$src/docs/operator/walkthrough.py" | tee "$HOME/out/walkthrough"
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow duckdb
+        python -I -m pytest -q -s "$src/tests/unit/test_numeric_roles.py" --noconftest -c /dev/null --import-mode=importlib
         python -I -m pytest -q test_*.py --junitxml="$HOME/out/result.xml"
         python -I -c 'import pytest,sys; sys.path.insert(0, "."); sys.exit(pytest.main(sys.argv[1:]))' \
             -c /dev/null --noconftest --import-mode=importlib -q "$src/tests/integration/test_surface_uniformity.py" \

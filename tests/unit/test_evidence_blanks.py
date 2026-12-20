@@ -283,7 +283,5 @@ def test_cli_separates_held_values_from_writes_and_preserves_gapped_codes(tmp_pa
     assert result.exit_code == 1
     receipt = json.loads(result.output)["receipt"]
     assert not receipt["applied"] and not receipt["applied_fixes"]
-    assert [(s["column"], s["new_value"]) for s in receipt["suggested_fixes"]] == [
-        ("zone", "z1")
-    ]
+    assert [(s["column"], s["new_value"]) for s in receipt["suggested_fixes"]] == [("zone", "z1")]
     assert path.read_bytes() == original

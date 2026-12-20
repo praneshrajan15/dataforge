@@ -157,7 +157,9 @@
   },
   "dataforge/detectors/decimal_shift.py": {
     "direct_tests": [
-      "tests/unit/test_decimal_shift.py"
+      "tests/unit/test_decimal_shift.py",
+      "tests/unit/test_numeric_roles.py",
+      "tests/unit/test_evidence_blanks.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"

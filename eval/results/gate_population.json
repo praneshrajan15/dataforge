@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3538,
-    "node_ids_sha256": "00e32ccae36c062692836fc7191f8142e2238136eac0bca0797e1c31c32f18dd",
+    "node_id_count": 3539,
+    "node_ids_sha256": "9cc9753247a2642a2b08a718bdaa1898e625159d7d8ebd5ea422f9c73bb0811d",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -2479,6 +2479,7 @@
       "tests/unit/test_mutation_harness_honesty.py::TestPopulationIsNonVacuous::test_every_mutant_targets_a_real_file_and_states_why",
       "tests/unit/test_mutation_harness_honesty.py::TestPopulationIsNonVacuous::test_there_are_mutants_to_score",
       "tests/unit/test_mutation_harness_honesty.py::TestTheHarnessRunsAsAScript::test_module_imports_under_the_running_interpreter",
+      "tests/unit/test_numeric_roles.py::test_numeric_roles_on_archive_bills",
       "tests/unit/test_observability.py::test_observability_handles_missing_otel",
       "tests/unit/test_observability.py::test_observability_instruments_and_redacts",
       "tests/unit/test_observability.py::test_observability_is_disabled_by_default",
