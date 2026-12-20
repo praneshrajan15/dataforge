@@ -16,10 +16,16 @@ from collections import Counter
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from dataforge.evidence.strategy import discover
+from dataclasses import replace
+
+from dataforge.evidence.authority import admit
+from dataforge.evidence.coverage import check_catalog
+from dataforge.evidence.decision import decide
+from dataforge.evidence.documents import index
+from dataforge.evidence.strategy import discover, evaluate
 
 HERE = Path(__file__).resolve().parent
-MODES = ("full", "native", "off", "frequency", "local", "transfer")
+MODES = ("full", "native", "off", "frequency", "local", "transfer", "fixed")
 
 
 def dump(value):
@@ -48,7 +54,9 @@ def render(case, edition, root, desk):
     confidential = {p["name"]: p for p in case["pages"]}
     texts = {**case["visible"], **{name: p["text"] for name, p in confidential.items()}}
     assert len(texts) == len(case["visible"]) + len(case["pages"])
-    assert sum(not p["firm"] for p in case["pages"]) == 1
+    assert 3<=len(confidential)<=6 and sum(not p["firm"] for p in case["pages"]) == 1
+    assert 2<=case["queries"]<=5 and 2<=case["budget"]<=5
+    assert all(1<=p["cost"]<=3 for p in confidential.values())
     signed = {name: sign(desk, dict(name=name, issuer=issuer, text=text, reader="Dispatch",
                                      column=col, recorded=9, edition=edition)) for name, text in texts.items()}
     ids = {name: sha(dump(p["body"])) for name,p in signed.items()}
@@ -94,6 +102,42 @@ def ceiling(case):
                    if sum(p["cost"] for p in group) <= case["budget"])
     return dict(obligations=len(case["truth"]), free=count(set()), full=len(sets),
                 delivered_bound=best(True), failure_bound=best(False))
+
+
+def audit(case, env):
+    """Separate full-evidence diagnostic. No results or row labels go to workers."""
+    rows = table(case["csv"])
+    column = case["column"]
+    packet = dict(env["public"],materials=env["public"]["materials"]+list(env["pool"].values()))
+    cap = admit(env["permit"],dump(packet),partial=True)
+    facts = index(cap,column,list(rows[0]),10)
+    check_catalog(packet,env["permit"],cap,list(rows[0]),facts)
+    changes = {}
+    held = Counter()
+    for row in rows:
+        key = row[case["key"]]
+        truth = case["truth"][key]
+        day = int(row[case["day"]])
+        claim = decide(facts,row,day,column)
+        if truth is None:
+            assert claim["action"]=="hold", (key,claim)
+            held[claim["reason"]]+=1
+            continue
+        assert claim["action"]!="hold" and claim["new"]==truth["value"],(key,claim,truth)
+        assert truth["channels"]==claim["channels"]
+        lost=[]
+        for name,line in truth["support"]:
+            origin=env["ids"][name]
+            assert [origin,line] in claim["citations"], (key,name,line,claim)
+            ablated=replace(facts,facts=[f for f in facts.facts if (f.origin,f.line)!=(origin,line)])
+            after=decide(ablated,row,day,column)
+            if (after["action"],after["new"])!=(claim["action"],claim["new"]):
+                lost.append([name,line])
+        changes[key]=lost
+    return dict(changed_without=changes,unresolved=held,
+                setup=dict(documents=len(cap.documents),protected_rows=len(rows),
+                           clauses=len(facts.facts),registers=len(cap.closures),
+                           controls=len(env["pool"]),bytes=len(dump(packet))))
 
 
 def observe(case, env, released, report, data):
@@ -244,7 +288,7 @@ def practice():
                           "after_primary","after_failure")} for e in history]
     cut=len(summaries)*2//3
     summaries=sorted(summaries[:cut],key=dump)+sorted(summaries[cut:],key=dump)
-    return dict(traces=summaries, profile=discover(summaries), observations=observations)
+    return dict(traces=summaries, profile=discover(summaries), review=evaluate(summaries), observations=observations)
 
 
 def summarize(nodes, total):
@@ -273,6 +317,21 @@ def summarize(nodes, total):
     return result
 
 
+def check_prefixes(nodes,envs):
+    # A hidden failure may not affect any choice until that attempt returns.
+    moves={}
+    for node in nodes:
+        mode,path=node["mode"],node["path"]
+        env=envs[len(path)-1]
+        prior=[]
+        queries=node["result"]["report"]["queries"]
+        for page in [*queries,None]:
+            state=(mode,path[:-1],tuple(prior))
+            assert moves.setdefault(state,page)==page, (state,page)
+            prior.append((page,page in node["result"]["released"]))
+    return len(moves)
+
+
 def alarm(*_):
     raise TimeoutError("worker deadline")
 
@@ -282,6 +341,8 @@ def run(family, output, revision, number):
     signal.signal(signal.SIGALRM,alarm)
     HERE.parents[1].chmod(0o700)
     assert HERE.parents[1].stat().st_uid!=65534
+    output.touch(mode=0o600,exist_ok=False)
+    os.umask(0o022)
     training=practice()
     root,desk=Ed25519PrivateKey.generate(),Ed25519PrivateKey.generate()
     cases=family["editions"]
@@ -291,7 +352,10 @@ def run(family, output, revision, number):
                 files={f.name:sha(f.read_bytes()) for f in [*HERE.glob("*.py"),HERE.parent/"field_trial"/"native.py"]},
                 envs=envs,bounds=[ceiling(c) for c in cases],observations=observations)
     output.write_bytes(dump(report))
+    report["audit"]=[audit(c,e) for c,e in zip(cases,envs,strict=True)]
     checkpoints={}
+    variants=[]
+    report["variants"]=variants
     try:
         for depth,(case,env) in enumerate(zip(cases,envs,strict=True)):
             for bits in itertools.product("01",repeat=depth+1):
@@ -303,12 +367,21 @@ def run(family, output, revision, number):
                     res=execute(case,env,path[-1]=="1",cfg)
                     observations.append(dict(path=path,mode=mode,result=res))
                     checkpoints[mode,path]=local+res["report"]["search"]["lessons"]
+                    if mode=="full":
+                        review=evaluate(cfg["history"]+local)
+                        events=res["report"]["search"]["lessons"]
+                        for j,rule in enumerate(res["report"]["search"]["rules"]):
+                            if any(j in ev["matches"] for ev in events):
+                                trial=execute(case,env,path[-1]=="1",dict(cfg,disabled=j))
+                                variants.append(dict(path=path,disabled=j,rule=rule,
+                                                     review=review,result=trial))
             print("READER",number,depth+1,len(observations),flush=True)
             output.write_bytes(dump(report))
     except BaseException:
         report["stopped"]=dict(edition=depth+1,branch=path,mode=mode)
         output.write_bytes(dump(report))
         raise
+    report["prefixes"]=check_prefixes(observations,envs)
     report["summary"]=summarize(observations,[len(c["truth"]) for c in cases])
     print("SUMMARY",dump(report["summary"]).decode(),flush=True)
     output.write_bytes(dump(report))

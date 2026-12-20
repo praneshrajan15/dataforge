@@ -620,7 +620,7 @@ def test_reservation_survives_restart_without_second_charge(tmp_path, monkeypatc
     assert d.target.read_bytes() == BASE
 
 
-def test_learning_cannot_decide_or_carry_private_keys(tmp_path):
+def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
     from dataforge.evidence import inquiry, strategy
 
     history = [
@@ -645,4 +645,12 @@ def test_learning_cannot_decide_or_carry_private_keys(tmp_path):
     d.prepare(choice=True)
     plan = inquiry.collect(*d.args, profile=[{"when": {"primary": False}}])
     assert plan["decisions"][0]["new"] == "Gold"
+    monkeypatch.setattr(inquiry, "evaluate", lambda *_: pytest.fail("learned during replay"))
     assert inquiry.replay(*d.args) == plan
+    assert strategy.evaluate(history)["scores"][0][1] > 0
+    terms = {"a": {"cost": 1, "firm": True}, "z": {"cost": 1, "firm": True}}
+    packet = {"materials": [], "charter": {"body": {"files": ["z"], "catalog": terms}}}
+    permit = dict(available=["a", "z"], queries=1, limit=2, budget=1, expires=9)
+    open_plan = dict(replies={}, spent=0, decisions=[{"needs": ["a"]}, {"needs": ["z"]}])
+    assert strategy.next_page(permit, packet, open_plan, rules, 8)[0] == "z"
+    assert strategy.next_page(permit, packet, open_plan, rules, 8, disabled=0)[0] == "a"

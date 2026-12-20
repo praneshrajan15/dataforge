@@ -10,8 +10,8 @@ from pathlib import Path
 from dataforge.evidence.authority import Record, digest, mandate, read, require, tick, wire
 from dataforge.evidence.discovery import reconstruct
 from dataforge.evidence.effect import _bound_record, _commit
-from dataforge.evidence.history import state
-from dataforge.evidence.strategy import discover, next_page, validate
+from dataforge.evidence.history import ancestry, state
+from dataforge.evidence.strategy import discover, evaluate, next_page, validate
 from dataforge.transactions.files import atomic_write_bytes, source_path_lock
 from dataforge.transactions.log import sha256_file
 from dataforge.transactions.strict_json import decode
@@ -78,6 +78,20 @@ def _lessons(target: Path, permit: Record) -> list[Record]:
         newer.update(changes)
         previous = proof["previous"]
     return [e for batch_lessons in reversed(history) for e in batch_lessons][-96:]
+
+
+def profile(target: Path, grant: Path) -> Record:
+    """Export only current structural preferences under the next edition's grant."""
+    policy = read(grant)
+    permit = mandate(policy, target, read(target), partial=True)
+    _clock(grant, permit)
+    ancestry(target, permit["previous"], grant=permit)
+    rules = discover(_lessons(target, permit))
+    require(policy == read(grant), "Changed export mandate.")
+    mandate(policy, target, read(target), partial=True)
+    ancestry(target, permit["previous"], grant=permit)
+    _clock(grant, permit)
+    return {"version": 1, "rules": rules}
 
 
 def _validate(
@@ -153,8 +167,10 @@ def _acquire(
         }
         plan = _validate(target, grant, sources, record)
         catalog = packet["charter"]["body"]["catalog"]
-        learned = discover(_lessons(target, permit))
-        rules = learned or validate(profile or [])
+        review = evaluate(_lessons(target, permit))
+        learned = validate(review["rules"])
+        rules = learned or validate([] if profile is None else profile)
+        search["review"] = review
         search.update(
             rules=rules, origin="local" if learned else "transfer" if rules else "fallback"
         )
@@ -181,7 +197,9 @@ def _acquire(
             attempt["reply"] = release(sources, page)
             clock = now + catalog[page]["cost"]
             future = _validate(target, grant, sources, record)
-            record["clock"] = _clock(grant, permit)
+            current = _clock(grant, permit)
+            require(current >= record["clock"], "Clock moved backwards.")
+            record["clock"] = current
             gain = sum(
                 a["action"] == "hold" and b["action"] != "hold"
                 for a, b in zip(plan["decisions"], future["decisions"], strict=True)

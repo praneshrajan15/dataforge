@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -22,13 +23,16 @@ def sign(key, body):
     return {"body": body, "signature": key.sign(encode(body)).hex()}
 
 
-def main(folder):
+def main(folder, saved):
+    captures = {}
     target, grant, bundle = [folder / name for name in ("trips.csv", "grant.json", "book.json")]
     original = b'id,day,route,bay,serial\r\n01,7,X,,"007"\r\n02,7,Y,,NA\r\n'
     target.write_bytes(original)
     root, author = [Ed25519PrivateKey.generate() for _ in range(2)]
     issuer = author.public_key().public_bytes_raw().hex()
     pin = root.public_key().public_bytes_raw().hex()
+    if saved:
+        pin = saved["pin"]
     permit = dict(
         v=1,
         reader="dispatch",
@@ -82,10 +86,9 @@ def main(folder):
         f"{issuer} may issue history, notices, decisions through 12.",
     )
 
-    def publish():
-        bundle.write_bytes(
-            encode(dict(charter=sign(root, charter), materials=[policy, copy, known]))
-        )
+    def publish(key, materials):
+        captures[key] = (saved[key] if saved else dict(charter=sign(root, charter), materials=materials))
+        bundle.write_bytes(encode(captures[key]))
         grant.write_bytes(encode(permit))
 
     def invoke(group, action, *args, fail=False):
@@ -98,7 +101,7 @@ def main(folder):
         assert bool(p.returncode) == fail, (action, p.stdout, p.stderr)
         return json.loads(p.stdout)
 
-    publish()
+    publish("control", [policy, copy, known])
     refusal = invoke("evidence", "plan", grant, bundle, fail=True)
     assert "primary" in refusal["reason"] and target.read_bytes() == original
     print("CONTROL", refusal["reason"], flush=True)
@@ -106,13 +109,17 @@ def main(folder):
     charter["catalog"] = {ref: dict(scope={"route": "X"}, cost=1, firm=False)}
     permit.update(v=2, available=[ref], budget=1)
     grant.with_suffix(".clock").write_bytes(b"8")
-    publish()
+    publish("first", [policy, copy, known])
+    if saved:
+        ref, = saved["first"]["charter"]["body"]["catalog"]
+        permit.update(available=[ref])
     permit["capture_sha256"] = digest(bundle.read_bytes())
     grant.write_bytes(encode(permit))
     plan = invoke("investigate", "collect", grant, bundle)
     assert plan["queries"] == [ref]
     assert [d["action"] for d in plan["decisions"]] == ["hold", "repair"]
     assert target.read_bytes() == original
+    assert invoke("investigate", "verify", grant, bundle) == plan
     receipt = invoke("investigate", "apply", grant, bundle, plan["digest"])
     assert receipt["status"] == "applied"
     with target.open(newline="") as reader:
@@ -120,11 +127,57 @@ def main(folder):
             ["01", "7", "X", "", "007"],
             ["02", "7", "Y", "D", "NA"],
         ]
+    before = target.read_bytes()
+    pages = [page("policy", policy["body"]["text"], 2), page("roster", header + "1,9,Y,E\n", 2)]
+    captures["response"] = saved["response"] if saved else page("roster", header + "1,9,X,C\n", 2)
+    request = identity(captures["response"])
+    charter.update(edition=2, files=list(map(identity,pages))+[request],
+                   catalog={request:dict(scope={"route":"X"},cost=1,firm=True)})
+    publish("second", pages)
+    replies=bundle.with_suffix(".replies")
+    replies.mkdir()
+    (replies/(request+".json")).write_bytes(encode(captures["response"]))
+    permit.update(edition=2,available=[request],source_sha256=digest(before),
+                  previous={k:receipt[k] for k in ("txn_id","head")},capture_sha256=digest(bundle.read_bytes()))
+    grant.write_bytes(encode(permit))
+    transfer = folder / "profile.json"
+    learned = invoke("investigate", "profile", grant)
+    assert learned == {"rules": [], "version": 1}
+    transfer.write_bytes(encode(learned))
+    preview=invoke("investigate","collect",grant,bundle,"--profile",transfer)
+    assert preview["decisions"][1]["reason"]=="missing permission for amend"
+    assert target.read_bytes()==before
+    # Changing permissions alone cannot reopen the consumed inspection slot.
+    permit["effects"]=["fill","amend"]
+    grant.write_bytes(encode(permit))
+    invoke("investigate","run",grant,bundle,fail=True)
+    assert target.read_bytes()==before
+    charter.update(edition=3,catalog={})
+    pages = [page("policy", policy["body"]["text"], 3), page("roster", header + "1,9,Y,E\n1,9,X,C\n", 3)]
+    charter["files"]=list(map(identity,pages))
+    publish("third",pages)
+    permit.update(edition=3,available=[],capture_sha256=digest(bundle.read_bytes()))
+    grant.write_bytes(encode(permit))
+    amendment=invoke("investigate","run",grant,bundle)
+    assert [d["effect"] for d in amendment["plan"]["decisions"]]==["fill","amend"]
+    with target.open(newline="") as reader:
+        assert list(csv.reader(reader))[1:]==[["01","7","X","C","007"],["02","7","Y","E","NA"]]
+    after=target.read_bytes()
+    target.write_bytes(after.replace(b"007",b"008"))
+    invoke("evidence","undo",amendment["txn_id"],amendment["head"],fail=True)
+    assert target.read_bytes()==after.replace(b"007",b"008")
+    target.write_bytes(after)
+    invoke("evidence","undo",amendment["txn_id"],amendment["head"])
+    assert target.read_bytes()==before
     invoke("evidence", "undo", receipt["txn_id"], receipt["head"])
     assert target.read_bytes() == original
-    print("VERIFIED independent repair, protected hold and byte recovery")
+    print("VERIFIED independent repair, protected hold, amendment and byte recovery")
+    return dict(**captures,pin=pin,readers=list(map(digest,[original,before,after,target.read_bytes()])))
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        main(Path(directory))
+        replay=json.loads(Path(sys.argv[2]).read_bytes()) if len(sys.argv)==3 else None
+        observations=main(Path(directory),replay)
+        if len(sys.argv)>1:
+            Path(sys.argv[1]).write_bytes(encode(observations))

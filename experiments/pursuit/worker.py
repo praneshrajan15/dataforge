@@ -2,7 +2,9 @@
 
 import csv
 import json
+import resource
 import sys
+from itertools import combinations
 from pathlib import Path
 
 from dataforge.evidence import inquiry
@@ -14,7 +16,32 @@ def send(kind, value):
     print(json.dumps([kind, value], allow_nan=False, separators=(",", ":")), flush=True)
 
 
+def fixed(permit, public, plan):
+    """Choose a set once, scoring only requirements visible before any request."""
+    catalog = public["charter"]["body"]["catalog"]
+    groups = [[set(row["needs"]).union(path) for path in row.get("paths",[[]])]
+              for row in plan["decisions"] if row["needs"]]
+    best = (0,0,0)
+    selected = ()
+    for size in range(1,permit["queries"]+1):
+        for group in combinations(permit["available"],size):
+            cost = sum(catalog[p]["cost"] for p in group)
+            if cost > permit["budget"]:
+                continue
+            delivered = set(group)
+            firm = {p for p in group if catalog[p]["firm"]}
+            floor = sum(bool(g) and all(s<=firm for s in g) for g in groups)
+            mean = sum(sum((s<=delivered)+(s<=firm) for s in g)/len(g) for g in groups if g)
+            score = (floor,mean,-cost)
+            if score > best:
+                best,selected = score,group
+    return selected
+
+
 def main():
+    resource.setrlimit(resource.RLIMIT_CPU,(25,25))
+    resource.setrlimit(resource.RLIMIT_AS,(1<<30,1<<30))
+    resource.setrlimit(resource.RLIMIT_FSIZE,(16<<20,16<<20))
     cfg = json.loads(input())
     target, grant, book = [Path(name).resolve() for name in ("export.csv", "permit", "book")]
     permit = json.loads(grant.read_bytes())
@@ -55,10 +82,14 @@ def main():
             if not choices or len(tried) == allowed["queries"]:
                 return None
             ref = max(choices, key=lambda p: sum(p in g for g in need) / pool[p]["cost"])
+        elif mode == "fixed":
+            if not tried:
+                cfg["choices"] = fixed(allowed, public, plan)
+            ref = next((r for r in cfg["choices"] if r not in tried), None)
         elif mode == "forced":
             ref = next((r for r in cfg["choices"] if r not in tried), None)
         else:
-            return next_page(allowed, public, plan, active, now)
+            return next_page(allowed, public, plan, active, now, disabled=cfg.get("disabled"))
         if ref is None:
             return None
         item = public["charter"]["body"]["catalog"][ref]

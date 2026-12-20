@@ -11,7 +11,16 @@ from typing import Any
 from dataforge.evidence.authority import Record, require
 
 # Only these structural predicates and their complements can reach another installation.
-FEATURES = ("primary", "firm", "shared", "cheap", "joint", "conditional", "after_failure", "after_primary")
+FEATURES = (
+    "primary",
+    "firm",
+    "shared",
+    "cheap",
+    "joint",
+    "conditional",
+    "after_failure",
+    "after_primary",
+)
 Rule = tuple[tuple[str, bool], ...]
 
 
@@ -41,7 +50,7 @@ def _score(rule: Rule, observations: list[tuple[dict[str, bool], int]]) -> int:
     return n * sum(selected) - k * sum(gain for _, gain in observations)
 
 
-def discover(history: list[Record]) -> list[Record]:
+def evaluate(history: list[Record]) -> Record:
     """Derive predicates from traces. Reserve the newest third to challenge each rule.
 
     The action is to explore matching dependencies first, then reconsider on each
@@ -53,8 +62,17 @@ def discover(history: list[Record]) -> list[Record]:
     ]
     split = len(observations) * 2 // 3
     train, challenge = observations[:split], observations[split:]
+    report: Record = {
+        "version": 1,
+        "training": len(train),
+        "challenge": len(challenge),
+        "candidates": 0,
+        "qualified": 0,
+        "rules": [],
+        "scores": [],
+    }
     if len(challenge) < 4:
-        return []
+        return report
     candidates: set[Rule] = set()
     for features, gain in train:
         if gain:
@@ -67,8 +85,24 @@ def discover(history: list[Record]) -> list[Record]:
             validation = _score(rule, challenge)
             if validation > 0:
                 ranked.append((min(training, validation), -len(rule), rule))
-    # Prefer the simplest rule on equal support. Rebuilding retires stale rules.
-    return [{"when": dict(rule)} for _, _, rule in sorted(ranked, reverse=True)[:4]]
+    # Don't give a pattern repeated votes through observationally equivalent tests.
+    report.update(candidates=len(candidates), qualified=len(ranked))
+    patterns = set()
+    for _, _, rule in sorted(ranked, reverse=True):
+        mask = tuple(_fires(rule, event) for event, _ in observations)
+        if mask in patterns:
+            continue
+        patterns.add(mask)
+        report["rules"].append({"when": dict(rule)})
+        report["scores"].append([_score(rule, train), _score(rule, challenge)])
+        if len(patterns) == 4:
+            break
+    return report
+
+
+def discover(history: list[Record]) -> list[Record]:
+    """Transfer only a bounded, literal-free ordering policy."""
+    return validate(evaluate(history)["rules"])
 
 
 def validate(rules: Any) -> list[Record]:
@@ -89,7 +123,8 @@ def validate(rules: Any) -> list[Record]:
 
 
 def next_page(
-    permit: Record, packet: Record, plan: Record, rules: list[Record], now: int
+    permit: Record, packet: Record, plan: Record, rules: list[Record], now: int,
+    *, disabled: int | None = None
 ) -> tuple[str, Record] | None:
     """Search complete bundles under both allowances and adapt after each observed reply."""
     book = packet["charter"]["body"]
@@ -119,13 +154,15 @@ def next_page(
             "cost": price,
             "firm": terms[page]["firm"],
             "joint": any(len(group) > 1 for group in involved),
-            "conditional":any(page in r["needs"] and len(r.get("paths",[])) > 1 for r in plan["decisions"]),
+            "conditional": any(
+                page in r["needs"] and len(r.get("paths", [])) > 1 for r in plan["decisions"]
+            ),
             "after_failure": "unavailable" in seen.values(),
             "after_primary": bool(seen.keys() & primary),
         }
         tests = _features(event)
         matches = [
-            i for i, r in enumerate(validate(rules)) if _fires(tuple(r["when"].items()), tests)
+            i for i, r in enumerate(validate(rules)) if i != disabled and _fires(tuple(r["when"].items()), tests)
         ]
         events[page] = {**event, "matches": matches}
         priority[page] = sum(4 - i for i in matches)
@@ -134,7 +171,12 @@ def next_page(
     choice = _forecast(plan, eligible, terms, slots, budget, priority)
     if choice:
         page, floor, mean = choice
-        return page, {**events[page], "firm_sets": floor, "mean_sets": mean, "search": "conditional"}
+        return page, {
+            **events[page],
+            "firm_sets": floor,
+            "mean_sets": mean,
+            "search": "conditional",
+        }
     # Optimize firm complete evidence sets before speculative ones. A released
     # document may still be inconclusive. This is no guarantee of a repair.
     best: tuple[int, ...] = (0, 0, 0, 0)
@@ -166,73 +208,96 @@ def next_page(
         )
 
     fallback = max(chosen, key=order)
-    return fallback, {**events[fallback], "firm_sets": best[0], "reachable": best[1],"search":"bounded sets"}
+    return fallback, {
+        **events[fallback],
+        "firm_sets": best[0],
+        "reachable": best[1],
+        "search": "bounded sets",
+    }
 
 
-def _forecast(plan: Record, allowed: set[str], terms: Record, slots:int, budget:int, priority:dict[str,int]) -> tuple[str,int,float] | None:
+def _forecast(
+    plan: Record,
+    allowed: set[str],
+    terms: Record,
+    slots: int,
+    budget: int,
+    priority: dict[str, int],
+) -> tuple[str, int, float] | None:
     """Optimize the next inquiry under success, missing pages and newly revealed clauses.
 
     Enumerate possible required registers once primary prerequisites are observed.
     Use the least favorable projected coverage, then mean coverage for ordering.
     These forecasts never appear as promises about the values on unseen pages.
     """
-    rows = [d for d in plan["decisions"] if d["needs"] and set(d["needs"])<=allowed]
-    groups = Counter((frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths",[[]]))) for r in rows)
-    if not groups or len(groups)>24:
+    rows = [d for d in plan["decisions"] if d["needs"] and set(d["needs"]) <= allowed]
+    groups = Counter(
+        (frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths", [[]]))) for r in rows
+    )
+    if not groups or len(groups) > 24:
         return None
     bundles = list(groups)
-    relevant=set(priority)
+    relevant = set(priority)
     for _, options in bundles:
         for option in options:
             relevant.update(allowed.intersection(option))
-    if len(relevant)>8 or prod(max(1,len(v)) for _,v in bundles)>32:
+    if len(relevant) > 8 or prod(max(1, len(v)) for _, v in bundles) > 32:
         return None
     # No value is inferred from a page's name. Once any reply arrives the
     # actual interpreter replaces the corresponding hypothetical dependency.
-    costs={k:terms[k]["cost"] for k in relevant}
-    pending=tuple(-1 if len(options)>1 else 0 for _,options in bundles)
-    visited=0
+    costs = {k: terms[k]["cost"] for k in relevant}
+    pending = tuple(-1 if len(options) > 1 else 0 for _, options in bundles)
+    visited = 0
 
     @lru_cache(maxsize=12000)
-    def solve(have:frozenset[str], failed:frozenset[str], active:tuple[int,...])->tuple[int,float,str]:
+    def solve(
+        have: frozenset[str], failed: frozenset[str], active: tuple[int, ...]
+    ) -> tuple[int, float, str]:
         nonlocal visited
-        visited+=1
-        if visited>12000:
+        visited += 1
+        if visited > 12000:
             raise OverflowError
-        done=have|failed
-        remaining=budget-sum(costs[p] for p in done)
-        actions:set[str]=set()
-        wins=0
+        done = have | failed
+        remaining = budget - sum(costs[p] for p in done)
+        actions: set[str] = set()
+        wins = 0
         for i, (prereqs, options) in enumerate(bundles):
             if not options or prereqs & failed:
                 continue
-            if active[i]<0 and prereqs<=have:
-                arms=[solve(have,failed,active[:i]+(j,)+active[i+1:]) for j in range(len(options))]
-                return min(v[0] for v in arms),sum(v[1] for v in arms)/len(arms),""
-            requirements=prereqs if active[i]<0 else prereqs.union(options[active[i]])
-            missing=requirements-have
+            if active[i] < 0 and prereqs <= have:
+                arms = [
+                    solve(have, failed, active[:i] + (j,) + active[i + 1 :])
+                    for j in range(len(options))
+                ]
+                return min(v[0] for v in arms), sum(v[1] for v in arms) / len(arms), ""
+            requirements = prereqs if active[i] < 0 else prereqs.union(options[active[i]])
+            missing = requirements - have
             if not missing:
-                wins+=groups[prereqs,options]
-            elif missing<=allowed-failed and len(missing)+len(done)<=slots and sum(costs[p] for p in missing)<=remaining:
-                actions.update(prereqs-have or missing)
-        best=(wins,float(wins),0,0)
-        selected=""
+                wins += groups[prereqs, options]
+            elif (
+                missing <= allowed - failed
+                and len(missing) + len(done) <= slots
+                and sum(costs[p] for p in missing) <= remaining
+            ):
+                actions.update(prereqs - have or missing)
+        best = (wins, float(wins), 0, 0)
+        selected = ""
         for page in sorted(actions):
-            positive=solve(have.union([page]),failed,active)
-            floor,mean=positive[:2]
+            positive = solve(have.union([page]), failed, active)
+            floor, mean = positive[:2]
             if not terms[page]["firm"]:
-                negative=solve(have,failed.union([page]),active)
-                floor=min(floor,negative[0])
-                mean=(mean+negative[1])/2
-            rank=(floor,mean,priority.get(page,0),-costs[page])
-            if rank>best and mean>wins:
-                best,selected=rank,page
-        return best[0],best[1],selected
+                negative = solve(have, failed.union([page]), active)
+                floor = min(floor, negative[0])
+                mean = (mean + negative[1]) / 2
+            rank = (floor, mean, priority.get(page, 0), -costs[page])
+            if rank > best and mean > wins:
+                best, selected = rank, page
+        return best[0], best[1], selected
 
     try:
-        lower,mean,first=solve(frozenset(),frozenset(),pending)
+        lower, mean, first = solve(frozenset(), frozenset(), pending)
         if first and first in priority:
-            return first,lower,mean
+            return first, lower, mean
         return None
     except OverflowError:
         return None

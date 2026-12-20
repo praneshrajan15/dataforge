@@ -94,18 +94,22 @@ def reconstruct(
             if partial:
                 missing = outstanding(packet["charter"]["body"], capture, row)
                 if missing:
-                    paths=[]
+                    paths = []
                     for clause in facts.facts:
-                        if clause.role!="notices" or not clause.start<=int(date)<clause.end:
+                        if clause.role != "notices" or not clause.start <= int(date) < clause.end:
                             continue
-                        if any(row.get(k) and row[k]!=v for k,v in clause.where.items()):
+                        if any(row.get(k) and row[k] != v for k, v in clause.where.items()):
                             continue
-                        channels=clause.data["channels"].split()
-                        if clause.data["mode"]=="unsupported" or any(c in facts.gaps and c not in facts.absent for c in channels):
+                        channels = clause.data["channels"].split()
+                        if clause.data["mode"] == "unsupported" or any(
+                            c in facts.gaps and c not in facts.absent for c in channels
+                        ):
                             paths.append(["unresolved"])
                         else:
-                            paths.append(sorted({p for c in channels for p in facts.absent.get(c,set())}))
-                    result["paths"]=paths
+                            paths.append(
+                                sorted({p for c in channels for p in facts.absent.get(c, set())})
+                            )
+                    result["paths"] = paths
                     result.update(
                         action="hold",
                         new=row[column],

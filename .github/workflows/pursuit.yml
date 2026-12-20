@@ -46,11 +46,21 @@ jobs:
           [[ "$round" =~ ^(practice|first|second|replay)[a-z0-9]*$ ]]
           if [[ "$round" = practice* && "$NUMBER" != 0 ]]; then exit 0; fi
           module="${round%%[0-9]*}"
+          if [[ "$round" = practice* ]]; then
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+              env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin python -IB legacy.py
+          fi
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH=/tmp/pursuit/bin:/usr/bin:/bin \
             python -IB "$module.py" "$RUNNER_TEMP/cases.json"
+          chmod 600 "$RUNNER_TEMP/cases.json"
+          umask 077
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin \
             python -IBu judge.py "$RUNNER_TEMP/cases.json" "$NUMBER" "$RUNNER_TEMP/business-$NUMBER.json" "$GITHUB_SHA"
+      - if: always()
+        run: |
+          file="$RUNNER_TEMP/business-${{ matrix.business }}.json"
+          if [[ -f "$file" ]]; then sudo chown "$(id -u):$(id -g)" "$file"; fi
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
