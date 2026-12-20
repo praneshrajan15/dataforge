@@ -160,6 +160,11 @@ def test_history_links_ambiguity_gap_and_missing_keys(tmp_path):
     d = Dispatch(tmp_path)
     link = d.doc("sites", "from,until,site,district\n1,9,x,R\n")
     rule = "From 1 until 9 for district=R, take result from roster."
+    disputed = d.doc("sites", "from,until,site,district\n1,9,x,T\n")
+    d.publish(rule, more=[link, disputed])
+    assert "overlapping" in d.plan()["decisions"][0]["reason"]
+    d.publish(more=[link, disputed])
+    assert d.plan()["decisions"][0]["new"] == "Blue"
     d.publish(rule, ASSIGN.replace("site", "district").replace(",x,", ",R,"), more=[link])
     assert [x["new"] for x in d.plan()["decisions"]] == ["Blue", "NA"]
     for history in [
@@ -375,6 +380,9 @@ def test_second_derivation_and_explicit_erasure(tmp_path, monkeypatch):
     from dataforge.evidence import discovery
 
     d = Dispatch(tmp_path)
+    d.issue(effects=["replace", "clear"])
+    d.publish("From 1 until 9 for all, result is optional unless appeals.", required=[])
+    assert [v["action"] for v in d.plan()["decisions"]] == ["preserve", "hold"]
     d.publish("From 1 until 9 for all, leave result blank.")
     d.issue(effects=["replace"])
     assert d.plan()["decisions"][1]["action"] == "hold"

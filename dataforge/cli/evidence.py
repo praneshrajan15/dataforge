@@ -22,7 +22,7 @@ def _emit(operation: Callable[[], dict[str, Any]]) -> None:
     except (OSError, ValueError, RuntimeError) as exc:
         result = {"status": "stopped", "reason": str(exc)}
     typer.echo(json.dumps(result, sort_keys=True, allow_nan=False))
-    if result.get("status") in {"stopped", "unresolved", "diverged"}:
+    if result.get("status") in {"stopped", "unresolved", "diverged", "held"}:
         raise typer.Exit(1)
 
 
@@ -30,6 +30,12 @@ def _emit(operation: Callable[[], dict[str, Any]]) -> None:
 def plan(target: Path, grant: Path, sources: Path) -> None:
     """Inspect the current edition without modifying the export."""
     _emit(lambda: evidence.plan(target, grant, sources))
+
+
+@evidence_app.command()
+def run(target: Path, grant: Path, sources: Path) -> None:
+    """Carry out one standing grant and return its full decision record."""
+    _emit(lambda: evidence.process(target, grant, sources))
 
 
 @evidence_app.command()

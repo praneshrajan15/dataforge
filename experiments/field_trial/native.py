@@ -168,6 +168,8 @@ class Database:
             overrides = [event for name in exceptions for event in join(("decisions", name))]
             if overrides:
                 return one(overrides)[col]
+            if clause == f"{col} is optional" and row[col]:
+                raise LookupError("existing optional entry")
             if clause == f"leave {col} blank" or (exceptions and clause == f"{col} is optional"):
                 return ""
             if re.fullmatch(rf"take {col} from \w+", clause):
@@ -217,7 +219,8 @@ def plan(target, grant, sources):
     decisions = [database.solve(row) for row in rows]
     costs = [set(item["needs"]) for item in decisions if item["needs"]]
     queries = sorted(set().union(*costs))
-    ceiling = min(len(queries), permit.get("queries", 0))
+    remaining = permit["limit"] - len(json.loads(sources.read_bytes())["materials"])
+    ceiling = min(len(queries), permit.get("queries", 0), remaining)
     if len(queries) > 12:
         raise ValueError("trial query bound")
     selections = [group for n in range(ceiling + 1) for group in combinations(queries, n)]

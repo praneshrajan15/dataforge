@@ -28,29 +28,36 @@ def _scaled(reading: Fact, calibration: Fact) -> str:
     return digits if not places else digits[:-places] + "." + digits[-places:]
 
 
-def _join(links: list[Fact], values: dict[str, str], used: list[Fact]) -> None:
-    """Grow keys monotonically, then reject every competing or unresolved path."""
-    pending = links.copy()
-    for _ in range(17):
-        more = []
-        count = len(values)
-        for fact in pending:
-            if any(k in values and values[k] and values[k] != v for k, v in fact.where.items()):
+def _join(links: list[Fact], values: dict[str, str], used: list[Fact]) -> dict[str, str]:
+    """Derive a key only after excluding all competing producers for that key."""
+    pending: dict[str, list[Fact]] = {}
+    blocked = {}
+    for fact in links:
+        pending.setdefault(next(iter(fact.data)), []).append(fact)
+    for _ in range(16):
+        found = {}
+        for name, candidates in pending.items():
+            possible = [
+                f
+                for f in candidates
+                if not any(values.get(k) and values[k] != v for k, v in f.where.items())
+            ]
+            if any(not values.get(k) for f in possible for k in f.where):
                 continue
-            if not all(values.get(k) for k in fact.where):
-                more.append(fact)
-                continue
-            used.append(fact)
-            name, value = next(iter(fact.data.items()))
-            if name in values:
-                raise HoldError(f"overlapping history for {name}")
-            values[name] = value
-        pending = more
-        if len(values) == count or not pending:
+            used.extend(possible)
+            if len(possible) == 1:
+                found[name] = possible[0].data[name]
+            else:
+                blocked[name] = "overlapping history" if possible else "history gap"
+        for name in found.keys() | blocked.keys():
+            pending.pop(name, None)
+        if not found:
             break
-    if pending:
-        used.extend(pending)
-        raise HoldError("missing relationship, cycle or join depth limit")
+        values.update(found)
+    for name, unresolved in pending.items():
+        used.extend(unresolved)
+        blocked[name] = "missing relationship, cycle or join depth limit"
+    return blocked
 
 
 def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
@@ -61,6 +68,8 @@ def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
     channels: list[str] = []
     questions: dict[str, str] = {}
     needed: set[str] = set()
+    links = [f for f in relevant if f.role == "history" and column not in f.data]
+    blocked = _join(links, values, used)
 
     def select(role: str, candidates: list[Fact]) -> list[Fact]:
         possible = []
@@ -72,7 +81,8 @@ def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
             possible.append(f)
             missing.update(k for k in f.where if not values.get(k))
         if missing:
-            raise HoldError(f"need {role} key " + ", ".join(sorted(missing)))
+            gaps = [f"{k} ({blocked.get(k, 'unknown')})" for k in sorted(missing)]
+            raise HoldError(f"need {role} key " + ", ".join(gaps))
         return possible
 
     def single(role: str, candidates: list[Fact]) -> Fact:
@@ -82,7 +92,6 @@ def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
         return possible[0]
 
     def resolve() -> tuple[str, str]:
-        _join([f for f in relevant if f.role == "history" and column not in f.data], values, used)
         rule = single("notices", relevant).data
         if rule["mode"] == "unsupported":
             raise HoldError("unsupported material clause")
@@ -98,6 +107,8 @@ def decide(index: Index, row: dict[str, str], day: int, column: str) -> Record:
             raise HoldError(", ".join(f"{c} {gap}" for c, gap in questions.items()))
         if exceptions:
             return exceptions[0].data[column], "case decision"
+        if rule["mode"] == "optional" and row[column]:
+            raise HoldError("optional entry needs an explicit decision before removal")
         if rule["mode"] in {"blank", "optional"}:
             return "", rule["mode"] + " with no election"
         sources = [f for f in relevant if f.name == rule["basis"]]

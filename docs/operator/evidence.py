@@ -130,7 +130,8 @@ def run(folder):
     mandate.write_bytes(encode(grant))
     capture("C")
     revised = command("plan", mandate, bundle)
-    amendment = command("apply", mandate, bundle, revised["digest"])
+    amendment = command("run", mandate, bundle)
+    assert amendment["plan"] == revised
     assert target.read_bytes() == monday.replace(b"01,7,R,B", b"01,7,R,C")
     assert command("status", amendment["txn_id"])["head"] == amendment["head"]
     command("undo", amendment["txn_id"], amendment["head"])

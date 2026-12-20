@@ -60,6 +60,7 @@ def check_claim(
     if overrides:
         answer = single(overrides).data[column]
     elif rule["mode"] in {"optional", "blank"}:
+        require(rule["mode"] == "blank" or not row[column], "No authority for removal.")
         answer = ""
     elif rule["mode"] == "lookup":
         assignments = [

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from dataforge.approved_batch import (
     ApprovedBatch,
     ApprovedEdit,
     BatchOutcomeUnknownError,
+    _csv_after_edits,
     _execute_csv,
     _execute_reconciled_csv,
     _read_record,
@@ -19,7 +21,7 @@ from dataforge.approved_batch import (
 from dataforge.evidence.authority import wire
 from dataforge.evidence.discovery import plan, reconstruct
 from dataforge.evidence.history import ancestry, state
-from dataforge.transactions.conservation import records
+from dataforge.transactions.conservation import check_csv, records
 from dataforge.transactions.files import source_path_lock
 from dataforge.transactions.log import sha256_bytes, sha256_file
 
@@ -86,8 +88,8 @@ def status(target: Path, txn_id: str) -> dict[str, Any]:
     """Compare a journal to the reader. A pending write remains unconfirmed."""
     root = state(target)
     path = _record_path(root, txn_id)
-    batch, _ = _bound_record(target, path, txn_id)
     head = sha256_file(path)
+    batch, record = _bound_record(target, path, txn_id)
     observed = inspect_csv_batch(txn_id, state_root=root)
     if sha256_file(path) != head:
         raise ValueError("The evidence journal changed during inspection.")
@@ -98,6 +100,18 @@ def status(target: Path, txn_id: str) -> dict[str, Any]:
     phase = observed["status"]
     if phase in expected and observed["observed_sha256"] != expected[phase]:
         observed["status"] = "diverged"
+    elif phase == "applied":
+        original = record.get("before_bytes")
+        if not isinstance(original, str):
+            raise ValueError("Missing recovery bytes.")
+        before = base64.b64decode(original, validate=True)
+        intended = _csv_after_edits(
+            before, batch.edits, expected_sha256=batch.source_sha256, preserve_fields=True
+        )
+        actual = target.read_bytes()
+        if actual != intended or sha256_file(path) != head:
+            raise ValueError("Saved batch no longer explains the reader.")
+        check_csv(before, actual, batch.edits)
     return {
         **observed,
         "txn_id": txn_id,
@@ -156,3 +170,13 @@ def undo(target: Path, txn_id: str, head: str) -> dict[str, Any]:
 
         _execute_csv(batch, path, record, undo=True, check_source=latest)
     return status(target, txn_id)
+
+
+def process(target: Path, grant: Path, sources: Path) -> dict[str, Any]:
+    """Execute one standing instruction and return both decisions and observed receipt."""
+    preview = plan(target, grant, sources)
+    if not preview["write"]:
+        held = any(d["action"] == "hold" for d in preview["decisions"])
+        return {"status": "held" if held else "preserved", "plan": preview}
+    receipt = apply(target, grant, sources, preview["digest"])
+    return {**receipt, "plan": preview}
