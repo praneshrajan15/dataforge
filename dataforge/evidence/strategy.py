@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections import Counter
+from functools import lru_cache
 from itertools import combinations
+from math import prod
 from typing import Any
 
 from dataforge.evidence.authority import Record, require
 
 # Only these structural predicates and their complements can reach another installation.
-FEATURES = ("primary", "firm", "shared", "cheap", "joint", "after_failure", "after_primary")
+FEATURES = ("primary", "firm", "shared", "cheap", "joint", "conditional", "after_failure", "after_primary")
 Rule = tuple[tuple[str, bool], ...]
 
 
@@ -20,6 +22,7 @@ def _features(event: Record) -> dict[str, bool]:
         "shared": event["size"] > 1,
         "cheap": event["cost"] == 1,
         "joint": bool(event.get("joint")),
+        "conditional": bool(event.get("conditional")),
         "after_failure": bool(event.get("after_failure")),
         "after_primary": bool(event.get("after_primary")),
     }
@@ -116,6 +119,7 @@ def next_page(
             "cost": price,
             "firm": terms[page]["firm"],
             "joint": any(len(group) > 1 for group in involved),
+            "conditional":any(page in r["needs"] and len(r.get("paths",[])) > 1 for r in plan["decisions"]),
             "after_failure": "unavailable" in seen.values(),
             "after_primary": bool(seen.keys() & primary),
         }
@@ -125,6 +129,12 @@ def next_page(
         ]
         events[page] = {**event, "matches": matches}
         priority[page] = sum(4 - i for i in matches)
+    if not pages:
+        return None
+    choice = _forecast(plan, eligible, terms, slots, budget, priority)
+    if choice:
+        page, floor, mean = choice
+        return page, {**events[page], "firm_sets": floor, "mean_sets": mean, "search": "conditional"}
     # Optimize firm complete evidence sets before speculative ones. A released
     # document may still be inconclusive. This is no guarantee of a repair.
     best: tuple[int, ...] = (0, 0, 0, 0)
@@ -155,5 +165,76 @@ def next_page(
             e["size"] * 12 // e["cost"],
         )
 
-    choice = max(chosen, key=order)
-    return choice, {**events[choice], "firm_sets": best[0], "reachable": best[1]}
+    fallback = max(chosen, key=order)
+    return fallback, {**events[fallback], "firm_sets": best[0], "reachable": best[1],"search":"bounded sets"}
+
+
+def _forecast(plan: Record, allowed: set[str], terms: Record, slots:int, budget:int, priority:dict[str,int]) -> tuple[str,int,float] | None:
+    """Optimize the next inquiry under success, missing pages and newly revealed clauses.
+
+    Enumerate possible required registers once primary prerequisites are observed.
+    Use the least favorable projected coverage, then mean coverage for ordering.
+    These forecasts never appear as promises about the values on unseen pages.
+    """
+    rows = [d for d in plan["decisions"] if d["needs"] and set(d["needs"])<=allowed]
+    groups = Counter((frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths",[[]]))) for r in rows)
+    if not groups or len(groups)>24:
+        return None
+    bundles = list(groups)
+    relevant=set(priority)
+    for _, options in bundles:
+        for option in options:
+            relevant.update(allowed.intersection(option))
+    if len(relevant)>8 or prod(max(1,len(v)) for _,v in bundles)>32:
+        return None
+    # No value is inferred from a page's name. Once any reply arrives the
+    # actual interpreter replaces the corresponding hypothetical dependency.
+    costs={k:terms[k]["cost"] for k in relevant}
+    pending=tuple(-1 if len(options)>1 else 0 for _,options in bundles)
+    visited=0
+
+    @lru_cache(maxsize=12000)
+    def solve(have:frozenset[str], failed:frozenset[str], active:tuple[int,...])->tuple[int,float,str]:
+        nonlocal visited
+        visited+=1
+        if visited>12000:
+            raise OverflowError
+        done=have|failed
+        remaining=budget-sum(costs[p] for p in done)
+        actions:set[str]=set()
+        wins=0
+        for i, (prereqs, options) in enumerate(bundles):
+            if not options or prereqs & failed:
+                continue
+            if active[i]<0 and prereqs<=have:
+                arms=[solve(have,failed,active[:i]+(j,)+active[i+1:]) for j in range(len(options))]
+                return min(v[0] for v in arms),sum(v[1] for v in arms)/len(arms),""
+            requirements=prereqs if active[i]<0 else prereqs.union(options[active[i]])
+            missing=requirements-have
+            if not missing:
+                wins+=groups[prereqs,options]
+            elif missing<=allowed-failed and len(missing)+len(done)<=slots and sum(costs[p] for p in missing)<=remaining:
+                actions.update(prereqs-have or missing)
+        best=(wins,float(wins),0,0)
+        selected=""
+        for page in sorted(actions):
+            positive=solve(have.union([page]),failed,active)
+            floor,mean=positive[:2]
+            if not terms[page]["firm"]:
+                negative=solve(have,failed.union([page]),active)
+                floor=min(floor,negative[0])
+                mean=(mean+negative[1])/2
+            rank=(floor,mean,priority.get(page,0),-costs[page])
+            if rank>best and mean>wins:
+                best,selected=rank,page
+        return best[0],best[1],selected
+
+    try:
+        lower,mean,first=solve(frozenset(),frozenset(),pending)
+        if first and first in priority:
+            return first,lower,mean
+        return None
+    except OverflowError:
+        return None
+    finally:
+        solve.cache_clear()

@@ -1,0 +1,60 @@
+name: Conditional dispatch trials
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths: [experiments/pursuit/round]
+permissions:
+  contents: read
+jobs:
+  judge:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        business: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Pin source and acquire declared dependencies
+        run: |
+          git ls-tree HEAD dataforge/evidence experiments/pursuit experiments/field_trial/native.py
+          python -m pip download -q --only-binary=:all: --require-hashes -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt
+      - name: Build and install without network access
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
+            bash -euo pipefail <<'BUILD'
+          python -m venv /tmp/pursuit
+          /tmp/pursuit/bin/pip wheel -q --no-deps -w "$HOME/dist" .
+          sha256sum "$HOME/dist"/*.whl
+          /tmp/pursuit/bin/pip install -q "$HOME/dist"/*.whl cryptography
+          /tmp/pursuit/bin/pip check
+          BUILD
+      - name: Compare authorized release paths with a separate reader
+        env:
+          NUMBER: ${{ matrix.business }}
+        run: |
+          set -euo pipefail
+          cd experiments/pursuit
+          round=$(cat round)
+          [[ "$round" =~ ^(practice|first|second|replay)[a-z0-9]*$ ]]
+          if [[ "$round" = practice* && "$NUMBER" != 0 ]]; then exit 0; fi
+          module="${round%%[0-9]*}"
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH=/tmp/pursuit/bin:/usr/bin:/bin \
+            python -IB "$module.py" "$RUNNER_TEMP/cases.json"
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin \
+            python -IBu judge.py "$RUNNER_TEMP/cases.json" "$NUMBER" "$RUNNER_TEMP/business-$NUMBER.json" "$GITHUB_SHA"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pursuit-${{ matrix.business }}
+          path: ${{ runner.temp }}/business-${{ matrix.business }}.json
+          retention-days: 7
+          if-no-files-found: ignore
