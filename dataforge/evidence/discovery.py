@@ -44,6 +44,9 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         "Export exceeds supported dimensions or is empty.",
     )
 
+    protected = [{k: v for k, v in zip(header, row, strict=True) if k != column} for row in rows]
+    require(digest(wire(protected)) == capture.anchors, "Uncertified keys or protected inputs.")
+
     def evaluate() -> list[Record]:
         facts = index(capture, column, header, permit["as_of"])
         require(
@@ -95,6 +98,7 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         "as_of": permit["as_of"],
         "previous": permit["previous"],
         "root": permit["root"],
+        "anchors": capture.anchors,
         "source_sha256": digest(before),
         "grant_sha256": digest(policy),
         "sources_sha256": digest(bundle),
@@ -114,6 +118,7 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
         "write": any(d["action"] == "repair" for d in decisions),
     }
     proof["digest"] = digest(wire(proof))
+    require(len(wire(proof)) <= 2**20, "Evidence preview exceeds 1 MiB.")
     return proof
 
 

@@ -6,11 +6,69 @@ To check an integrated revision, open [Installed safety qualification](https://g
 
 ## Dispatch evidence v1
 
-The experimental workflow uses the candidate wheel with the `standing` extra.
-From a disposable hosted installation run `python -I docs/operator/evidence.py`.
-The command compares two outcomes for the same export, withdraws permission,
-verifies a preview, reopens the CSV, applies a later amendment and undoes
-both changes. Expect the original bytes after recovery.
+Use this experimental path only on synthetic files in an isolated, steward-controlled
+directory. Install the exact candidate wheel with its `standing` extra. From the
+matching checkout on the hosted runner, run the complete example.
+
+```bash
+python -I docs/operator/evidence.py
+```
+
+The dispatch sheet has a missing bay on trip 01. The roster says B. An open
+appeals register leaves that assignment uncertain. The example checks two
+possible decisions for the same trip. One confirms the blank. The other authorizes
+B. A later edition changes B to C. The script reads back both changes, refuses
+undo while someone else's serial-number edit is present and restores the
+original bytes after the editor withdraws that edit. Expect `before` to be
+`hold`, `alternatives` to contain `preserve` and `repair`, and `restored` to be true.
+
+The [version 1 contract](../../specs/SPEC_dispatch_evidence.md) defines the
+signed documents, limits and trust assumptions. Keep the grant and evidence
+outside reader control. Use absolute paths. For one authorized edition the
+Python entry point is `dataforge.evidence.process(target, grant, sources)` with
+three `Path` arguments. The corresponding CLI invocation is below.
+
+```bash
+dataforge evidence run "$target" "$grant" "$sources"
+```
+
+**This command can write.** Inspect every entry in `plan.decisions` even
+when the batch reports `applied`. A held row may share a file with confirmed
+changes. Check `citations` against `documents` and the original material.
+Use `inquiries` to find missing evidence. Preserve the original JSON and
+the command result in a private directory. Keep `txn_id` and `head` independently.
+
+For a separate preview, use these commands in place of `run`. Set `preview`
+to a fresh private file. Supply the exact `digest` from the verified plan on
+apply. The digest binds the preview. Only the current steward grant allows a write.
+
+```bash
+dataforge evidence plan "$target" "$grant" "$sources" > "$preview"
+dataforge evidence verify "$target" "$grant" "$sources" "$preview"
+dataforge evidence apply "$target" "$grant" "$sources" "$digest"
+dataforge evidence status "$target" "$txn_id"
+```
+
+Check `observed_sha256` against the intended result, compare the receipt
+head to the saved head and reopen the CSV by its business key. For authorized
+recovery of the latest confirmed change use the saved identifiers.
+
+```bash
+dataforge evidence undo "$target" "$txn_id" "$head"
+```
+
+A `diverged`, `stopped` or `unresolved` status requires inspection. After
+interruption keep the CSV, `.dataforge`, `.evidence-state`, grants and signed
+editions together. The JSON filenames in `.evidence-state/approved-batches`
+contain batch IDs. A pending write can already be visible to a reader. Quarantine
+the export and reconcile before retrying. A matching current digest alone cannot
+confirm success. Keep all later edits. Never delete a pending marker to retry.
+
+In a qualification artifact, `out/dispatch-inputs.json` holds the signed synthetic
+materials. The separate `out/evidence.json` records the pin and reader digests.
+Restore uses the verified archive, original signed inputs and a new disposable
+path. It compares both JSON files byte for byte. A local receipt hash needs a
+trusted retained copy. It carries no issuer signature.
 
 ## Deciding whether a blank needs repair
 

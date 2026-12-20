@@ -101,7 +101,12 @@ class Dispatch:
         if required is not None:
             ids = ", ".join(sha(encode(p["body"])) for p in required) or "none"
             text += f"\nAll appeals decisions must be registered here. Through {cutoff} we recorded {ids}."
+        independent = [
+            {k: v for k, v in row.items() if k != "result"}
+            for row in csv.DictReader(BASE.decode().splitlines())
+        ]
         charter = {
+            "anchors": sha(encode(independent)),
             "edition": self.edition,
             "reader": "gate",
             "column": "result",
@@ -229,6 +234,10 @@ def test_reject_modified_path_forged_conclusion_and_stale_source(tmp_path):
     with pytest.raises(ValueError):
         evidence.apply(*d.args, good["digest"])
     assert b"008" in d.target.read_bytes()
+    d.target.write_bytes(BASE.replace(b",x,", b",y,"))
+    d.issue()
+    with pytest.raises(ValueError, match="Uncertified"):
+        d.plan()
 
 
 def test_precise_measurement_needs_permission_and_all_conditions(tmp_path):
@@ -290,6 +299,18 @@ def test_amendments_need_predecessor_and_distinct_authority(tmp_path):
     d.issue(previous=parent, edition=2, effects=["amend"])
     second = d.apply()
     assert b"Red" in d.target.read_bytes()
+    assert evidence.status(d.target, first["txn_id"])["plan"] == first["plan"]
+    assert second["plan"]["previous"] == parent
+    changed = tmp_path / ".evidence-state" / "approved-batches" / (second["txn_id"] + ".json")
+    intact = changed.read_bytes()
+    tampered = json.loads(intact)
+    proof = json.loads(tampered["source_authorization"]["decisions_json"])
+    proof["decisions"][0]["new"] = "Gold"
+    tampered["source_authorization"]["decisions_json"] = encode(proof).decode()
+    changed.write_bytes(encode(tampered))
+    with pytest.raises(ValueError, match="decisions have changed"):
+        evidence.status(d.target, second["txn_id"])
+    changed.write_bytes(intact)
     with pytest.raises(ValueError):
         evidence.undo(d.target, **parent)
     evidence.undo(d.target, second["txn_id"], second["head"])

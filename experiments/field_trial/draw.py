@@ -218,7 +218,9 @@ def draw(seed, family, target):
             materials.append(event)
     power = f"{public(office)} may issue notices, history, readings, calibrations, decisions through 12."
     notice = "\n".join([f"Identify records by {identity} and date them by {day}.", power, *controls])
+    protected = [{k: v for k, v in row.items() if k != field} for row in raw_rows]
     charter = seal(dict(edition=edition, reader=reader, column=field, as_of=now, text=notice,
+                        anchors=sha(encode(protected)),
                         files=sorted(ref(f) for f in files)), director)
     rng.shuffle(materials)
     permit = dict(v=1, reader=reader, column=field, root=public(director), target=str(target),

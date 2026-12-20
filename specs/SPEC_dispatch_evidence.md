@@ -1,0 +1,152 @@
+# Dispatch evidence v1
+
+The data steward may delegate one field of one synthetic CSV to a named
+reader. This experimental Python and CLI contract uses the candidate with
+the standing extra on Ubuntu 24.04. See the [walkthrough](../docs/operator/README.md#dispatch-evidence-v1)
+and its [executable example](../docs/operator/evidence.py). Other DataForge
+commands do not accept these plans as authority.
+
+## Authority and input boundary
+
+Only the steward runs the receiver. It takes three absolute file paths in
+order, the target CSV, a private grant, and a captured set of signed originals.
+Keep these files, both adjacent state directories and the optional reply folder
+under exclusive control. Cooperating writers must respect the CSV lock.
+A person able to replace the grant or roll back the whole workspace can
+substitute trust. A hostile filesystem or administrator is outside this model.
+
+The steward supplies a JSON object with these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `v`, `reader`, `column` | Version 1, named consumer and the one repair objective. |
+| `target`, `source_sha256` | The resolved absolute CSV path and lowercase SHA-256 of its exact bytes. |
+| `root`, `edition` | Independently pinned Ed25519 public key in lowercase hex and current edition. |
+| `as_of`, `expires` | Trusted synthetic decision tick and last authorized tick, inclusive. These integers do not read a live clock. |
+| `limit`, optional `queries` | Maximum supplied pages including copies and replies, and maximum distinct offline requests. The request default is zero. |
+| `effects` | An array of permitted operations. Use an empty array to withhold all edits. |
+| `previous` | Null for an initial export. For a continuation supply the last active receipt's `txn_id` and `head` in an object. |
+
+`fill` permits a blank to receive a value. `replace` permits a correction
+of an original nonempty value. `amend` permits a later correction of a cell
+changed by an active prior receipt. Removing a value additionally requires
+`clear`. An amendment needs a later edition, the same reader and root,
+a nondecreasing decision tick and an unchanged prior result. The steward
+pins a fresh snapshot and the prior receipt for each new edition. A third
+party's edit stops the continuation. The receiver does not monitor a live feed.
+
+## Signed capture
+
+The sources file contains `charter` and an array called `materials`.
+Every envelope has `body` and `signature`. Use Ed25519 over the UTF-8
+bytes of Python `json.dumps(body, sort_keys=True, separators=(",", ":"),
+ensure_ascii=True, allow_nan=False)`. Use lowercase hex for signatures and
+SHA-256 identities. Duplicate JSON keys are invalid. Material IDs are hashes
+of those canonical body bytes.
+
+The root signs the charter. Its body contains `reader`, `column`, `edition`,
+`as_of`, `anchors`, `files` and `text`. The root certifies the protected
+source values independently. For `anchors`, hash the canonical JSON array
+of original CSV row objects in order, with string values and the objective
+field omitted. `files` lists the unique IDs of every current primary document,
+including history and notices. The root must certify complete and current
+publication for this scope, including withdrawals. Missing primary material
+stops assessment. The root must also warrant the accuracy of the protected
+keys, unique current charter and the truth of any registration guarantees.
+Signatures and counts cannot establish these business facts by themselves.
+
+Charter text starts with the identity convention, followed by one line per
+current delegation or register control. In this example replace the bracketed
+placeholder with a public key.
+
+```text
+Identify records by id and date them by day.
+[issuer] may issue history, notices, decisions through 12.
+All appeals decisions must be registered here. Through 8 we recorded none.
+```
+
+The other powers are `readings` and `calibrations`. Only a direct delegation
+is supported. Omit revoked parties from the new edition. Each control names
+an exclusive channel, a recording cutoff and either `none` or comma-and-space
+separated decision document IDs. The current IDs must match exactly across
+the whole channel. A missing page, late cutoff or possible unregistered
+alternative keeps dependent decisions open.
+
+Each material body has `issuer`, `reader`, `column`, `edition`, `recorded`,
+`name` and `text`. The recording tick must be at or before the decision tick.
+The text supplies the role. Exact copies count once. A different signed
+copy has its own identity. Reissue current originals at each edition.
+Use integer ticks from 0 to 999999999. Names begin with an ASCII letter
+followed by up to 63 letters, digits or underscores. Scope values are
+one to 80 ASCII letters, digits, dots, underscores or hyphens. Only the
+empty string is a blank. The reader is a CSV parser with no formula evaluation.
+
+## Interpreting originals
+
+Notice text has one sentence per line. Each rule applies from the starting
+tick up to but excluding the end. Use `all` or equality tests joined by
+` and `. The following are separate examples.
+
+```text
+From 1 until 9 for all, take bay from station unless appeals.
+From 1 until 9 for tier=A and office=X, bay is optional unless elections.
+From 1 until 9 for tier=B, leave bay blank.
+From 1 until 9 for all, calculate amount in kg from gauge.
+```
+
+An `unless` clause lists one or more registers separated by ` or `. A single
+applicable case decision supersedes the default after all listed registers
+close. Multiple active decisions or governing rules conflict. Optional fields
+require an election register. An absent election can confirm a blank. Clearing
+an existing optional entry needs a positive decision. Unsupported wording may
+hold a scoped case or stop the entire capture when scope cannot be parsed.
+
+Other material uses CSV. The first two columns are `from,until`. Remaining
+columns preceding the output are equality keys. Original, protected fields
+and nonconflicting derived keys can participate in joins. The objective
+cannot be its own premise.
+
+| Source | Output and conditions |
+| --- | --- |
+| Dated roster | The last column supplies a derived key or the named objective. For the objective, the material name must match the notice. |
+| Decision | Prepend a line such as `Decisions for appeals` followed by LF. Include the business key in the CSV conditions. End with the objective column. An empty decision value is explicit. |
+| Instrument | End with `instrument,lot,unit,raw,rate`. Use the source named by the notice. |
+| Calibration | End with `instrument,lot,unit,factor,uncertainty,tolerance,places`. Require one applicable record for the exact unit, lot and instrument. |
+
+Measurements use raw times rate times factor. The two multipliers must be
+positive. Use unsigned fixed decimals with at most twelve digits on either
+side of the point. The calibration states absolute uncertainty and tolerance
+in final units. Reject excessive uncertainty and any result that would need
+rounding at the specified zero to six places.
+
+## Decisions and limits
+
+Every row yields `repair`, `preserve` or `hold`. Citations pair a document
+ID with a one-based notice line or CSV record number, including the header
+and excluding a decision caption. Compare the cited material, governing
+scope and register membership with the originals. Holds retain the old value.
+A second calculation follows the prerequisites backward and checks exact
+arithmetic with decimal values. Both calculations share the parser, signature
+verification and source controls. Neither interprets arbitrary prose or
+executes queries in documents.
+
+The receiver can request a missing page by ID from the sources path with
+its suffix replaced by `.replies`. For example, `records.json` uses
+`records.replies/ID.json`. The reply must be a signed material envelope.
+The receiver chooses the smallest set covering the most complete requests
+within budget. A reply can still be unavailable or inconclusive. Rechecks
+reread the selected files. No requests leave the machine.
+
+Use at most 512 target rows, 64 columns, 512 materials, 1,024 source
+records, 16 derived levels and 12 distinct requested pages. The join limit
+is 250,000 row and predicate combinations. Each input, result CSV and
+canonical preview is bounded to 1 MiB. Use a dedicated installation for
+up to 256 journal records. Reconcile and archive before reaching that bound.
+
+An invocation rechecks the full plan before replacing the file. It records
+the source identities, original decisions, exact edits and recovery bytes.
+Preserve the independent grant, original captures and receipts. Undo
+requires the saved head and the latest confirmed file. It restores the
+preceding bytes and records the reversal. Where the write outcome is
+uncertain, stop writers and follow the operator guide. Recovery never
+reverses downstream business activity.

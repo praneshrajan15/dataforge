@@ -41,6 +41,7 @@ files = (
     "signed.txt",
     "walkthrough",
     "evidence.json",
+    "dispatch-inputs.json",
     "advisories.json",
     "result.xml",
     "dispatch.xml",

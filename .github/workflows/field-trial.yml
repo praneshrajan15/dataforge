@@ -50,13 +50,16 @@ jobs:
         run: |
           set -euo pipefail
           round=$(cat candidate/experiments/field_trial/round)
-          [[ "$round" = 1 || "$round" = 2 ]]
-          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/field-candidate/bin:/usr/bin:/bin \
-            python -IBu candidate/experiments/field_trial/trial.py "$round" "$RUNNER_TEMP/trial.json" "$GITHUB_SHA"
+          [[ "$round" = 1 || "$round" = 2 || "$round" = both ]]
+          if [[ "$round" = both ]]; then rounds=(1 2); else rounds=("$round"); fi
+          for family in "${rounds[@]}"; do
+            sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/field-candidate/bin:/usr/bin:/bin \
+              python -IBu candidate/experiments/field_trial/trial.py "$family" "$RUNNER_TEMP/trial-$family.json" "$GITHUB_SHA"
+          done
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: field-trial
           retention-days: 7
           if-no-files-found: warn
-          path: ${{ runner.temp }}/trial.json
+          path: ${{ runner.temp }}/trial-*.json

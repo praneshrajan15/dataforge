@@ -116,6 +116,7 @@ class Capture:
 
     key: str
     date: str
+    anchors: str
     documents: dict[str, Record]
     closures: dict[str, tuple[int, set[str]]]
     powers: dict[str, set[str]]
@@ -132,7 +133,8 @@ def admit(grant: Record, raw: bytes) -> Capture:
     )
     require(_verify(grant["root"], packet["charter"]), "Untrusted charter.")
     charter = packet["charter"]["body"]
-    fields(charter, "edition reader column as_of text files")
+    fields(charter, "edition reader column as_of text files anchors")
+    require(matches(charter["anchors"], HEX), "Missing protected register identity.")
     now = grant["as_of"]
     require(
         tick(charter["edition"]) == grant["edition"]
@@ -217,4 +219,6 @@ def admit(grant: Record, raw: bytes) -> Capture:
         primary == set(files),
         "Missing or unaccounted primary document. Check edition and authority.",
     )
-    return Capture(identity[1], identity[2], documents, closures, powers, rejected)
+    return Capture(
+        identity[1], identity[2], charter["anchors"], documents, closures, powers, rejected
+    )

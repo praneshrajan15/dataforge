@@ -42,6 +42,7 @@ class Database:
             if book[key] != permit[key]:
                 raise ValueError("stale")
         self.now = permit["as_of"]
+        self.anchors = book["anchors"]
         first, *clauses = book["text"].splitlines()
         self.identity, self.date = re.fullmatch(
             r"Identify records by (\w+) and date them by (\w+)\.", first
@@ -214,6 +215,9 @@ def plan(target, grant, sources):
         raise ValueError("unavailable")
     database = Database(permit, json.loads(sources.read_bytes()))
     rows = list(csv.DictReader(io.StringIO(target.read_text())))
+    anchors = [{k: v for k, v in row.items() if k != database.column} for row in rows]
+    if checksum(bytes_of(anchors)) != database.anchors:
+        raise ValueError("wrong keys")
     if len({row[database.identity] for row in rows}) != len(rows):
         raise ValueError("duplicate key")
     decisions = [database.solve(row) for row in rows]

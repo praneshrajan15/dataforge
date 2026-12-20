@@ -24,6 +24,7 @@ from dataforge.evidence.history import ancestry, state
 from dataforge.transactions.conservation import check_csv, records
 from dataforge.transactions.files import source_path_lock
 from dataforge.transactions.log import sha256_bytes, sha256_file
+from dataforge.transactions.strict_json import decode
 
 
 def _batch(target: Path, proof: dict[str, Any]) -> ApprovedBatch:
@@ -57,13 +58,19 @@ def _batch(target: Path, proof: dict[str, Any]) -> ApprovedBatch:
             raise ValueError("Invalid decision for a protected cell.")
     if not edits:
         raise ValueError("No supported change to apply.")
-    return ApprovedBatch(
+    batch = ApprovedBatch(
         backend="csv",
         target=str(target),
         source_sha256=proof["source_sha256"],
         review_id=_EVIDENCE_PREFIX + proof["digest"],
         edits=tuple(edits),
     )
+    after = _csv_after_edits(
+        before, batch.edits, expected_sha256=batch.source_sha256, preserve_fields=True
+    )
+    if len(after) > 2**20:
+        raise ValueError("Result would exceed the recoverable snapshot limit.")
+    return batch
 
 
 def batch_id(target: Path, proof: dict[str, Any]) -> str:
@@ -78,9 +85,18 @@ def _bound_record(target: Path, path: Path, txn_id: str) -> tuple[ApprovedBatch,
         batch.target != str(target)
         or batch.backend != "csv"
         or not isinstance(authority, dict)
+        or not isinstance(authority.get("plan_sha256"), str)
         or batch.review_id != _EVIDENCE_PREFIX + str(authority.get("plan_sha256"))
     ):
         raise ValueError("This is not the evidence receipt for the requested target.")
+    raw = authority.get("decisions_json")
+    if not isinstance(raw, str):
+        raise ValueError("Missing original evidence plan.")
+    proof = decode(raw)
+    if not isinstance(proof, dict) or proof.pop("digest", None) != authority["plan_sha256"]:
+        raise ValueError("Incorrect evidence receipt.")
+    if sha256_bytes(wire(proof)) != authority["plan_sha256"]:
+        raise ValueError("The original decisions have changed.")
     return batch, record
 
 
@@ -112,8 +128,12 @@ def status(target: Path, txn_id: str) -> dict[str, Any]:
         if actual != intended or sha256_file(path) != head:
             raise ValueError("Saved batch no longer explains the reader.")
         check_csv(before, actual, batch.edits)
+    authorization = record["source_authorization"]
+    if not isinstance(authorization, dict):
+        raise ValueError("Missing source authorization.")
     return {
         **observed,
+        "plan": decode(authorization["decisions_json"]),
         "txn_id": txn_id,
         "head": head,
         "plan_sha256": batch.review_id.removeprefix(_EVIDENCE_PREFIX),
@@ -139,6 +159,7 @@ def apply(target: Path, grant: Path, sources: Path, expected: str) -> dict[str, 
             state_root=root,
             source_authorization={
                 "plan_sha256": expected,
+                "decisions_json": wire(proof).decode(),
                 "previous": wire(proof["previous"]).decode(),
                 "edition": str(proof["edition"]),
                 "as_of": str(proof["as_of"]),

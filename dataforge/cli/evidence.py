@@ -21,7 +21,7 @@ def _emit(operation: Callable[[], dict[str, Any]]) -> None:
         result = operation()
     except (OSError, ValueError, RuntimeError) as exc:
         result = {"status": "stopped", "reason": str(exc)}
-    typer.echo(json.dumps(result, sort_keys=True, allow_nan=False))
+    typer.echo(json.dumps(result, sort_keys=True, allow_nan=False, separators=(",", ":")))
     if result.get("status") in {"stopped", "unresolved", "diverged", "held"}:
         raise typer.Exit(1)
 
