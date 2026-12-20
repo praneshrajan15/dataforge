@@ -139,6 +139,7 @@ def next_page(
     now: int,
     *,
     disabled: int | None = None,
+    estimates: list[int] | None = None,
 ) -> tuple[str, Record] | None:
     """Search complete bundles under both allowances and adapt after each observed reply."""
     book = packet["charter"]["body"]
@@ -166,22 +167,29 @@ def next_page(
                 return True
         return False
 
-    rows = [row for row in plan["decisions"] if feasible(row)]
-    needs = Counter(frozenset(prerequisites(row)) for row in rows)
+    values = estimates if estimates is not None else [1] * len(plan["decisions"])
+    rows = [
+        (row, units)
+        for row, units in zip(plan["decisions"], values, strict=True)
+        if feasible(row)
+    ]
+    needs: Counter[frozenset[str]] = Counter()
+    for row, units in rows:
+        needs[frozenset(prerequisites(row))] += units
     pages = sorted(set().union(*needs))
     events = {}
     priority = {}
     for page in pages:
         price = terms[page]["cost"]
         involved = [group for group in needs if page in group]
-        count = sum(needs[group] for group in involved)
+        count = sum(page in prerequisites(row) for row, _ in rows)
         event = {
             "size": count,
             "primary": page in primary,
             "cost": price,
             "firm": terms[page]["firm"],
             "joint": any(len(group) > 1 for group in involved),
-            "conditional": any(page in r["needs"] and len(r.get("paths", [])) > 1 for r in rows),
+            "conditional": any(page in r["needs"] and len(r.get("paths", [])) > 1 for r, _ in rows),
             "after_failure": "unavailable" in seen.values(),
             "after_primary": bool(seen.keys() & primary),
         }
@@ -200,8 +208,8 @@ def next_page(
         page, floor, mean, expense, projection = choice
         return page, {
             **events[page],
-            "firm_sets": floor,
-            "mean_sets": mean,
+            "firm_sets" if estimates is None else "firm_eighths": floor,
+            "mean_sets" if estimates is None else "mean_eighths": mean,
             "mean_cost": expense,
             "projection": projection,
             "search": "conditional",
@@ -239,14 +247,14 @@ def next_page(
     fallback = max(chosen, key=order)
     return fallback, {
         **events[fallback],
-        "firm_sets": best[0],
-        "reachable": best[1],
+        "firm_sets" if estimates is None else "firm_eighths": best[0],
+        "reachable" if estimates is None else "reachable_eighths": best[1],
         "search": "bounded sets",
     }
 
 
 def _forecast(
-    rows: list[Record],
+    rows: list[tuple[Record, int]],
     allowed: set[str],
     terms: Record,
     slots: int,
@@ -260,21 +268,22 @@ def _forecast(
     These forecasts never appear as promises about the values on unseen pages.
     """
     groups = Counter(
-        (frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths", [[]]))) for r in rows
+        (frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths", [[]])), units)
+        for r, units in rows
     )
     if not groups or len(groups) > 24:
         return None
     # Sharing a primary page need not mean that two rows take the same
     # conditional branch. Enumerate mixed outcomes when the state limit
     # permits. Label the cheaper shared-outcome approximation otherwise.
-    separate = prod(max(1, len(options)) ** n for (_, options), n in groups.items()) <= 32
+    separate = prod(max(1, len(opts)) ** n for (_, opts, _), n in groups.items()) <= 32
     projection = "individual rows" if separate else "shared outcomes"
     bundles = []
     weights = []
-    for group, count in groups.items():
-        copies = count if separate and len(group[1]) > 1 else 1
-        bundles.extend([group] * copies)
-        weights.extend([count // copies] * copies)
+    for (refs, choices, units), count in groups.items():
+        copies = count if separate and len(choices) > 1 else 1
+        bundles.extend([(refs, choices)] * copies)
+        weights.extend([units * (count // copies)] * copies)
     relevant = set(priority)
     for _, options in bundles:
         for option in options:

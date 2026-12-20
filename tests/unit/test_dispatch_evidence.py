@@ -777,6 +777,58 @@ def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
     assert strategy.next_page(permit, packet, open_plan, [], 9)[0] in ("a", "c")
 
 
+def test_chain_feedback_is_bounded_and_retires_wrong_predictions(tmp_path, monkeypatch):
+    from dataforge.evidence import chains, inquiry
+
+    bad = {"signals": {"joint": True, "optional": True}, "total": 3, "verified": 0}
+    good = {"signals": {"joint": True, "optional": False}, "total": 2, "verified": 2}
+    episode = [bad, good]
+    assert not chains.learn([episode, episode])["rules"]
+    rules = chains.learn([episode] * 3)["rules"]
+    assert rules == [{"when": {"optional": True}, "units": 3}]
+    reversal = [dict(bad, verified=3), dict(good, verified=0)]
+    assert chains.learn([episode, episode, reversal])["rules"] == []
+    review = chains.adapt([reversal], rules)
+    assert review["retired"] == [0] and not review["active"]
+    for invalid in (
+        {"when": {"primary": True}, "units": False},
+        {"when": {"issuer": False}, "units": 3},
+        {"when": {"long": "NA"}, "units": 3},
+        {"when": {"joint": True}, "units": 0},
+        {"when": {"existing": True}, "units": 3, "answer": "Gold"},
+    ):
+        with pytest.raises(ValueError):
+            chains.validate([invalid])
+    d = Inspection(tmp_path)
+    d.prepare(choice=True)
+    plan = inquiry.collect(*d.args, chain_rules=rules)
+    assert plan["search"]["chain_review"]["active"] == rules
+    assert plan["decisions"][0]["new"] == "Gold"
+    monkeypatch.setattr(chains, "learn", lambda *_: pytest.fail("retrained while verifying"))
+    assert inquiry.replay(*d.args) == plan
+    stale = deepcopy(plan)
+    stale["search"]["chains"]["observed"][0]["verified"] = 0
+    stale.pop("digest")
+    with pytest.raises(ValueError):
+        inquiry.apply(*d.args, sha(encode(stale)))
+    assert d.target.read_bytes() == BASE
+
+
+def test_chain_estimates_guide_complete_sets_without_inventing_evidence():
+    from dataforge.evidence import strategy
+
+    terms = {k: {"cost": 1, "firm": True} for k in "abcd"}
+    packet = {"materials": [], "charter": {"body": {"files": ["a"], "catalog": terms}}}
+    permit = {"available": list(terms), "queries": 2, "budget": 2, "limit": 3, "expires": 10}
+    rows = [{"needs": ["a"], "paths": [["b"]]}] + [{"needs": ["c", "d"]}] * 2
+    plan = {"decisions": rows, "replies": {}, "spent": 0}
+    assert strategy.next_page(permit, packet, plan, [], 8)[0] in ("c", "d")
+    selected, reason = strategy.next_page(permit, packet, plan, [], 8, estimates=[8, 3, 3])
+    assert selected in ("a", "b") and reason["firm_eighths"] == 8
+    permit["available"] = ["a", "c", "d"]
+    assert strategy.next_page(permit, packet, plan, [], 8, estimates=[8, 3, 3])[0] in ("c", "d")
+
+
 def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):
     from dataforge.evidence import effect, inquiry
 

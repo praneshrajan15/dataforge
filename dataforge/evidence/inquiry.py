@@ -7,6 +7,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from dataforge.evidence import chains
 from dataforge.evidence.authority import Record, digest, mandate, read, require, tick, wire
 from dataforge.evidence.discovery import reconstruct
 from dataforge.evidence.effect import _bound_record, _commit
@@ -55,10 +56,11 @@ def _load(path: Path) -> Record:
     return record
 
 
-def _lessons(target: Path, permit: Record) -> list[Record]:
+def _history(target: Path, permit: Record) -> tuple[list[Record], list[list[Record]]]:
     """Only confirmed, active local receipts may teach. Rebuild after any undo."""
     previous = permit["previous"]
     history = []
+    episodes = []
     newer: set[tuple[int | None, str]] = set()
     while previous:
         txn = previous["txn_id"]
@@ -75,23 +77,27 @@ def _lessons(target: Path, permit: Record) -> list[Record]:
         proof = decode(auth["decisions_json"])
         if proof["version"] == 2 and not changes & newer:
             history.append(proof["search"]["lessons"])
+            if "chains" in proof["search"] and len(episodes) < 16:
+                episodes.append(proof["search"]["chains"]["observed"])
         newer.update(changes)
         previous = proof["previous"]
-    return [e for batch_lessons in reversed(history) for e in batch_lessons][-96:]
+    lessons = [e for batch_lessons in reversed(history) for e in batch_lessons][-96:]
+    return lessons, list(reversed(episodes))
 
 
-def profile(target: Path, grant: Path) -> Record:
+def profile(target: Path, grant: Path, *, whole: bool = False) -> Record:
     """Export only current structural preferences under the next edition's grant."""
     policy = read(grant)
     permit = mandate(policy, target, read(target), partial=True)
     _clock(grant, permit)
     ancestry(target, permit["previous"], grant=permit)
-    rules = discover(_lessons(target, permit))
+    lessons, episodes = _history(target, permit)
+    rules = chains.learn(episodes)["rules"] if whole else discover(lessons)
     require(policy == read(grant), "Changed export mandate.")
     mandate(policy, target, read(target), partial=True)
     ancestry(target, permit["previous"], grant=permit)
     _clock(grant, permit)
-    return {"version": 1, "rules": rules}
+    return {"version": 2 if whole else 1, "rules": rules}
 
 
 def _validate(
@@ -143,6 +149,7 @@ def _acquire(
     sources: Path,
     *,
     profile: list[Record] | None = None,
+    chain_rules: list[Record] | None = None,
     select: Selector = next_page,
     release: Callable[[Path, str], Record | None] = _release,
 ) -> Record:
@@ -167,7 +174,10 @@ def _acquire(
         }
         plan = _validate(target, grant, sources, record)
         catalog = packet["charter"]["body"]["catalog"]
-        review = evaluate(_lessons(target, permit))
+        initial = plan
+        tests = chains.describe(packet, initial)
+        lessons, episodes = _history(target, permit)
+        review = evaluate(lessons)
         learned = validate(review["rules"])
         imported = validate([] if profile is None else profile)
         rules = learned if review["challenge"] >= 4 else imported
@@ -175,10 +185,19 @@ def _acquire(
         search.update(
             rules=rules, origin="local" if learned else "transfer" if rules else "fallback"
         )
+        estimates = None
+        if chain_rules is not None:
+            require(profile is None, "Choose only one profile version.")
+            adaptation = chains.adapt(episodes, chain_rules)
+            estimates = chains.weights(tests, adaptation["active"])
+            search["chain_review"] = adaptation
         _save(path, record)
         while True:
             now = max(clock, record["clock"])
-            proposal = select(permit, packet, plan, rules, now)
+            if estimates is None:
+                proposal = select(permit, packet, plan, rules, now)
+            else:
+                proposal = next_page(permit, packet, plan, rules, now, estimates=estimates)
             if proposal is None:
                 break
             page, features = proposal
@@ -218,16 +237,22 @@ def _acquire(
             plan = future
             record["status"] = "open"
             _save(path, record)
+        search["chains"] = chains.observe(initial, plan, tests)
         record.update(status="sealed", verdict=plan["digest"])
         _save(path, record)
         return replay(target, grant, sources)
 
 
 def collect(
-    target: Path, grant: Path, sources: Path, *, profile: list[Record] | None = None
+    target: Path,
+    grant: Path,
+    sources: Path,
+    *,
+    profile: list[Record] | None = None,
+    chain_rules: list[Record] | None = None,
 ) -> Record:
     """Spend an inspection grant once, returning the same sealed result on restart."""
-    return _acquire(target, grant, sources, profile=profile)
+    return _acquire(target, grant, sources, profile=profile, chain_rules=chain_rules)
 
 
 def apply(target: Path, grant: Path, sources: Path, expected: str) -> Record:
@@ -238,10 +263,15 @@ def apply(target: Path, grant: Path, sources: Path, expected: str) -> Record:
 
 
 def process(
-    target: Path, grant: Path, sources: Path, *, profile: list[Record] | None = None
+    target: Path,
+    grant: Path,
+    sources: Path,
+    *,
+    profile: list[Record] | None = None,
+    chain_rules: list[Record] | None = None,
 ) -> Record:
     """Run one authorized investigation and any separately authorized changes."""
-    plan = collect(target, grant, sources, profile=profile)
+    plan = collect(target, grant, sources, profile=profile, chain_rules=chain_rules)
     if not plan["write"]:
         held = any(d["action"] == "hold" for d in plan["decisions"])
         return {"status": "held" if held else "preserved", "plan": plan}

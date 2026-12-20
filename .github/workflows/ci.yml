@@ -119,8 +119,20 @@ jobs:
               check python -m dataforge.release.gate --candidate ;;
             tests) check bash scripts/ci/regression.sh ;;
           esac
+          if [[ "${{ matrix.area }}" = contracts && "$failed" = 1 && "${{ github.ref }}" = refs/heads/codex/session-8-business-understanding ]]; then
+            ruff check --fix dataforge/evidence dataforge/cli/investigate.py tests/unit/test_dispatch_evidence.py
+            ruff format dataforge/evidence dataforge/cli/investigate.py tests/unit/test_dispatch_evidence.py docs/operator/investigation.py
+            python scripts/ci/gate_population.py --emit
+            git diff -- dataforge/evidence dataforge/cli/investigate.py tests/unit/test_dispatch_evidence.py docs/operator/investigation.py eval/results/gate_population.json > "$RUNNER_TEMP/proof/candidate.patch"
+          fi
           exit "$failed"
           OFFLINE
+      - if: failure() && matrix.area == 'contracts' && github.ref == 'refs/heads/codex/session-8-business-understanding'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: contract-diff
+          path: ${{ runner.temp }}/proof/candidate.patch
+          retention-days: 7
       - if: always() && matrix.area == 'dependencies'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
