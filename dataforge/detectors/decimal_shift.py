@@ -43,6 +43,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from decimal import Decimal
 from fractions import Fraction
 from itertools import combinations
 from statistics import median
@@ -157,6 +158,19 @@ def _identifier_like(name: str, parsed: list[tuple[int, float, str]]) -> bool:
     return len(numbers) > positions - len(numbers)
 
 
+def _shifted_text(raw: str, power: int) -> str | None:
+    """Move the decimal point without rounding or dropping the original scale."""
+    number = Decimal(raw.strip())
+    sign, digits, exponent = number.as_tuple()
+    if not isinstance(exponent, int) or abs(exponent) > 1024:
+        return None
+    shifted = Decimal((sign, digits, exponent - power))
+    whole, _, fraction = format(shifted, "f").partition(".")
+    places = max(0, -exponent)
+    tail = fraction.rstrip("0").ljust(places, "0")
+    return f"{whole}.{tail}" if tail else whole
+
+
 def _number(value: object) -> Fraction | None:
     """Read fixed-point values exactly, with no float or exponent expansion."""
     raw = str(value).strip()
@@ -177,34 +191,78 @@ def _preserved_products(
     if width < 3 or size * width**3 > _MAX_RELATION_VISITS:
         return set()
     explained: set[tuple[int, str]] = set()
+    by_column: dict[str, list[Issue]] = {}
+    for issue in issues:
+        by_column.setdefault(issue.column, []).append(issue)
     for triple in combinations(numeric, 3):
-        flagged = [i for i in issues if i.column in triple]
+        flagged = [item for name in triple for item in by_column.get(name, [])]
         if not flagged:
             continue
         held_out = {i.row for i in flagged}
         for output in triple:
             first, second = (col for col in triple if col != output)
             left, right, result = numeric[first], numeric[second], numeric[output]
+            # Unit conversion is part of the hypothesis. All unaffected rows
+            # must imply exactly the same ratio even when the factors vary.
+            scale: Fraction | None = None
             factors: set[Fraction] = set()
             rates: set[Fraction] = set()
             for index in range(size):
                 if index in held_out:
                     continue
                 x, y, z = left[index], right[index], result[index]
-                if x is None or y is None or x * y != z:
+                if not x or not y or not z:
                     break
-                if x and y:
-                    factors.add(x)
-                    rates.add(y)
+                if scale is None:
+                    scale = z / (x * y)
+                if scale * x * y != z:
+                    break
+                factors.add(x)
+                rates.add(y)
             else:
-                if len(factors) < 2 or len(rates) < 2:
+                if scale is None or len(factors) < 2 or len(rates) < 2:
                     continue
                 for issue in flagged:
                     row = issue.row
                     a, b = left[row], right[row]
-                    if a and b and a * b == result[row]:
+                    if a and b and scale * a * b == result[row]:
                         explained.add((row, issue.column))
     return explained
+
+
+def _rate_exceptions(
+    left: list[Fraction | None],
+    right: list[Fraction | None],
+    candidates: dict[int, Issue],
+    others: set[int],
+) -> set[int]:
+    """Veto an isolated change when two flagged quantities move together.
+
+    Estimate the range of positive rates without either column's flagged
+    rows. A one-field edit that alone leaves this range is ambiguous.
+    """
+    joint = candidates.keys() & others
+    if not joint:
+        return set()
+    rates: set[Fraction] = set()
+    for i, (x, y) in enumerate(zip(left, right, strict=True)):
+        if i in candidates or i in others:
+            continue
+        if not x or not y or x < 0 or y < 0:
+            return set()
+        rates.add(x / y)
+    if len(rates) < 2:
+        return set()
+    low, high = min(rates), max(rates)
+    protected: set[int] = set()
+    for i in joint:
+        a, b = left[i], right[i]
+        expected = _number(candidates[i].expected)
+        if not a or not b or not expected:
+            continue
+        if low <= a / b <= high and not low <= expected / b <= high:
+            protected.add(i)
+    return protected
 
 
 def _shared_scale(df: TableLike, issues: list[Issue], protected: set[str]) -> set[tuple[int, str]]:
@@ -230,11 +288,17 @@ def _shared_scale(df: TableLike, issues: list[Issue], protected: set[str]) -> se
             numeric[name] = values
     explained = _preserved_products(numeric, issues, row_count(df))
     scales = [Fraction(10) ** k for k in _SHIFT_POWERS]
+    flagged: dict[str, dict[int, Issue]] = {}
+    for issue in issues:
+        flagged.setdefault(issue.column, {})[issue.row] = issue
     for subject in subjects.intersection(numeric):
-        rows = [issue.row for issue in issues if issue.column == subject]
+        rows = flagged[subject]
         for other, values in numeric.items():
             if other == subject:
                 continue
+            if other in flagged:
+                guarded = _rate_exceptions(numeric[subject], values, rows, set(flagged[other]))
+                explained.update((i, subject) for i in guarded)
             pairs = Counter(zip(numeric[subject], values, strict=True))
             for index in rows:
                 x, y = numeric[subject][index], values[index]
@@ -348,7 +412,9 @@ class DecimalShiftDetector:
 
             if best_power is not None:
                 correction_factor = 10.0**best_power
-                expected_val = fval / correction_factor
+                replacement = _shifted_text(str_val, best_power)
+                if replacement is None:
+                    continue
 
                 # Confidence: closer to exact power → higher confidence.
                 confidence = round(min(0.95, max(0.70, 1.0 - best_distance * 2.0)), 2)
@@ -373,7 +439,7 @@ class DecimalShiftDetector:
                         issue_type="decimal_shift",
                         severity=Severity.REVIEW,
                         confidence=confidence,
-                        expected=f"{expected_val:g}",
+                        expected=replacement,
                         actual=str_val.strip(),
                         reason=reason,
                     )

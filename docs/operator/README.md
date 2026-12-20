@@ -21,7 +21,7 @@ functional_dependencies:
 
 Use `--schema` to preview again. Check the source digest, donors, protected values and exact patch before authorizing `--apply`. A reviewed discovery alone supplies no default authority. Missing keys, conflicts and absent witnesses require further evidence. Never replace possible codes such as `NA` based on the vote of neighboring rows. A blank derived from a declared rule still depends on the accuracy of that declaration and its witnesses. If the owner cannot resolve the scope, retain the original.
 
-In each qualification archive, `out/blank.json` and `out/transfer.json` compare suggestions and actual effects against synthetic business cases. The same input may have two possible interpretations. Count those as alternative scenarios. `out/replay.json` uses an earlier draw. `out/numeric.json` tests measurements and codes under varying units. `out/authority.json` tracks authorized changes and independent readback through recovery. Restore reuses the saved seed and compares all five records byte for byte.
+In each qualification archive, `out/blank.json` and `out/transfer.json` compare suggestions and actual effects against synthetic business cases. The same input may have two possible interpretations. Count those as alternative scenarios. `out/replay.json`, `out/transfer_replay.json` and `out/numeric_replay.json` repeat earlier draws. `out/numeric.json` tests measurements and codes under varying units. `out/authority.json` tracks authorized changes and independent readback through recovery. Restore reuses the saved seed and compares all seven records byte for byte.
 
 ## One repair from start to finish
 

@@ -36,6 +36,8 @@ files = (
     "numeric.json",
     "authority.json",
     "replay.json",
+    "transfer_replay.json",
+    "numeric_replay.json",
     "signed.txt",
     "walkthrough",
     "advisories.json",

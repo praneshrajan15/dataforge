@@ -84,7 +84,7 @@ and human-readable explanations.
 - Depends on: 6.1, 6.3
 - Estimated complexity: M
 
-**Current scope.** Declared keys, unique fields and references are excluded. Integral progressions, padded codes and identity labels provide additional conservative guards. A scale change shared with a second field can preserve an observed rate. The detector also checks exact multiplication across three fields, withholding flagged rows during discovery. An intact formula can challenge a proposed edit and confers no authority. The guard can suppress a genuine error, especially on sparse or coincidentally correlated measurements. A residual decimal anomaly is a review signal.
+**Current scope.** Declared keys, unique fields and references are excluded. Integral progressions, padded codes and identity labels provide additional conservative guards. A scale change shared with a second field can preserve an observed rate. The detector also checks exact multiplication up to a constant unit conversion across three fields, withholding flagged rows during discovery. An intact formula can challenge a proposed edit and confers no authority. For two flagged fields, a change that would move their ratio outside the range of unflagged observations is also suspect when the original ratio fits. Decimal suggestions retain the input scale and any additional digits needed for exact representation. The guard can suppress a genuine error, especially on sparse or coincidentally correlated measurements. A residual decimal anomaly is a review signal.
 
 ### 6.6 FDViolationDetector
 - Acceptance: all Appendix A fd_violation cases pass.

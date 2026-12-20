@@ -72,3 +72,31 @@ def test_numeric_roles_on_archive_bills(tmp_path):
     assert all(not r["applied"] and not r["changed"] for r in results.values()), results
     assert all(r["correct"] == r["eligible"] for r in results.values()), results
     assert all(r["code"] == r["long"] == r["other"] == 0 for r in results.values()), results
+
+
+def test_exact_decimal_spelling_and_unit_conversion_survive_review(tmp_path):
+    path = tmp_path / "amounts.csv"
+    amounts = ["6.11", "5.99", "6.21", "6.20", "6.01"] * 10
+    amounts.extend(["620.00", "62.12000000000001"])
+    raw = ("amount\n" + "\n".join(amounts) + "\n").encode()
+    path.write_bytes(raw)
+    result = run_repair_pipeline(RepairPipelineRequest(source_path=path, mode="apply"))
+    assert sorted((f.row, f.new_value) for f in result.receipt.suggested_fixes) == [
+        (50, "6.20"),
+        (51, "6.212000000000001"),
+    ]
+    assert path.read_bytes() == raw
+
+    # Unequal factors, exact change of units and two similar extremes.
+    # The first satisfies the conversion. The second breaks it.
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("x", "y", "z"))
+        for i in range(80):
+            x = (5000 + i) * (10 if i == 0 else 1)
+            y = 41 + i % 7
+            writer.writerow((x, y, Decimal(x * y).scaleb(-3) * (10 if i == 1 else 1)))
+    before = path.read_bytes()
+    result = run_repair_pipeline(RepairPipelineRequest(source_path=path, mode="apply"))
+    assert [(s.row, s.column) for s in result.receipt.suggested_fixes] == [(1, "z")]
+    assert path.read_bytes() == before

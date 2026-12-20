@@ -68,11 +68,17 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         # Rerun the first two historical draws separately from fresh evidence.
         if [[ $(python -I -c 'import sys; print(sys.version_info.minor)') == 12 ]]; then
             replay=16697916358299325996
+            transfer=9390535799971492979
+            numeric=5428570719217831942
         else
             replay=10107243949439930094
+            transfer=11494564323591077596
+            numeric=1882853495723477354
         fi
         echo "REPLAY original challenge $replay"
         python -I "$q/blank_challenge.py" "$replay" "$HOME/out/replay.json" || failed=1
+        python -I "$q/blank_transfer.py" "$transfer" "$HOME/out/transfer_replay.json" || failed=1
+        python -I "$q/numeric_transfer.py" "$numeric" "$HOME/out/numeric_replay.json" || failed=1
         python -I "$src/docs/operator/walkthrough.py" | tee "$HOME/out/walkthrough"
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow duckdb
