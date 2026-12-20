@@ -11,7 +11,7 @@ from dataforge.evidence.authority import Record, digest, mandate, read, require,
 from dataforge.evidence.discovery import reconstruct
 from dataforge.evidence.effect import _bound_record, _commit
 from dataforge.evidence.history import ancestry, state
-from dataforge.evidence.strategy import discover, evaluate, next_page, validate
+from dataforge.evidence.strategy import discover, evaluate, next_page, prerequisites, validate
 from dataforge.transactions.files import atomic_write_bytes, source_path_lock
 from dataforge.transactions.log import sha256_file
 from dataforge.transactions.strict_json import decode
@@ -211,7 +211,7 @@ def _acquire(
                 {
                     "page": page,
                     "remaining": permit["budget"] - future["spent"],
-                    "affected": [d["key"] for d in plan["decisions"] if page in d["needs"]],
+                    "affected": [d["key"] for d in plan["decisions"] if page in prerequisites(d)],
                     "reason": features,
                 }
             )

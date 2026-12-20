@@ -527,6 +527,30 @@ def test_primary_then_exception_and_sealed_replay(tmp_path):
     assert evidence.undo(d.target, receipt["txn_id"], receipt["head"])["status"] == "reverted"
     assert d.target.read_bytes() == BASE
 
+    # A known register can be probed before an outstanding primary.
+    # Its absence makes the primary alone insufficient for the affected row.
+    folder = d.prepare(choice=True, edition=2)
+    packet = json.loads(d.sources.read_bytes())
+    terms = (
+        "From 1 until 9 for kind=A, take result from roster unless appeals.\n"
+        "From 1 until 9 for kind=B, take result from roster."
+    )
+    packet["materials"][0] = d.doc("terms", terms)
+    charter = packet["charter"]["body"]
+    charter["files"][0] = sha(encode(packet["materials"][0]["body"]))
+    charter["catalog"][d.pages[1]]["firm"] = False
+    packet["charter"] = signed(d.root, charter)
+    d.sources.write_bytes(encode(packet))
+    permit = json.loads(d.grant.read_bytes())
+    permit["capture_sha256"] = sha(encode(packet))
+    d.grant.write_bytes(encode(permit))
+    (folder / (d.pages[1] + ".json")).unlink()
+    blocked = inquiry.collect(*d.args)
+    assert blocked["queries"] == [d.pages[1]] and blocked["spent"] == 1
+    assert blocked["search"]["steps"][0]["affected"] == ["01"]
+    assert [r["action"] for r in blocked["decisions"]] == ["hold", "preserve"]
+    assert d.target.read_bytes() == BASE
+
 
 def test_unread_partition_substitution_and_disjoint_progress(tmp_path):
     from dataforge.evidence import inquiry
@@ -732,6 +756,16 @@ def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
     open_plan["decisions"] = [{"needs": ["z"], "paths": [["a"], ["b"]]}] * 2
     first, reason = strategy.next_page(permit, packet, open_plan, [], 8)
     assert first == "z" and reason["firm_sets"] == 1 and reason["mean_sets"] == 1.5
+    # Try the uncertain register first. Either outcome leaves two slots
+    # for the appropriate pair, whereas committing to a primary can strand us.
+    terms["b"]["firm"] = False
+    terms["c"] = {"cost": 1, "firm": True}
+    permit.update(available=list(terms), queries=3, limit=3, budget=3, expires=11)
+    open_plan["decisions"] = [{"needs": ["z"], "paths": [["b"]]}] * 3 + [{"needs": ["a", "c"]}]
+    first, reason = strategy.next_page(permit, packet, open_plan, [], 8)
+    assert first == "b" and reason["firm_sets"] == 1 and reason["mean_sets"] == 2
+    open_plan.update(replies={"b": "unavailable"}, spent=1)
+    assert strategy.next_page(permit, packet, open_plan, [], 9)[0] in ("a", "c")
 
 
 def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):

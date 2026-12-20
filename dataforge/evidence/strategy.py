@@ -122,6 +122,15 @@ def validate(rules: Any) -> list[Record]:
     return rules
 
 
+def prerequisites(row: Record) -> set[str]:
+    """Expose register pages already known to be required before primary delivery."""
+    required = set(row["needs"])
+    paths = row.get("paths", [])
+    if len(paths) == 1:
+        required.update(paths[0])
+    return required
+
+
 def next_page(
     permit: Record,
     packet: Record,
@@ -158,7 +167,7 @@ def next_page(
         return False
 
     rows = [row for row in plan["decisions"] if feasible(row)]
-    needs = Counter(frozenset(row["needs"]) for row in rows)
+    needs = Counter(frozenset(prerequisites(row)) for row in rows)
     pages = sorted(set().union(*needs))
     events = {}
     priority = {}
@@ -313,7 +322,9 @@ def _forecast(
                 and len(missing) + len(done) <= slots
                 and sum(costs[p] for p in missing) <= remaining
             ):
-                actions.update(prereqs - have or missing)
+                # A determined register is already an authorized option.
+                # Probe it first when failure leaves a better fallback.
+                actions.update(missing)
         best = (wins, float(wins), 0.0, 0, 0)
         selected = ""
         for page in sorted(actions):

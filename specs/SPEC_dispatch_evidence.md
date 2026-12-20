@@ -203,6 +203,10 @@ or an inconclusive forecast.
 covered. Actual support depends on the released records.
 
 An inquiry needs at least one affordable path to a complete decision.
+If the governing register is already determined, the planner can probe
+it before the primary page. A failed probe may leave enough allowance
+for another complete decision. Every applicable primary is still required
+before the receiver can confirm a value.
 The small search breaks coverage ties using projected charges over
 the remaining requests. It gives equal weight to both availability
 states of an uncertain page. The preferences can break further ties or
