@@ -71,6 +71,22 @@ class Mutant:
 
 MUTANTS: tuple[Mutant, ...] = (
     Mutant(
+        name="inquiry-learn-during-verification",
+        target="dataforge/evidence/inquiry.py",
+        old='    plan["search"] = record["search"]',
+        new='    evaluate(record["search"]["lessons"])\n    plan["search"] = record["search"]',
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="replay may consult a changed learner and invalidate otherwise reproducible evidence",
+    ),
+    Mutant(
+        name="inquiry-accept-unconfirmed-reader",
+        target="dataforge/evidence/effect.py",
+        old=' or receipt["observed_sha256"] != after:',
+        new=":",
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="an applied label alone cannot establish the final bytes observed by the recipient",
+    ),
+    Mutant(
         name="inquiry-ignore-unread-primary",
         target="dataforge/evidence/discovery.py",
         old="if missing:",

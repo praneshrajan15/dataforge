@@ -650,7 +650,65 @@ def test_learning_cannot_decide_or_carry_private_keys(tmp_path, monkeypatch):
     assert strategy.evaluate(history)["scores"][0][1] > 0
     terms = {"a": {"cost": 1, "firm": True}, "z": {"cost": 1, "firm": True}}
     packet = {"materials": [], "charter": {"body": {"files": ["z"], "catalog": terms}}}
-    permit = dict(available=["a", "z"], queries=1, limit=2, budget=1, expires=9)
-    open_plan = dict(replies={}, spent=0, decisions=[{"needs": ["a"]}, {"needs": ["z"]}])
+    permit = {"available": ["a", "z"], "queries": 1, "limit": 2, "budget": 1, "expires": 9}
+    open_plan = {"replies": {}, "spent": 0, "decisions": [{"needs": ["a"]}, {"needs": ["z"]}]}
     assert strategy.next_page(permit, packet, open_plan, rules, 8)[0] == "z"
     assert strategy.next_page(permit, packet, open_plan, rules, 8, disabled=0)[0] == "a"
+
+
+def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):
+    from dataforge.evidence import effect, inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare()
+    plan = inquiry.collect(*d.args)
+    txn = evidence.batch_id(d.target, plan)
+    original = effect.status
+
+    def mismatch(target, txn_id):
+        receipt = original(target, txn_id)
+        return {**receipt, "observed_sha256": "0" * 64}
+
+    monkeypatch.setattr(effect, "status", mismatch)
+    with pytest.raises(approved_batch.BatchOutcomeUnknownError, match="Reconcile"):
+        inquiry.apply(*d.args, plan["digest"])
+    assert b"Blue" in d.target.read_bytes()
+    checked = original(d.target, txn)
+    assert checked["status"] == "applied"
+    assert checked["observed_sha256"] == sha(d.target.read_bytes())
+    with pytest.raises(ValueError):
+        inquiry.apply(*d.args, plan["digest"])
+    evidence.undo(d.target, txn, checked["head"])
+    assert d.target.read_bytes() == BASE
+
+
+def test_interrupted_inquiry_amendment_quarantines_chain(tmp_path, monkeypatch):
+    from dataforge.evidence import inquiry
+
+    d = Inspection(tmp_path)
+    d.prepare()
+    first = inquiry.process(*d.args)
+    parent = {k: first[k] for k in ("txn_id", "head")}
+    d.prepare(edition=2, previous=parent, effects=["amend"], choice=True)
+    original = approved_batch._save_record
+
+    def interrupt(path, record):
+        if record["status"] == "applied":
+            raise OSError("lost acknowledgement")
+        original(path, record)
+
+    monkeypatch.setattr(approved_batch, "_save_record", interrupt)
+    amendment = inquiry.process(*d.args)
+    assert amendment["status"] == "unresolved"
+    assert b"Gold" in d.target.read_bytes()
+    result = evidence.status(d.target, amendment["txn_id"])
+    assert result["status"] == "unresolved"
+    assert result["observed_sha256"] == result["intended_after_sha256"]
+    d.prepare(edition=3, previous=parent, effects=["amend"])
+    with pytest.raises(ValueError, match="Unconfirmed"):
+        inquiry.profile(d.target, d.grant)
+    with pytest.raises(ValueError, match="Unconfirmed"):
+        inquiry.collect(*d.args)
+    with pytest.raises(ValueError):
+        evidence.undo(d.target, **parent)
+    assert b"Gold" in d.target.read_bytes()
