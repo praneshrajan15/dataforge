@@ -39,6 +39,10 @@ class MissingValueRepairer:
             return None
 
         old_value = cell_value(df, issue.row, issue.column)
+        # A literal sentinel can be a legitimate business code. Only the
+        # absence of text is unambiguous without a declared encoding.
+        if old_value != "":
+            return None
         columns = set(column_names(df))
         derived = self._derive_from_fds(df, issue.row, issue.column, fds, columns)
         if derived is None or is_missing(derived) or derived == old_value:

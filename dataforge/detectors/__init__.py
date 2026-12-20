@@ -127,6 +127,10 @@ def run_all_detectors(df: TableLike, schema: Schema | None = None) -> list[Issue
         for issue in detector.detect(df, schema):
             key = (issue.row, issue.column)
             tier = 0 if issue.issue_type in _ESTABLISHED_ISSUE_TYPES else 1
+            # Consensus confidence describes agreement among populated peers.
+            # It cannot displace a literal blank with a declared derivation.
+            if issue.issue_type == "entity_consensus" and issue.actual == "":
+                tier = 2
             rank = (tier, _SEVERITY_ORDER[issue.severity], -issue.confidence, order)
             current = best.get(key)
             if current is None or rank < current[0]:

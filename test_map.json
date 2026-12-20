@@ -356,6 +356,11 @@
       "tests/regression/test_env.py"
     ]
   },
+  "dataforge/repairers/blank_evidence.py": {
+    "direct_tests": [
+      "tests/unit/test_evidence_blanks.py"
+    ]
+  },
   "dataforge/repairers/base.py": {
     "direct_tests": [
       "tests/unit/test_repairers.py"

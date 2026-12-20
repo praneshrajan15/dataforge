@@ -21,6 +21,7 @@ from dataforge.bench.ranking_metrics import precision_at_k, queue_precision_lift
 from dataforge.datasets.real_world import RealWorldDataset
 from dataforge.detectors import run_all_detectors
 from dataforge.repairers import propose_fixes
+from dataforge.repairers.blank_evidence import discover_blanks
 from dataforge.repairers.llm_corrector import LLMCorrectorRepairer
 from dataforge.review import ReviewRanker
 from dataforge.schema_inference import infer_schema
@@ -106,7 +107,8 @@ def _repairs_from_proposed_fixes(
     inferred_schema = infer_schema(dataset.dirty_df.copy(deep=True)).to_schema(
         include_inferred_constraints=True
     )
-    issues = run_all_detectors(_as_table(dataset.dirty_df), schema=inferred_schema)
+    original = _as_table(dataset.dirty_df)
+    issues = run_all_detectors(original, schema=inferred_schema)
     detected_cells = {(issue.row, issue.column) for issue in issues}
     proposals = propose_fixes(
         issues,
@@ -125,6 +127,16 @@ def _repairs_from_proposed_fixes(
         )
         for proposal in proposals
     ]
+    # This metric counts proposed values, including review-only values. Never
+    # feed a mined suggestion to the executable repairer or the verifier.
+    claimed = {(repair.row, repair.column) for repair in repairs}
+    for (row, column), finding in discover_blanks(original, issues).items():
+        if finding.value is not None and (row, column) not in claimed:
+            repairs.append(
+                BenchmarkRepair(
+                    row=row, column=column, new_value=finding.value, reason=finding.reason
+                )
+            )
     return repairs, detected_cells
 
 

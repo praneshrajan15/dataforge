@@ -55,7 +55,11 @@ def test_declared_rule_round_trip(tmp_path: Path):
         primary_key_columns=frozenset({"id"}),
     )
     result = inspect(path, schema=schema)
-    assert result.receipt.applied and len(result.fixes) == 10
+    assert result.receipt.applied and len(result.fixes) == 10, (
+        result.failures[:1],
+        result.receipt.suggested_fixes[:1],
+        result.issues[:1],
+    )
     assert result.receipt.independent_verification == "agreed"
     with path.open(newline="", encoding="utf-8") as handle:
         assert list(csv.reader(handle)) == [["id", "site", "zone"], *sites()]

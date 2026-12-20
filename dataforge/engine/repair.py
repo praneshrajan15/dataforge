@@ -46,6 +46,7 @@ from dataforge.observability import repair_stage_span
 from dataforge.repair_contract import CONTRACT_VERSION
 from dataforge.repairers import build_repairers
 from dataforge.repairers.base import ProposedFix, RepairAttempt, RetryContext
+from dataforge.repairers.blank_evidence import discover_blanks
 from dataforge.safety import (
     SafetyContext,
     SafetyFilter,
@@ -890,6 +891,7 @@ def propose_repairs(
     interactive: bool,
     escalation_resolver: EscalationResolver | None = None,
     verification_schema: Schema | None = None,
+    blank_basis: tuple[TableLike, Schema | None] | None = None,
     require_independent_agreement: bool = True,
     allow_entity_consensus: bool = False,
     corrector_pool_constrained: bool = False,
@@ -956,8 +958,20 @@ def propose_repairs(
 
         accepted = False
         retry_context = RetryContext(issue=issue)
+        proposal_df, proposal_schema = working_df, schema
+        if blank_basis is not None:
+            original, governing = blank_basis
+            if issue.issue_type == "missing_value":
+                # No self-training on earlier candidates or substitution of
+                # a reviewed dependency for a different declared one.
+                proposal_df, proposal_schema = original, governing
+            elif issue.issue_type == "fd_violation" and governing is not None:
+                if any(fd.dependent == issue.column for fd in governing.functional_dependencies):
+                    proposal_schema = governing
         for attempt_number in range(1, 4):
-            candidate = repairer.propose(issue, working_df, schema, retry_context=retry_context)
+            candidate = repairer.propose(
+                issue, proposal_df, proposal_schema, retry_context=retry_context
+            )
             if candidate is None:
                 # A repairer that abstains AFTER a real failure must not erase why. The
                 # summary block below only rewrites a trailing attempt whose status is not
@@ -1541,6 +1555,39 @@ def _suggestion_candidates(
     ]
 
 
+def _blank_suggestions(
+    df: TableLike, issues: list[Issue], attempt_groups: list[list[RepairAttempt]]
+) -> list[CandidateRepair]:
+    """Annotate abstentions without introducing proposals into the write pipeline."""
+    evidence = discover_blanks(df, issues)
+    suggestions: list[CandidateRepair] = []
+    for idx, issue in enumerate(issues):
+        finding = evidence.get((issue.row, issue.column))
+        attempts = attempt_groups[idx]
+        if finding is None or not attempts or any(a.fix is not None for a in attempts):
+            continue
+        if finding.value is None:
+            attempts[-1] = attempts[-1].model_copy(update={"reason": finding.reason})
+            continue
+        attempt_groups[idx] = []
+        suggestions.append(
+            CandidateRepair(
+                row=issue.row,
+                column=issue.column,
+                old_value="",
+                new_value=finding.value,
+                detector_id=issue.issue_type,
+                reason=finding.reason,
+                confidence=0.0,  # No calibrated probability of correctness.
+                provenance="entity_consensus",
+                verifier_reason="Only observed in this snapshot. A governing rule is required.",
+                review_reason="inferred_fd_not_declared",
+                verification_strength="plausibility_only",
+            )
+        )
+    return suggestions
+
+
 def _detection_only_suggestions(issues: list[Issue]) -> list[CandidateRepair]:
     """Surface detection-only issues that carry an exact value as review suggestions.
 
@@ -2027,6 +2074,13 @@ def run_repair_pipeline(
             confirm_escalations=request.confirm_escalations,
             interactive=request.interactive,
             verification_schema=verification_schema,
+            blank_basis=(
+                df,
+                effective_schema
+                if request.mined_constraints_grant_write_authority
+                and not request.require_declared_fds_for_autoapply
+                else declared_repair_schema,
+            ),
             require_independent_agreement=request.require_independent_agreement,
             allow_entity_consensus=request.allow_entity_consensus,
             corrector_pool_constrained=request.corrector_pool_constrained,
@@ -2154,6 +2208,11 @@ def run_repair_pipeline(
             reason=batch_disposition.reason,
             rule_ids=batch_disposition.rule_ids,
         )
+    blank_suggestions = (
+        _blank_suggestions(df, issues, attempt_groups)
+        if effective_schema is None and request.fd_detection_source == "accepted"
+        else []
+    )
     failures = _failed_attempts(attempt_groups)
     transaction: RepairTransaction | None = None
     txn_id: str | None = None
@@ -2297,6 +2356,7 @@ def run_repair_pipeline(
             ),
         )
         + _detection_only_suggestions(issues)
+        + blank_suggestions
         + _suggestion_candidates(
             batch_held,
             review_reason=batch_held_reason,

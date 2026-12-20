@@ -41,6 +41,7 @@ The detector is **pure**: no LLM calls, no I/O, no side effects.
 from __future__ import annotations
 
 import math
+import re
 from statistics import median
 
 from dataforge.detectors.base import Issue, Schema, Severity
@@ -126,6 +127,30 @@ def _try_float(value: object) -> float | None:
         return None
 
 
+def _identifier_like(name: str, parsed: list[tuple[int, float, str]]) -> bool:
+    """Recognize integral codes and unique dense progressions in any row order."""
+    if not all(raw.strip().isascii() and raw.strip().isdigit() for _, _, raw in parsed):
+        return False
+    if re.search(r"(?:^|[\W_])(?:id|identifier|serial|uuid|sku|zip|postcode)$", name, re.I):
+        return True
+    # Fixed-width padding is part of a code. Avoid converting arbitrarily
+    # long integers or collapsing distinct identifiers through float rounding.
+    if any(len(raw.strip()) > 128 for _, _, raw in parsed):
+        return True
+    if len({len(raw.strip()) for _, _, raw in parsed}) == 1 and any(
+        raw.strip().startswith("0") and len(raw.strip()) > 1 for _, _, raw in parsed
+    ):
+        return True
+    numbers = {int(raw) for _, _, raw in parsed}
+    if len(numbers) != len(parsed):
+        return False
+    low = min(numbers)
+    step = 0
+    for number in numbers:
+        step = math.gcd(step, number - low)
+    return max(numbers) - low == step * (len(numbers) - 1)
+
+
 class DecimalShiftDetector:
     """Detects values that are power-of-10 multiples of the column distribution.
 
@@ -151,7 +176,7 @@ class DecimalShiftDetector:
 
         Args:
             df: The input DataFrame to analyze.
-            schema: Optional declared schema (unused by this detector).
+            schema: Declared identity and relationship columns are protected.
 
         Returns:
             A list of Issue objects for values that appear to be shifted
@@ -159,7 +184,13 @@ class DecimalShiftDetector:
         """
         issues: list[Issue] = []
 
+        protected: set[str] = set()
+        if schema is not None:
+            protected.update(schema.primary_key_columns | schema.unique_columns)
+            protected.update(rule.column for rule in schema.relationships)
         for col_name in column_names(df):
+            if col_name in protected:
+                continue
             col_issues = self._check_column(df, str(col_name))
             issues.extend(col_issues)
 
@@ -179,10 +210,10 @@ class DecimalShiftDetector:
         parsed: list[tuple[int, float, str]] = []
         for row_idx, val in enumerate(column_values(df, col_name)):
             fval = _try_float(val)
-            if fval is not None:
+            if fval is not None and math.isfinite(fval):
                 parsed.append((row_idx, fval, str(val)))
 
-        if len(parsed) < _MIN_COLUMN_SIZE:
+        if len(parsed) < _MIN_COLUMN_SIZE or _identifier_like(col_name, parsed):
             return []
 
         center = float(median([v for _, v, _ in parsed]))
