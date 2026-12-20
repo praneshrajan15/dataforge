@@ -24,11 +24,15 @@ def sample(i, *, limited=False):
     visible = {"Anchor":"from,until,region,bay\n1,9,F,NA\n"}
     truth = {"c":proved("C",[["Rules",2],["Spare",2]]),
              "f":proved("NA",[["Rules",3],["Anchor",2]])}
-    rows = ["a,5,A,", "c,5,C,", "f,5,F,NA"]
+    # Vary populated cells independently of which source has expired.
+    # A populated assignment can still be repairable without a vote.
+    prior = "Old" if not limited and i % 2 else ""
+    other = "Old" if not limited and i % 4 < 2 else ""
+    rows = [f"a,5,A,{prior}", f"c,5,C,{other}", "f,5,F,NA"]
     registers = {"vote":["First","Last"]}
     pages = [page("Spare","from,until,region,bay\n1,8,C,C\n","C")]
     for n,key in enumerate(("x","y","z")):
-        existing = n != 2 or limited or i%2==0
+        existing = n != 2 or limited
         rows.append(f"{key},5,B,"+("Old" if existing else ""))
         if choices:
             truth[key] = proved("E",[["Rules",1],["First" if n<2 else "Last",2+n%2]],"vote")
