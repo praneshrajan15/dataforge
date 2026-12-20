@@ -1564,6 +1564,58 @@ def _suggestion_candidates(
     ]
 
 
+def _verify_retained_batch(
+    df: TableLike,
+    schema: Schema,
+    accepted: list[ProposedFix],
+    attempts: list[list[RepairAttempt]],
+    *,
+    independent: bool,
+) -> list[ProposedFix]:
+    """Prove exactly the retained patch against the immutable input.
+
+    A calibration or premise hold may remove the very edit that made another
+    proposal consistent. A rejected batch is rebuilt in acceptance order.
+    Each surviving prefix must pass with every held cell at its original value.
+    """
+    if not accepted:
+        return []
+
+    def check(items: list[ProposedFix]) -> VerificationResult:
+        if independent:
+            result = differential_verify(df, items, schema)
+            return VerificationResult(
+                verdict=result.verdict, reason=result.reason, unsat_core=result.unsat_core
+            )
+        return SMTVerifier().verify(df, items, schema)
+
+    whole = check(accepted)
+    if whole.verdict == VerificationVerdict.ACCEPT:
+        return accepted
+    kept: list[ProposedFix] = []
+    rejected: dict[tuple[int, str], VerificationResult] = {}
+    for item in accepted:
+        verdict = whole if len(accepted) == 1 else check([*kept, item])
+        if verdict.verdict == VerificationVerdict.ACCEPT:
+            kept.append(item)
+        else:
+            rejected[item.fix.row, item.fix.column] = verdict
+    for group in attempts:
+        if not group or group[-1].status != "accepted":
+            continue
+        issue = group[-1].issue
+        failure = rejected.get((issue.row, issue.column))
+        if failure is not None:
+            group[-1] = group[-1].model_copy(
+                update={
+                    "status": "attempted_not_fixed",
+                    "reason": f"Final patch failed on the original snapshot. {failure.reason}",
+                    "unsat_core": failure.unsat_core,
+                }
+            )
+    return kept
+
+
 def _recover_peer_blanks(
     original: TableLike,
     declared: Schema,
@@ -2280,6 +2332,14 @@ def run_repair_pipeline(
                 confirm_pii=request.confirm_pii,
                 confirm_escalations=request.confirm_escalations,
             ),
+        )
+    if effective_schema is not None:
+        accepted_fixes = _verify_retained_batch(
+            df,
+            effective_schema,
+            accepted_fixes,
+            attempt_groups,
+            independent=request.require_independent_agreement,
         )
     escalated_suggestions = _escalated_llm_suggestions(attempt_groups)
 

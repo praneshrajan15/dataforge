@@ -129,10 +129,10 @@ def _try_float(value: object) -> float | None:
 
 def _identifier_like(name: str, parsed: list[tuple[int, float, str]]) -> bool:
     """Recognize integral codes and unique dense progressions in any row order."""
-    if not all(raw.strip().isascii() and raw.strip().isdigit() for _, _, raw in parsed):
-        return False
     if re.search(r"(?:^|[\W_])(?:id|identifier|serial|uuid|sku|zip|postcode)$", name, re.I):
         return True
+    if not all(raw.strip().isascii() and raw.strip().isdigit() for _, _, raw in parsed):
+        return False
     # Fixed-width padding is part of a code. Avoid converting arbitrarily
     # long integers or collapsing distinct identifiers through float rounding.
     if any(len(raw.strip()) > 128 for _, _, raw in parsed):
@@ -148,7 +148,10 @@ def _identifier_like(name: str, parsed: list[tuple[int, float, str]]) -> bool:
     step = 0
     for number in numbers:
         step = math.gcd(step, number - low)
-    return max(numbers) - low == step * (len(numbers) - 1)
+    # A range with holes is still code-like when more positions along
+    # its exact integer progression are occupied than missing.
+    positions = (max(numbers) - low) // step + 1
+    return len(numbers) > positions - len(numbers)
 
 
 class DecimalShiftDetector:

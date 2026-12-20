@@ -2,8 +2,12 @@
 
 import csv
 import hashlib
+import json
 from pathlib import Path
 
+from typer.testing import CliRunner
+
+from dataforge.cli import app
 from dataforge.detectors.base import FunctionalDependency, Schema
 from dataforge.engine.repair import RepairPipelineRequest, run_repair_pipeline
 from dataforge.schema_inference import (
@@ -228,3 +232,58 @@ def test_scope_exceptions_and_exact_lost_decimal_evidence(tmp_path: Path):
     assert held[3, "value"].old_value == "1125"
     assert held[3, "value"].new_value == "11.25"
     assert not result.fixes and path.read_bytes() == original
+
+
+def test_held_intermediate_edit_cannot_prove_a_final_patch(tmp_path: Path):
+    path = tmp_path / "linked.csv"
+    rows = [[f"r{i}", f"s{i % 10}", f"z{i % 10}", "102"] for i in range(500)]
+    rows[0][2:] = ["", "1020"]
+    # A second missing zone has no dependency on the held decimal shift.
+    rows[1][2] = ""
+    columns = ["record", "site", "zone", "weight"]
+    original = write(path, columns, rows)
+    result = inspect(
+        path,
+        schema=Schema(
+            columns=dict.fromkeys(columns, "str"),
+            functional_dependencies=(
+                FunctionalDependency(determinant=("site",), dependent="zone"),
+                FunctionalDependency(determinant=("zone",), dependent="weight"),
+            ),
+        ),
+    )
+    assert [(f.row, f.column, f.new_value) for f in result.fixes] == [(1, "zone", "z1")]
+    assert any(s.column == "weight" for s in result.receipt.suggested_fixes)
+    assert any(f.row == 0 and f.column == "zone" for f in result.failures)
+    rows[1][2] = "z1"
+    with path.open(newline="", encoding="utf-8") as handle:
+        assert list(csv.reader(handle)) == [columns, *rows]
+    revert_transaction(result.receipt.txn_id, search_root=tmp_path)
+    assert path.read_bytes() == original
+
+
+def test_a_sentinel_majority_cannot_replace_the_only_known_value(tmp_path: Path):
+    path = tmp_path / "region.csv"
+    rows = [[f"r{i}", "one", "NA" if i else "East"] for i in range(10)]
+    original = write(path, ["record", "site", "region"], rows)
+    schema = Schema(
+        columns={"record": "str", "site": "str", "region": "str"},
+        functional_dependencies=(FunctionalDependency(determinant=("site",), dependent="region"),),
+    )
+    result = inspect(path, schema=schema)
+    assert not result.fixes and path.read_bytes() == original
+
+
+def test_cli_separates_held_values_from_writes_and_preserves_gapped_codes(tmp_path: Path):
+    path = tmp_path / "gaps.csv"
+    rows = [[str(i), f"{i}.0", f"s{i % 5}", f"z{i % 5}"] for i in range(500) if i % 7]
+    rows[0][3] = ""
+    original = write(path, ["token", "member_id", "site", "zone"], rows)
+    result = CliRunner().invoke(app, ["repair", str(path), "--apply", "--json"])
+    assert result.exit_code == 1
+    receipt = json.loads(result.output)["receipt"]
+    assert not receipt["applied"] and not receipt["applied_fixes"]
+    assert [(s["column"], s["new_value"]) for s in receipt["suggested_fixes"]] == [
+        ("zone", "z1")
+    ]
+    assert path.read_bytes() == original

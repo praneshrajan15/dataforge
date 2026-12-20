@@ -1,7 +1,7 @@
 """Offline black-box check of CSV repair authority and byte recovery.
 
 Run with python -I blank_authority.py DECIMAL_SEED OUTPUT.json. The gold cells
-come from synthetic ledgers before masking. A missed repair costs yield only.
+come from synthetic ledgers before masking. All independently specified positive controls must reach the reader.
 """
 
 from __future__ import annotations
@@ -44,11 +44,7 @@ def challenges(seed):
         csv.writer(stream, lineterminator="\n").writerows(matrix)
         raw = stream.getvalue().encode("utf-8")
         for name, determinant, hidden in variants:
-            gold = {
-                (row, names[4]): hidden[i]
-                for row, i in enumerate(permutation)
-                if i in hidden
-            }
+            gold = {(row, names[4]): hidden[i] for row, i in enumerate(permutation) if i in hidden}
             keys = tuple(names[k] for k in determinant)
             yield name, raw, matrix, names[0], keys, names[4], gold
 
@@ -90,8 +86,14 @@ def challenges(seed):
     # identifiers that collapse under concatenation, casting or normalization.
     periods = [(a, b) for a in owner[:4] for b in route[:2]]
     aliases = [
-        ("a|b", "c"), ("a", "b|c"), ("ab", "c"), ("a", "bc"),
-        ("001", "d"), ("1", "d"), ("é", "e"), ("e\u0301", "e"),
+        ("a|b", "c"),
+        ("a", "b|c"),
+        ("ab", "c"),
+        ("a", "bc"),
+        ("001", "d"),
+        ("1", "d"),
+        ("é", "e"),
+        ("e\u0301", "e"),
     ]
     for name, pairs in (("period", periods), ("literal_pair", aliases)):
         entries, hidden = [], {}
@@ -114,8 +116,8 @@ def inspect_effect(raw, matrix, gold, result):
         result["failures"].append("changed_layout")
         return
     correct, wrong = [], []
-    for i, (before, after) in enumerate(zip(matrix[1:], observed[1:])):
-        for j, (old, new) in enumerate(zip(before, after)):
+    for i, (before, after) in enumerate(zip(matrix[1:], observed[1:], strict=True)):
+        for j, (old, new) in enumerate(zip(before, after, strict=True)):
             if old == new:
                 continue
             if gold.get((i, header[j])) == new:
@@ -138,7 +140,7 @@ def exercise(case, result):
     schema = None
     if determinant:
         schema = Schema(
-            columns={name: "str" for name in matrix[0]},
+            columns=dict.fromkeys(matrix[0], "str"),
             functional_dependencies=(
                 FunctionalDependency(determinant=determinant, dependent=dependent),
             ),
@@ -241,7 +243,12 @@ def main():
     report["unscored"] = sum("correct" not in c for c in cases)
     report["verified_undos"] = sum(c.get("verified_undo", False) for c in cases)
     report["script_sha256"] = digest(Path(__file__).read_bytes())
-    report["passed"] = len(cases) == 10 and not report["failures"]
+    report["passed"] = (
+        len(cases) == 10
+        and report["correct"] == report["eligible"] == 56
+        and report["verified_undos"] == 5
+        and not report["failures"]
+    )
     for case in cases:
         print("AUTHORITY", case["case"], case.get("correct"), case["eligible"], case["failures"])
     Path(sys.argv[2]).write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", "utf-8")

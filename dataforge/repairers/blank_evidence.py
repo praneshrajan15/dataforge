@@ -33,9 +33,7 @@ def _project(row: _Row, key: _Key) -> _Row:
     return tuple(row[i] for i in key)
 
 
-def _groups(
-    donors: set[_Row], target: int, key: _Key
-) -> dict[_Row, tuple[str, int]] | None:
+def _groups(donors: set[_Row], target: int, key: _Key) -> dict[_Row, tuple[str, int]] | None:
     """None means a counterexample. An empty mapping means inadequate support."""
     groups: dict[_Row, tuple[str, int]] = {}
     for row in donors:
@@ -53,9 +51,7 @@ def _groups(
     return groups
 
 
-def _conditional(
-    donors: set[_Row], target: int, key: _Key
-) -> dict[_Row, tuple[str, int]]:
+def _conditional(donors: set[_Row], target: int, key: _Key) -> dict[_Row, tuple[str, int]]:
     """Try each part of a contradicted pair as a context.
 
     Within that entire slice, the other component must predict at least
@@ -134,7 +130,7 @@ def _investigate(
 
 def _lost_separator(value: str) -> str | None:
     whole, _, fraction = value.partition(".")
-    if fraction.isascii() and fraction.isdigit() and whole.lstrip("-").isdigit():
+    if fraction.isascii() and fraction.isdigit() and whole.removeprefix("-").isdigit():
         return whole + fraction
     return None
 
@@ -148,7 +144,12 @@ def discover_peer_evidence(
     for issue in issues:
         if issue.issue_type == "missing_value" and issue.actual == "":
             targets[issue.column].append(issue.row)
-        elif issue.issue_type in {"outlier", "entity_consensus", "decimal_shift"}:
+        elif issue.issue_type in {
+            "outlier",
+            "entity_consensus",
+            "decimal_shift",
+            "format_violation",
+        }:
             anomalies[issue.column].append(issue.row)
     if not targets and not anomalies:
         return {}

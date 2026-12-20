@@ -205,7 +205,7 @@ class FDViolationRepairer:
             # disagrees is how a clean cell gets overwritten -- measured at +45 corruptions on
             # hospital's shipped_accept_all arm (116 -> 161) when this returned instead of
             # falling through. So agreement with the current value ends the search.
-            if candidate_value == old_value:
+            if is_missing(candidate_value) or candidate_value == old_value:
                 return None
             # A value the VERIFIER refused is a different matter: the search should continue
             # to the next dependency's answer. Without this the engine's three-attempt loop

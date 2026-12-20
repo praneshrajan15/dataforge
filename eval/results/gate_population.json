@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3535,
-    "node_ids_sha256": "e0be7e80c88b5bc3dbe9f0bc63ad0c7e811fc08b30bac5bc13b9a6ae04b5481a",
+    "node_id_count": 3538,
+    "node_ids_sha256": "00e32ccae36c062692836fc7191f8142e2238136eac0bca0797e1c31c32f18dd",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1861,9 +1861,12 @@
       "tests/unit/test_environment_edges.py::test_ks_stat_rejects_a_constant_column",
       "tests/unit/test_environment_edges.py::test_noise_helper_is_deterministic_and_noops_without_rng",
       "tests/unit/test_environment_edges.py::test_raw_parse_errors_and_terminal_reentry_are_reported",
+      "tests/unit/test_evidence_blanks.py::test_a_sentinel_majority_cannot_replace_the_only_known_value",
+      "tests/unit/test_evidence_blanks.py::test_cli_separates_held_values_from_writes_and_preserves_gapped_codes",
       "tests/unit/test_evidence_blanks.py::test_declared_peer_blanks_need_joint_proof_and_an_unchanged_donor",
       "tests/unit/test_evidence_blanks.py::test_declared_rule_round_trip",
       "tests/unit/test_evidence_blanks.py::test_duplicate_copies_and_sentinels_cannot_supply_witnesses",
+      "tests/unit/test_evidence_blanks.py::test_held_intermediate_edit_cannot_prove_a_final_patch",
       "tests/unit/test_evidence_blanks.py::test_intersection_of_two_keys_beats_both_marginals",
       "tests/unit/test_evidence_blanks.py::test_missing_code_is_protected_in_a_disputed_group",
       "tests/unit/test_evidence_blanks.py::test_missing_values_are_reviewable_and_never_grant_authority",
