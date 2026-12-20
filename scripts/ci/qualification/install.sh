@@ -53,6 +53,13 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
     esac
     if [[ $edition == dataforge-07 ]]; then
         dataforge15 --help >/dev/null
+        if [[ -d "$HOME/saved" ]]; then
+            cp "$HOME/saved/out/blank.seed" "$HOME/out/blank.seed"
+        else
+            python -I -c 'import secrets; print(secrets.randbits(64))' > "$HOME/out/blank.seed"
+        fi
+        printf 'Installed blank challenge seed %s\n' "$(cat "$HOME/out/blank.seed")"
+        python -I "$q/blank_challenge.py" "$(cat "$HOME/out/blank.seed")" "$HOME/out/blank.json"
         python -I "$src/docs/operator/walkthrough.py" | tee "$HOME/out/walkthrough"
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow duckdb

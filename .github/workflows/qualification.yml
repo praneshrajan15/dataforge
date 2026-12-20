@@ -62,6 +62,16 @@ jobs:
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
             bash scripts/ci/qualification/install.sh
+      - name: Preserve failed offline observations
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: failed-blank-${{ matrix.python }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/out/blank.seed
+            ${{ runner.temp }}/out/blank.json
       - name: Verify signed correction at physical readers
         if: "!cancelled()"
         run: |
@@ -87,6 +97,8 @@ jobs:
             ${{ runner.temp }}/dist/*.tar.gz
             ${{ runner.temp }}/dist/manifest.sha256
             ${{ runner.temp }}/out/observed
+            ${{ runner.temp }}/out/blank.seed
+            ${{ runner.temp }}/out/blank.json
             ${{ runner.temp }}/out/walkthrough
             ${{ runner.temp }}/out/signed.txt
             ${{ runner.temp }}/out/manifest.json
@@ -141,4 +153,5 @@ jobs:
             bash scripts/ci/qualification/incident.sh
           cmp "$RUNNER_TEMP/saved/out/observed" /tmp/report-lab/observed
           cmp "$RUNNER_TEMP/saved/out/walkthrough" "$RUNNER_TEMP/out/walkthrough"
+          cmp "$RUNNER_TEMP/saved/out/blank.json" "$RUNNER_TEMP/out/blank.json"
           echo "RESTORED all observed claims match"
