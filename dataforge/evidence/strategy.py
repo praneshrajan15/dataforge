@@ -209,7 +209,7 @@ def next_page(
     # Optimize firm complete evidence sets before speculative ones. A released
     # document may still be inconclusive. This is no guarantee of a repair.
     best: tuple[int, ...] = (0, 0, 0, 0)
-    chosen = ()
+    chosen: tuple[str, ...] = ()
     for n in range(1, min(slots, len(pages)) + 1):
         for group in combinations(pages, n):
             cost = sum(terms[p]["cost"] for p in group)
