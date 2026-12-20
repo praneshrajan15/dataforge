@@ -58,6 +58,11 @@ and commands exposed by an installed release before using them.
 
 ## Check a dispatch export
 
+Use `dataforge investigate` with an explicit version 2 inspection grant
+and the `standing` extra for partial signed sources. This experimental
+[operator example](docs/operator/investigation.py) demonstrates a held
+case and a separate verified change in one synthetic export.
+
 The experimental `dataforge evidence` commands in the candidate with the
 `standing` extra interpret signed dispatch notices and dated CSV records.
 They distinguish a supported edit, a verified unchanged value and an open

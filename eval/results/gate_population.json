@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3554,
-    "node_ids_sha256": "9fc71a4b40071abac49ca4bba1882d22eef637d50ac72730e1ff9bf3b412e1b0",
+    "node_id_count": 3560,
+    "node_ids_sha256": "80322c31bb30872b97bf9db059c418344b00a7f34f2e7cac06b94307e9224401",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1755,12 +1755,18 @@
       "tests/unit/test_dispatch_evidence.py::test_closed_case_membership_and_selective_progress",
       "tests/unit/test_dispatch_evidence.py::test_constrained_queries_replay_and_failure",
       "tests/unit/test_dispatch_evidence.py::test_history_links_ambiguity_gap_and_missing_keys",
+      "tests/unit/test_dispatch_evidence.py::test_inquiry_clock_and_grant_rechecked_at_rename",
       "tests/unit/test_dispatch_evidence.py::test_known_assignment_is_a_positive_control",
+      "tests/unit/test_dispatch_evidence.py::test_learning_cannot_decide_or_carry_private_keys",
       "tests/unit/test_dispatch_evidence.py::test_lost_acknowledgement_stays_unresolved_across_restart",
+      "tests/unit/test_dispatch_evidence.py::test_partial_costs_and_record_integrity",
       "tests/unit/test_dispatch_evidence.py::test_precise_measurement_needs_permission_and_all_conditions",
+      "tests/unit/test_dispatch_evidence.py::test_primary_then_exception_and_sealed_replay",
       "tests/unit/test_dispatch_evidence.py::test_reject_modified_path_forged_conclusion_and_stale_source",
       "tests/unit/test_dispatch_evidence.py::test_rename_rechecks_grant_and_generic_caller_cannot_bypass",
+      "tests/unit/test_dispatch_evidence.py::test_reservation_survives_restart_without_second_charge",
       "tests/unit/test_dispatch_evidence.py::test_second_derivation_and_explicit_erasure",
+      "tests/unit/test_dispatch_evidence.py::test_unread_partition_substitution_and_disjoint_progress",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_artifact_drift_is_detected",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_missing_artifact_field_is_detected",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_prose_falsification_is_detected",
@@ -3624,6 +3630,15 @@
     "tests/unit/test_table_store_proven_gate.py"
   ],
   "mutants": {
+    "inquiry-ignore-unread-primary": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
+    "inquiry-budget-refill": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
+    "inquiry-stale-grant-at-release": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
     "dispatch-grant-unchecked-at-rename": [
       "tests/unit/test_dispatch_evidence.py"
     ],
@@ -3838,7 +3853,7 @@
       "tests/property/test_no_corruption_invariant.py"
     ]
   },
-  "mutant_count": 67,
+  "mutant_count": 70,
   "mutant_test_paths": [
     "playground/web/scripts/audit_vocabulary.mjs",
     "scripts/ci/generate_domain_vocabulary.py",

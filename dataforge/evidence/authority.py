@@ -86,7 +86,10 @@ def mandate(raw: bytes, target: Path, before: bytes, *, partial: bool = False) -
         "v reader column root target source_sha256 as_of expires edition effects limit previous queries"
         + (" budget available capture_sha256" if partial else ""),
     )
-    require(tick(grant["v"]) == (2 if partial else 1) and matches(grant["root"], HEX), "Invalid grant version or pin.")
+    require(
+        tick(grant["v"]) == (2 if partial else 1) and matches(grant["root"], HEX),
+        "Invalid grant version or pin.",
+    )
     require(matches(grant["reader"], NAME) and matches(grant["column"], NAME), "Invalid objective.")
     require(
         str(target) == grant["target"]
@@ -134,7 +137,9 @@ def admit(grant: Record, raw: bytes, *, partial: bool = False) -> Capture:
     )
     require(_verify(grant["root"], packet["charter"]), "Untrusted charter.")
     charter = packet["charter"]["body"]
-    fields(charter, "edition reader column as_of text files anchors" + (" catalog" if partial else ""))
+    fields(
+        charter, "edition reader column as_of text files anchors" + (" catalog" if partial else "")
+    )
     catalog = charter["catalog"] if partial else {}
     require(isinstance(catalog, dict) and len(catalog) <= 12, "Invalid page inventory.")
     require(matches(charter["anchors"], HEX), "Missing protected register identity.")

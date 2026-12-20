@@ -16,7 +16,7 @@ from dataforge.transactions.files import atomic_write_bytes, source_path_lock
 from dataforge.transactions.log import sha256_file
 from dataforge.transactions.strict_json import decode
 
-Selector = Callable[[Record, Record, Record, list[Record], int],tuple[str, Record] | None]
+Selector = Callable[[Record, Record, Record, list[Record], int], tuple[str, Record] | None]
 
 
 def _clock(grant: Path, permit: Record) -> int:
@@ -28,156 +28,202 @@ def _clock(grant: Path, permit: Record) -> int:
 def _location(target: Path, permit: Record) -> Path:
     # One allocation per installation, principal, target and edition. Editing a
     # grant, changing available pages or starting a new process never refills it.
-    slot = digest(wire([str(target),permit["root"],permit["edition"]]))
-    path = state(target) / "inquiries" / (slot+".json")
-    require(path.resolve()==path and not path.with_suffix(".head").is_symlink(), "Redirected investigation state.")
+    slot = digest(wire([str(target), permit["root"], permit["edition"]]))
+    path = state(target) / "inquiries" / (slot + ".json")
+    require(
+        path.resolve() == path and not path.with_suffix(".head").is_symlink(),
+        "Redirected investigation state.",
+    )
     return path
 
 
 def _save(path: Path, record: Record) -> None:
     raw = wire(record)
-    require(len(raw)<=2**20,"Investigation record exceeds 1 MiB.")
-    atomic_write_bytes(path,raw)
-    atomic_write_bytes(path.with_suffix(".head"),digest(raw).encode())
-    require(read(path)==raw,"Unconfirmed investigation record.")
+    require(len(raw) <= 2**20, "Investigation record exceeds 1 MiB.")
+    atomic_write_bytes(path, raw)
+    atomic_write_bytes(path.with_suffix(".head"), digest(raw).encode())
+    require(read(path) == raw, "Unconfirmed investigation record.")
 
 
 def _load(path: Path) -> Record:
-    raw=read(path)
-    require(digest(raw).encode()==read(path.with_suffix(".head")), "Changed investigation head.")
-    record:Record=decode(raw)
-    require(record["status"]=="sealed","Interrupted inquiry. Preserve the allowance and reconcile.")
+    raw = read(path)
+    require(digest(raw).encode() == read(path.with_suffix(".head")), "Changed investigation head.")
+    record: Record = decode(raw)
+    require(
+        record["status"] == "sealed", "Interrupted inquiry. Preserve the allowance and reconcile."
+    )
     return record
 
 
 def _lessons(target: Path, permit: Record) -> list[Record]:
     """Only confirmed, active local receipts may teach. Rebuild after any undo."""
-    previous=permit["previous"]
-    history=[]
-    newer:set[tuple[int,str]]=set()
+    previous = permit["previous"]
+    history = []
+    newer: set[tuple[int | None, str]] = set()
     while previous:
-        txn=previous["txn_id"]
-        path=state(target)/"approved-batches"/(txn+".json")
-        batch,record=_bound_record(target,path,txn)
-        require(sha256_file(path)==previous["head"] and record["status"]=="applied","Stale learning history.")
-        changes={(edit.row,edit.column) for edit in batch.edits}
-        auth=record["source_authorization"]
-        if not isinstance(auth,dict):
+        txn = previous["txn_id"]
+        path = state(target) / "approved-batches" / (txn + ".json")
+        batch, record = _bound_record(target, path, txn)
+        require(
+            sha256_file(path) == previous["head"] and record["status"] == "applied",
+            "Stale learning history.",
+        )
+        changes = {(edit.row, edit.column) for edit in batch.edits}
+        auth = record["source_authorization"]
+        if not isinstance(auth, dict):
             raise ValueError("Invalid authority.")
-        proof=decode(auth["decisions_json"])
-        if proof["version"]==2 and not changes & newer:
+        proof = decode(auth["decisions_json"])
+        if proof["version"] == 2 and not changes & newer:
             history.append(proof["search"]["lessons"])
         newer.update(changes)
-        previous=proof["previous"]
+        previous = proof["previous"]
     return [e for batch_lessons in reversed(history) for e in batch_lessons][-96:]
 
 
-def _validate(target:Path,grant:Path,sources:Path,record:Record,pending:str|None=None)->Record:
-    permit=mandate(read(grant),target,read(target),partial=True)
-    plan=reconstruct(target,grant,sources,attempts=record["attempts"],pending=pending)
-    require(plan["grant_sha256"]==record["grant"] and plan["sources_sha256"]==record["sources"],
-            "Changed investigation inputs.")
-    current=_clock(grant,permit)
-    require(current>=record["clock"],"Clock moved backwards.")
+def _validate(
+    target: Path, grant: Path, sources: Path, record: Record, pending: str | None = None
+) -> Record:
+    permit = mandate(read(grant), target, read(target), partial=True)
+    plan = reconstruct(target, grant, sources, attempts=record["attempts"], pending=pending)
+    require(
+        plan["grant_sha256"] == record["grant"] and plan["sources_sha256"] == record["sources"],
+        "Changed investigation inputs.",
+    )
+    current = _clock(grant, permit)
+    require(current >= record["clock"], "Clock moved backwards.")
     return plan
 
 
-def replay(target:Path,grant:Path,sources:Path,*,pending:str|None=None)->Record:
+def replay(target: Path, grant: Path, sources: Path, *, pending: str | None = None) -> Record:
     """Recheck released originals against live authority without planning or acquiring."""
-    permit=mandate(read(grant),target,read(target),partial=True)
-    path=_location(target,permit)
-    record=_load(path)
-    plan=_validate(target,grant,sources,record,pending)
-    require(plan["digest"]==record["verdict"],"Observation no longer supports the plan.")
-    plan["search"]=record["search"]
-    plan["investigation_head"]=digest(wire(record))
+    permit = mandate(read(grant), target, read(target), partial=True)
+    path = _location(target, permit)
+    record = _load(path)
+    plan = _validate(target, grant, sources, record, pending)
+    require(plan["digest"] == record["verdict"], "Observation no longer supports the plan.")
+    plan["search"] = record["search"]
+    plan["investigation_head"] = digest(wire(record))
     del plan["digest"]
-    plan["digest"]=digest(wire(plan))
-    require(len(wire(plan))<=2**20,"Evidence preview exceeds 1 MiB.")
+    plan["digest"] = digest(wire(plan))
+    require(len(wire(plan)) <= 2**20, "Evidence preview exceeds 1 MiB.")
     return plan
 
 
-def _release(sources:Path,page:str)->Record|None:
+def _release(sources: Path, page: str) -> Record | None:
     # The trusted broker reads just the approved file. No executable instructions
     # or user code are passed to this process.
-    result=subprocess.run(
-        [sys.executable,"-I","-m","dataforge.evidence.broker",str(sources),page],
-        capture_output=True,check=True,timeout=10,
+    result = subprocess.run(
+        [sys.executable, "-I", "-m", "dataforge.evidence.broker", str(sources), page],
+        capture_output=True,
+        check=False,
+        timeout=10,
     )
-    value:Record|None=decode(result.stdout)
+    require(result.returncode == 0, "Unable to release the page. Preserve the reservation.")
+    value: Record | None = decode(result.stdout)
     return value
 
 
-def _acquire(target:Path,grant:Path,sources:Path,*,profile:list[Record]|None=None,
-             select:Selector=next_page, release:Callable[[Path,str],Record|None]=_release)->Record:
-    policy=read(grant)
-    permit=mandate(policy,target,read(target),partial=True)
-    path=_location(target,permit)
+def _acquire(
+    target: Path,
+    grant: Path,
+    sources: Path,
+    *,
+    profile: list[Record] | None = None,
+    select: Selector = next_page,
+    release: Callable[[Path, str], Record | None] = _release,
+) -> Record:
+    policy = read(grant)
+    permit = mandate(policy, target, read(target), partial=True)
+    path = _location(target, permit)
     with source_path_lock(path):
         if path.exists() or path.with_suffix(".head").exists():
-            return replay(target,grant,sources)
-        raw=read(sources)
-        packet=decode(raw)
-        catalog=packet["charter"]["body"]["catalog"]
-        clock=_clock(grant,permit)
-        attempts:list[Record]=[]
-        search:Record={"lessons":[],"steps":[]}
-        record:Record={"status":"open","grant":digest(policy),"sources":digest(raw),
-                       "clock":clock,"attempts":attempts,"search":search}
-        plan=_validate(target,grant,sources,record)
-        learned=discover(_lessons(target,permit))
-        rules=learned or validate(profile or [])
-        search.update(rules=rules,origin="local" if learned else "transfer" if rules else "fallback")
-        _save(path,record)
+            return replay(target, grant, sources)
+        raw = read(sources)
+        packet = decode(raw)
+        clock = _clock(grant, permit)
+        attempts: list[Record] = []
+        search: Record = {"lessons": [], "steps": []}
+        record: Record = {
+            "status": "open",
+            "grant": digest(policy),
+            "sources": digest(raw),
+            "clock": clock,
+            "attempts": attempts,
+            "search": search,
+        }
+        plan = _validate(target, grant, sources, record)
+        catalog = packet["charter"]["body"]["catalog"]
+        learned = discover(_lessons(target, permit))
+        rules = learned or validate(profile or [])
+        search.update(
+            rules=rules, origin="local" if learned else "transfer" if rules else "fallback"
+        )
+        _save(path, record)
         while True:
-            now=max(clock,record["clock"])
-            proposal=select(permit,packet,plan,rules,now)
+            now = max(clock, record["clock"])
+            proposal = select(permit, packet, plan, rules, now)
             if proposal is None:
                 break
-            page,features=proposal
-            require(page in permit["available"] and page not in plan["queries"],"Denied inspection.")
+            page, features = proposal
+            require(
+                page in permit["available"] and page not in plan["queries"], "Denied inspection."
+            )
             # Reserve the entire cost durably before handing a request to the broker.
-            attempt:Record={"id":page,"reply":None,"at":now}
+            attempt: Record = {"id": page, "reply": None, "at": now}
             attempts.append(attempt)
-            record["status"]="reserved"
-            record["clock"]=_clock(grant,permit)
-            require(record["clock"]<=now,"Clock changed before release.")
-            _validate(target,grant,sources,record)
-            _save(path,record)
+            record["status"] = "reserved"
+            observed = _clock(grant, permit)
+            require(record["clock"] <= observed <= now, "Clock changed before release.")
+            record["clock"] = observed
             _validate(target, grant, sources, record)
-            attempt["reply"]=release(sources,page)
-            clock=now+catalog[page]["cost"]
-            record["clock"]=_clock(grant,permit)
-            future=_validate(target,grant,sources,record)
-            gain=sum(a["action"]=="hold" and b["action"]!="hold"
-                     for a,b in zip(plan["decisions"],future["decisions"],strict=True))
-            event={**features,"success":attempt["reply"] is not None,"gain":gain}
+            _save(path, record)
+            _validate(target, grant, sources, record)
+            attempt["reply"] = release(sources, page)
+            clock = now + catalog[page]["cost"]
+            future = _validate(target, grant, sources, record)
+            record["clock"] = _clock(grant, permit)
+            gain = sum(
+                a["action"] == "hold" and b["action"] != "hold"
+                for a, b in zip(plan["decisions"], future["decisions"], strict=True)
+            )
+            event = {**features, "success": attempt["reply"] is not None, "gain": gain}
             search["lessons"].append(event)
-            search["steps"].append({"page":page,"remaining":permit["budget"]-future["spent"],
-                                     "affected":[d["key"] for d in plan["decisions"] if page in d["needs"]],
-                                     "reason":features})
-            plan=future
-            record["status"]="open"
-            _save(path,record)
-        record.update(status="sealed",verdict=plan["digest"])
-        _save(path,record)
-        return replay(target,grant,sources)
+            search["steps"].append(
+                {
+                    "page": page,
+                    "remaining": permit["budget"] - future["spent"],
+                    "affected": [d["key"] for d in plan["decisions"] if page in d["needs"]],
+                    "reason": features,
+                }
+            )
+            plan = future
+            record["status"] = "open"
+            _save(path, record)
+        record.update(status="sealed", verdict=plan["digest"])
+        _save(path, record)
+        return replay(target, grant, sources)
 
 
-def collect(target:Path,grant:Path,sources:Path,*,profile:list[Record]|None=None)->Record:
+def collect(
+    target: Path, grant: Path, sources: Path, *, profile: list[Record] | None = None
+) -> Record:
     """Spend an inspection grant once, returning the same sealed result on restart."""
-    return _acquire(target,grant,sources,profile=profile)
+    return _acquire(target, grant, sources, profile=profile)
 
 
-def apply(target:Path,grant:Path,sources:Path,expected:str)->Record:
+def apply(target: Path, grant: Path, sources: Path, expected: str) -> Record:
     """Commit only an unchanged, independently reconstructed sealed preview."""
-    return _commit(target,expected,lambda pending:replay(target,grant,sources,pending=pending))
+    return _commit(
+        target, expected, lambda pending: replay(target, grant, sources, pending=pending)
+    )
 
 
-def process(target:Path,grant:Path,sources:Path,*,profile:list[Record]|None=None)->Record:
+def process(
+    target: Path, grant: Path, sources: Path, *, profile: list[Record] | None = None
+) -> Record:
     """Run one authorized investigation and any separately authorized changes."""
-    plan=collect(target,grant,sources,profile=profile)
+    plan = collect(target, grant, sources, profile=profile)
     if not plan["write"]:
-        held=any(d["action"]=="hold" for d in plan["decisions"])
-        return {"status":"held" if held else "preserved","plan":plan}
-    return {**apply(target,grant,sources,plan["digest"]),"plan":plan}
+        held = any(d["action"] == "hold" for d in plan["decisions"])
+        return {"status": "held" if held else "preserved", "plan": plan}
+    return {**apply(target, grant, sources, plan["digest"]), "plan": plan}

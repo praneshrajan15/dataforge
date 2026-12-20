@@ -143,13 +143,16 @@ def status(target: Path, txn_id: str) -> dict[str, Any]:
 
 def apply(target: Path, grant: Path, sources: Path, expected: str) -> dict[str, Any]:
     """Reconstruct from trusted inputs and recheck just before the guarded rename."""
+
     def rebuild(pending: str | None) -> dict[str, Any]:
         return reconstruct(target, grant, sources, pending=pending)
 
     return _commit(target, expected, rebuild)
 
 
-def _commit(target: Path, expected: str, rebuild: Callable[[str | None], dict[str, Any]]) -> dict[str, Any]:
+def _commit(
+    target: Path, expected: str, rebuild: Callable[[str | None], dict[str, Any]]
+) -> dict[str, Any]:
     root = state(target)
     proof = rebuild(None)
     if proof["digest"] != expected:

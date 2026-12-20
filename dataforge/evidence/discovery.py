@@ -26,7 +26,14 @@ from dataforge.transactions.conservation import records
 from dataforge.transactions.strict_json import decode
 
 
-def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None = None, attempts: list[Record] | None = None) -> Record:
+def reconstruct(
+    target: Path,
+    grant: Path,
+    sources: Path,
+    *,
+    pending: str | None = None,
+    attempts: list[Record] | None = None,
+) -> Record:
     """Resolve all protected inputs before selecting any edits, including on recheck."""
     before, policy = read(target), read(grant)
     partial = attempts is not None
@@ -35,15 +42,21 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
     bundle = read(sources)
     capture = admit(permit, bundle, partial=partial)
     packet = decode(bundle)
-    replies: dict[str,str] = {}
+    replies: dict[str, str] = {}
     spent = 0
     if attempts is not None:
         require(digest(bundle) == permit["capture_sha256"], "Changed source edition.")
         body = packet["charter"]["body"]
-        require(not capture.documents.keys() & body["catalog"].keys(), "Unmetered page in initial capture.")
+        require(
+            not capture.documents.keys() & body["catalog"].keys(),
+            "Unmetered page in initial capture.",
+        )
         replies, spent = ledger(packet, permit, attempts)
         capture = admit(permit, wire(packet), partial=True)
-        require(all(r == "unavailable" or p in capture.documents for p,r in replies.items()), "Unverified response.")
+        require(
+            all(r == "unavailable" or p in capture.documents for p, r in replies.items()),
+            "Unverified response.",
+        )
     header, *rows = records(before)
     column = permit["column"]
     names = {capture.key, capture.date, column}
@@ -81,13 +94,21 @@ def reconstruct(target: Path, grant: Path, sources: Path, *, pending: str | None
             if partial:
                 missing = outstanding(packet["charter"]["body"], capture, row)
                 if missing:
-                    result.update(action="hold", new=row[column], needs=missing, reason="unread primary partition",
-                                  questions={"primary": "missing " + " ".join(missing)})
+                    result.update(
+                        action="hold",
+                        new=row[column],
+                        needs=missing,
+                        reason="unread primary partition",
+                        questions={"primary": "missing " + " ".join(missing)},
+                    )
                 elif result["action"] != "hold":
                     # Check the exclusion witness even if forward discovery missed an alternative.
                     for ref in set(packet["charter"]["body"]["files"]) - capture.documents.keys():
                         scope = packet["charter"]["body"]["catalog"][ref]["scope"]
-                        require(any(row[k] and row[k] != v for k, v in scope.items()), "Unresolved partition.")
+                        require(
+                            any(row[k] and row[k] != v for k, v in scope.items()),
+                            "Unresolved partition.",
+                        )
             if result["action"] == "repair":
                 required = (
                     "amend" if (i, column) in touched else "replace" if row[column] else "fill"
