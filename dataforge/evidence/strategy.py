@@ -172,9 +172,7 @@ def next_page(
             "cost": price,
             "firm": terms[page]["firm"],
             "joint": any(len(group) > 1 for group in involved),
-            "conditional": any(
-                page in r["needs"] and len(r.get("paths", [])) > 1 for r in rows
-            ),
+            "conditional": any(page in r["needs"] and len(r.get("paths", [])) > 1 for r in rows),
             "after_failure": "unavailable" in seen.values(),
             "after_primary": bool(seen.keys() & primary),
         }
