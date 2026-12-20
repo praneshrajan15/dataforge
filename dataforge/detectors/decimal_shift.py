@@ -42,10 +42,12 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
+from fractions import Fraction
 from statistics import median
 
 from dataforge.detectors.base import Issue, Schema, Severity
-from dataforge.table import TableLike, column_names, column_values
+from dataforge.table import TableLike, column_names, column_values, row_count
 
 # Minimum non-null numeric values required for meaningful statistics.
 #
@@ -154,6 +156,49 @@ def _identifier_like(name: str, parsed: list[tuple[int, float, str]]) -> bool:
     return len(numbers) > positions - len(numbers)
 
 
+def _number(value: object) -> Fraction | None:
+    """Read fixed-point values exactly, with no float or exponent expansion."""
+    raw = str(value).strip()
+    if len(raw) > 64 or not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", raw):
+        return None
+    return Fraction(raw)
+
+
+def _shared_scale(df: TableLike, issues: list[Issue], protected: set[str]) -> set[tuple[int, str]]:
+    """Find scale changes that preserve an observed rate between two fields.
+
+    Repeated prices for a unit quantity can explain a bulk transaction.
+    Altering just one coordinate would destroy that relation. This is
+    counterevidence to the shift, never a rule for calculating a price.
+    """
+    if not issues:
+        return set()
+    subjects = {issue.column for issue in issues}
+    columns = [name for name in column_names(df) if name not in protected]
+    # Bound pair scans before allocating numeric vectors. Outside this
+    # envelope retain the original distributional review signal.
+    if len(columns) < 2 or len(subjects) * len(columns) * row_count(df) > 2_000_000:
+        return set()
+    numeric: dict[str, list[Fraction | None]] = {}
+    for name in columns:
+        values = [_number(v) for v in column_values(df, name)]
+        if any(values):
+            numeric[name] = values
+    explained: set[tuple[int, str]] = set()
+    scales = [Fraction(10) ** k for k in _SHIFT_POWERS]
+    for subject in subjects.intersection(numeric):
+        rows = [issue.row for issue in issues if issue.column == subject]
+        for other, values in numeric.items():
+            if other == subject:
+                continue
+            pairs = Counter(zip(numeric[subject], values, strict=True))
+            for index in rows:
+                x, y = numeric[subject][index], values[index]
+                if x and y and any(pairs[x * k, y * k] >= 2 for k in scales):
+                    explained.add((index, subject))
+    return explained
+
+
 class DecimalShiftDetector:
     """Detects values that are power-of-10 multiples of the column distribution.
 
@@ -197,7 +242,8 @@ class DecimalShiftDetector:
             col_issues = self._check_column(df, str(col_name))
             issues.extend(col_issues)
 
-        return issues
+        explained = _shared_scale(df, issues, protected)
+        return [i for i in issues if (i.row, i.column) not in explained]
 
     def _check_column(self, df: TableLike, col_name: str) -> list[Issue]:
         """Check a single column for decimal-shift outliers.
