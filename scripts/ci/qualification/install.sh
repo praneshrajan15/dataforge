@@ -131,6 +131,7 @@ env_for "$lab/app"
 pip install -q --report "$HOME/out/host.json" 'dataforge-07[standing]' dataforge-reporting-engine
 pip check
 dataforge report autonomous understand --help >/dev/null
+python -I "$src/docs/operator/evidence.py" | tee "$HOME/out/evidence.json"
 echo "QUALIFIED standalone and host"
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
