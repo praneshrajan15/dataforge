@@ -44,6 +44,7 @@ import math
 import re
 from collections import Counter
 from fractions import Fraction
+from itertools import combinations
 from statistics import median
 
 from dataforge.detectors.base import Issue, Schema, Severity
@@ -131,7 +132,7 @@ def _try_float(value: object) -> float | None:
 
 def _identifier_like(name: str, parsed: list[tuple[int, float, str]]) -> bool:
     """Recognize integral codes and unique dense progressions in any row order."""
-    if re.search(r"(?:^|[\W_])(?:id|identifier|serial|uuid|sku|zip|postcode)$", name, re.I):
+    if re.search(r"(?:^|[\W_])(?:id|identifier|serial|uuid|sku|zip|postcode|code)$", name, re.I):
         return True
     if not all(raw.strip().isascii() and raw.strip().isdigit() for _, _, raw in parsed):
         return False
@@ -164,6 +165,48 @@ def _number(value: object) -> Fraction | None:
     return Fraction(raw)
 
 
+# Limit additional pair and triple searches independently of the basic detector.
+_MAX_RELATION_VISITS = 2_000_000
+
+
+def _preserved_products(
+    numeric: dict[str, list[Fraction | None]], issues: list[Issue], size: int
+) -> set[tuple[int, str]]:
+    """Test varying factors on unflagged rows before challenging a proposed shift."""
+    width = len(numeric)
+    if width < 3 or size * width**3 > _MAX_RELATION_VISITS:
+        return set()
+    explained: set[tuple[int, str]] = set()
+    for triple in combinations(numeric, 3):
+        flagged = [i for i in issues if i.column in triple]
+        if not flagged:
+            continue
+        held_out = {i.row for i in flagged}
+        for output in triple:
+            first, second = (col for col in triple if col != output)
+            left, right, result = numeric[first], numeric[second], numeric[output]
+            factors: set[Fraction] = set()
+            rates: set[Fraction] = set()
+            for index in range(size):
+                if index in held_out:
+                    continue
+                x, y, z = left[index], right[index], result[index]
+                if x is None or y is None or x * y != z:
+                    break
+                if x and y:
+                    factors.add(x)
+                    rates.add(y)
+            else:
+                if len(factors) < 2 or len(rates) < 2:
+                    continue
+                for issue in flagged:
+                    row = issue.row
+                    a, b = left[row], right[row]
+                    if a and b and a * b == result[row]:
+                        explained.add((row, issue.column))
+    return explained
+
+
 def _shared_scale(df: TableLike, issues: list[Issue], protected: set[str]) -> set[tuple[int, str]]:
     """Find scale changes that preserve an observed rate between two fields.
 
@@ -177,14 +220,15 @@ def _shared_scale(df: TableLike, issues: list[Issue], protected: set[str]) -> se
     columns = [name for name in column_names(df) if name not in protected]
     # Bound pair scans before allocating numeric vectors. Outside this
     # envelope retain the original distributional review signal.
-    if len(columns) < 2 or len(subjects) * len(columns) * row_count(df) > 2_000_000:
+    visits = len(subjects) * len(columns) * row_count(df)
+    if len(columns) < 2 or visits > _MAX_RELATION_VISITS:
         return set()
     numeric: dict[str, list[Fraction | None]] = {}
     for name in columns:
         values = [_number(v) for v in column_values(df, name)]
         if any(values):
             numeric[name] = values
-    explained: set[tuple[int, str]] = set()
+    explained = _preserved_products(numeric, issues, row_count(df))
     scales = [Fraction(10) ** k for k in _SHIFT_POWERS]
     for subject in subjects.intersection(numeric):
         rows = [issue.row for issue in issues if issue.column == subject]
