@@ -73,6 +73,7 @@ jobs:
             ${{ runner.temp }}/out/blank.seed
             ${{ runner.temp }}/out/blank.json
             ${{ runner.temp }}/out/transfer.json
+            ${{ runner.temp }}/out/numeric.json
             ${{ runner.temp }}/out/authority.json
             ${{ runner.temp }}/out/replay.json
       - name: Verify signed correction at physical readers
@@ -103,6 +104,7 @@ jobs:
             ${{ runner.temp }}/out/blank.seed
             ${{ runner.temp }}/out/blank.json
             ${{ runner.temp }}/out/transfer.json
+            ${{ runner.temp }}/out/numeric.json
             ${{ runner.temp }}/out/authority.json
             ${{ runner.temp }}/out/replay.json
             ${{ runner.temp }}/out/walkthrough
@@ -159,7 +161,7 @@ jobs:
             bash scripts/ci/qualification/incident.sh
           cmp "$RUNNER_TEMP/saved/out/observed" /tmp/report-lab/observed
           cmp "$RUNNER_TEMP/saved/out/walkthrough" "$RUNNER_TEMP/out/walkthrough"
-          for record in blank transfer authority replay; do
+          for record in blank transfer numeric authority replay; do
             cmp "$RUNNER_TEMP/saved/out/$record.json" "$RUNNER_TEMP/out/$record.json"
           done
           echo "RESTORED all observed claims match"

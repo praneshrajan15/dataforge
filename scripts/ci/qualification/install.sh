@@ -63,6 +63,7 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         seed=$(cat "$HOME/out/blank.seed")
         python -I "$q/blank_challenge.py" "$seed" "$HOME/out/blank.json" || failed=1
         python -I "$q/blank_transfer.py" "$seed" "$HOME/out/transfer.json" || failed=1
+        python -I "$q/numeric_transfer.py" "$seed" "$HOME/out/numeric.json" || failed=1
         python -I "$q/blank_authority.py" "$seed" "$HOME/out/authority.json" || failed=1
         # Rerun the first two historical draws separately from fresh evidence.
         if [[ $(python -I -c 'import sys; print(sys.version_info.minor)') == 12 ]]; then

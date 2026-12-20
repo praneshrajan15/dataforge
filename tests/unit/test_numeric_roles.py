@@ -70,4 +70,5 @@ def test_numeric_roles_on_archive_bills(tmp_path):
         }
     print(json.dumps(results, sort_keys=True))
     assert all(not r["applied"] and not r["changed"] for r in results.values()), results
-    assert any(r["correct"] for r in results.values()), results
+    assert all(r["correct"] == r["eligible"] for r in results.values()), results
+    assert all(r["code"] == r["long"] == r["other"] == 0 for r in results.values()), results

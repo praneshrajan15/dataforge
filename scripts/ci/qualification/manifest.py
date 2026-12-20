@@ -33,6 +33,7 @@ files = (
     "blank.seed",
     "blank.json",
     "transfer.json",
+    "numeric.json",
     "authority.json",
     "replay.json",
     "signed.txt",

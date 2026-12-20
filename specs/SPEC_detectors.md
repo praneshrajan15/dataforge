@@ -84,10 +84,16 @@ and human-readable explanations.
 - Depends on: 6.1, 6.3
 - Estimated complexity: M
 
+**Current scope.** Declared keys, unique fields and references are excluded. Integral progressions, padded codes and identity labels provide additional conservative guards. A scale change shared with a second field can preserve an observed rate. The detector also checks exact multiplication across three fields, withholding flagged rows during discovery. An intact formula can challenge a proposed edit and confers no authority. The guard can suppress a genuine error, especially on sparse or coincidentally correlated measurements. A residual decimal anomaly is a review signal.
+
 ### 6.6 FDViolationDetector
 - Acceptance: all Appendix A fd_violation cases pass.
 - Depends on: 6.1, 6.2, 6.3
 - Estimated complexity: M
+
+**Literal gaps.** A blank takes precedence over a peer vote when the missing-value detector fires. The default schema-free file path searches the original snapshot for single columns and pairs. Matching uses exact tuples. Duplicate records count once. A candidate needs repeated examples of different outcomes and repeated support for this cell. A more specific pair needs counterexamples to each simpler grouping. When a pair conflicts, a context can still qualify if the other field predicts across the entire context without contradiction. Disagreement or inadequate local support prevents a recommendation. A bounded search abstains before partial enumeration. The bound and supported key sizes are computational limits, never evidence of certainty.
+
+For an already flagged numeric or format anomaly, a missing decimal separator is considered only if a single observed spelling restores the digits and the eligible peer groups agree. These discoveries reach the review queue without entering the executable patch. Declared blank repairs use original witnesses, and coupled repairs must pass joint verification. After authority and calibration holds, verification runs again on the exact retained edits against the original snapshot. See `tests/unit/test_evidence_blanks.py`.
 
 ### 6.7 run_all_detectors convenience function
 - Acceptance: returns merged, deduplicated issues sorted by severity then confidence.
