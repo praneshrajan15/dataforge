@@ -1,10 +1,16 @@
 """Check actual repair receipts and physical data under two different authorities."""
 
 import csv
+import hashlib
 from pathlib import Path
 
 from dataforge.detectors.base import FunctionalDependency, Schema
 from dataforge.engine.repair import RepairPipelineRequest, run_repair_pipeline
+from dataforge.schema_inference import (
+    ConstraintCandidate,
+    ConstraintReviewArtifact,
+    ReviewedConstraintCandidate,
+)
 from dataforge.transactions.revert import revert_transaction
 
 
@@ -107,4 +113,118 @@ def test_protects_keys_without_disabling_numeric_detection(tmp_path: Path):
     result = inspect(path)
     found = [(i.column, i.row) for i in result.issues if i.issue_type == "decimal_shift"]
     assert found == [("weight", 9)]
+    assert not result.fixes and path.read_bytes() == original
+
+
+def test_declared_peer_blanks_need_joint_proof_and_an_unchanged_donor(tmp_path: Path):
+    path = tmp_path / "joint.csv"
+    rows = [[f"i{i}", f"A{i % 3}", f"v{i % 3}"] for i in range(30)]
+    expected = [r.copy() for r in rows]
+    for i in (0, 3, 6, 1, *range(2, 30, 3)):
+        rows[i][2] = ""
+        if i % 3 == 2:
+            expected[i][2] = ""
+    columns = ["id", "team", "tier"]
+    original = write(path, columns, rows)
+    fd = FunctionalDependency(determinant=("team",), dependent="tier")
+    for protected in (True, False):
+        schema = Schema(
+            columns=dict.fromkeys(columns, "str"),
+            functional_dependencies=(fd,),
+            pii_columns=frozenset({"tier"} if protected else ()),
+        )
+        result = inspect(path, schema=schema)
+        if protected:
+            assert not result.fixes and path.read_bytes() == original
+            continue
+        assert sorted(f.row for f in result.fixes) == [0, 1, 3, 6]
+        with path.open(newline="", encoding="utf-8") as handle:
+            assert list(csv.reader(handle)) == [columns, *expected]
+        assert result.receipt.independent_verification == "agreed"
+        revert_transaction(result.receipt.txn_id, search_root=tmp_path)
+        assert path.read_bytes() == original
+
+
+def test_reviewed_dependency_cannot_borrow_a_different_declaration(tmp_path: Path):
+    path = tmp_path / "review.csv"
+    rows = [[f"r{i}", f"C{i % 3}", f"city{i % 3}"] for i in range(30)]
+    rows[0][2] = ""
+    original = write(path, ["record", "code", "city"], rows)
+    artifact = ConstraintReviewArtifact(
+        source_path=str(path),
+        source_sha256=hashlib.sha256(original).hexdigest(),
+        row_count=len(rows),
+        candidates=[
+            ReviewedConstraintCandidate(
+                candidate_id="cnd-0123456789abcdef",
+                decision="accepted",
+                candidate=ConstraintCandidate(
+                    kind="functional_dependency",
+                    columns=("code",),
+                    dependent="city",
+                    evidence="A reviewer accepted the observed pairs.",
+                    confidence=1.0,
+                ),
+            )
+        ],
+    )
+    schema = Schema(
+        columns={"record": "str", "code": "str", "city": "str"},
+        functional_dependencies=(FunctionalDependency(determinant=("record",), dependent="city"),),
+    )
+    for declaration in (None, schema):
+        result = inspect(path, schema=declaration, constraints=artifact)
+        assert result.receipt.accepted_constraint_ids
+        assert not result.fixes and path.read_bytes() == original
+
+
+def test_missing_code_is_protected_in_a_disputed_group(tmp_path: Path):
+    path = tmp_path / "ambiguous.csv"
+    rows = [[f"r{i}", "pool", "north"] for i in range(20)]
+    rows[0][2] = ""
+    rows[1][2] = "NA"
+    original = write(path, ["record", "group", "region"], rows)
+    result = inspect(
+        path,
+        schema=Schema(
+            columns={"record": "str", "group": "str", "region": "str"},
+            functional_dependencies=(
+                FunctionalDependency(determinant=("group",), dependent="region"),
+            ),
+        ),
+    )
+    assert not result.fixes and path.read_bytes() == original
+
+
+def test_no_partial_answer_when_the_explanation_search_is_limited(tmp_path: Path, monkeypatch):
+    path = tmp_path / "limited.csv"
+    rows = sites()
+    rows[0][2] = ""
+    original = write(path, ["id", "site", "zone"], rows)
+    monkeypatch.setattr("dataforge.repairers.blank_evidence._MAX_VISITS", 10)
+    result = inspect(path)
+    assert not result.receipt.suggested_fixes and path.read_bytes() == original
+    assert any("work limit" in f.reason for f in result.failures)
+
+
+def test_scope_exceptions_and_exact_lost_decimal_evidence(tmp_path: Path):
+    path = tmp_path / "scoped.csv"
+    rows = []
+    for period in ("spring", "fall"):
+        for step in range(6):
+            for copy in range(9):
+                unit = f"u{step}"
+                if period == "spring" and copy == 0:
+                    unit = "exception"
+                rows.append([f"r{len(rows)}", period, f"g{step}", unit, f"{11 * (step + 1)}.25"])
+    rows[1][3] = ""
+    rows[55][3] = ""
+    rows[3][4] = "1125"
+    original = write(path, ["ref", "period", "grade", "unit", "value"], rows)
+    result = inspect(path)
+    held = {(s.row, s.column): s for s in result.receipt.suggested_fixes}
+    assert (1, "unit") not in held
+    assert held[55, "unit"].new_value == "u0"
+    assert held[3, "value"].old_value == "1125"
+    assert held[3, "value"].new_value == "11.25"
     assert not result.fixes and path.read_bytes() == original

@@ -46,7 +46,8 @@ from dataforge.observability import repair_stage_span
 from dataforge.repair_contract import CONTRACT_VERSION
 from dataforge.repairers import build_repairers
 from dataforge.repairers.base import ProposedFix, RepairAttempt, RetryContext
-from dataforge.repairers.blank_evidence import discover_blanks
+from dataforge.repairers.blank_evidence import discover_peer_evidence
+from dataforge.repairers.missing_value import MissingValueRepairer
 from dataforge.safety import (
     SafetyContext,
     SafetyFilter,
@@ -965,9 +966,12 @@ def propose_repairs(
                 # No self-training on earlier candidates or substitution of
                 # a reviewed dependency for a different declared one.
                 proposal_df, proposal_schema = original, governing
-            elif issue.issue_type == "fd_violation" and governing is not None:
-                if any(fd.dependent == issue.column for fd in governing.functional_dependencies):
-                    proposal_schema = governing
+            elif (
+                issue.issue_type == "fd_violation"
+                and governing is not None
+                and any(fd.dependent == issue.column for fd in governing.functional_dependencies)
+            ):
+                proposal_schema = governing
         for attempt_number in range(1, 4):
             candidate = repairer.propose(
                 issue, proposal_df, proposal_schema, retry_context=retry_context
@@ -1111,7 +1115,12 @@ def propose_repairs(
             if not attempts or attempts[-1].status == "accepted":
                 continue
             for attempt in attempts:
-                if attempt.fix is not None and attempt.fix.provenance == "deterministic":
+                if (
+                    attempt.fix is not None
+                    and attempt.fix.provenance == "deterministic"
+                    and safety_filter.evaluate(attempt.fix, schema, safety_context).verdict
+                    == SafetyVerdict.ALLOW
+                ):
                     key = (attempt.fix.fix.column, attempt.fix.fix.new_value)
                     coupled_by_key.setdefault(key, []).append((idx, attempt.fix))
                     break
@@ -1555,11 +1564,69 @@ def _suggestion_candidates(
     ]
 
 
-def _blank_suggestions(
+def _recover_peer_blanks(
+    original: TableLike,
+    declared: Schema,
+    effective: Schema,
+    attempts: list[list[RepairAttempt]],
+    accepted: list[ProposedFix],
+    context: SafetyContext,
+) -> None:
+    """Check coupled blank fills against one original snapshot and the final write set.
+
+    A second blank with the same determinant falsifies a one-cell trial. Both
+    proposals must be derivable without using the other. Never revive a denied,
+    escalated, untrusted or merely reviewed candidate.
+    """
+    if any(item.fix.detector_id != "missing_value" for item in accepted):
+        return
+    safety = SafetyFilter()
+    groups: dict[tuple[str, tuple[str, ...], tuple[str, ...]], list[int]] = {}
+    columns = set(column_names(original))
+    for index, group in enumerate(attempts):
+        if not group or group[-1].status != "attempted_not_fixed":
+            continue
+        attempt = group[-1]
+        item = attempt.fix
+        if (
+            item is None
+            or item.provenance != "deterministic"
+            or item.fix.detector_id != "missing_value"
+            or item.fix.old_value != ""
+            or safety.evaluate(item, effective, context).verdict != SafetyVerdict.ALLOW
+            or MissingValueRepairer().propose(attempt.issue, original, declared) != item
+        ):
+            continue
+        for fd in declared.functional_dependencies:
+            if fd.dependent != item.fix.column or not columns.issuperset(fd.determinant):
+                continue
+            key = tuple(cell_value(original, item.fix.row, col) for col in fd.determinant)
+            groups.setdefault((item.fix.column, fd.determinant, key), []).append(index)
+
+    for indices in groups.values():
+        pending = [i for i in dict.fromkeys(indices) if attempts[i][-1].status != "accepted"]
+        if len(pending) < 2:
+            continue
+        peers = [fix for i in pending if (fix := attempts[i][-1].fix) is not None]
+        checked = differential_verify(original, [*accepted, *peers], effective)
+        if checked.verdict != VerificationVerdict.ACCEPT:
+            continue
+        accepted.extend(peers)
+        for i in pending:
+            attempts[i][-1] = attempts[i][-1].model_copy(
+                update={
+                    "status": "accepted",
+                    "reason": "Both verifiers accepted the declared group on the original table.",
+                    "unsat_core": (),
+                }
+            )
+
+
+def _peer_suggestions(
     df: TableLike, issues: list[Issue], attempt_groups: list[list[RepairAttempt]]
 ) -> list[CandidateRepair]:
     """Annotate abstentions without introducing proposals into the write pipeline."""
-    evidence = discover_blanks(df, issues)
+    evidence = discover_peer_evidence(df, issues)
     suggestions: list[CandidateRepair] = []
     for idx, issue in enumerate(issues):
         finding = evidence.get((issue.row, issue.column))
@@ -1574,7 +1641,7 @@ def _blank_suggestions(
             CandidateRepair(
                 row=issue.row,
                 column=issue.column,
-                old_value="",
+                old_value=cell_value(df, issue.row, issue.column),
                 new_value=finding.value,
                 detector_id=issue.issue_type,
                 reason=finding.reason,
@@ -2196,6 +2263,24 @@ def run_repair_pipeline(
         allow_unproven_autoapply=request.allow_unproven_autoapply,
         calibration_map_by_class=request.calibration_map_by_class,
     )
+    if (
+        declared_repair_schema is not None
+        and effective_schema is not None
+        and request.require_independent_agreement
+        and request.gazetteer is None
+    ):
+        _recover_peer_blanks(
+            df,
+            declared_repair_schema,
+            effective_schema,
+            attempt_groups,
+            accepted_fixes,
+            SafetyContext(
+                allow_pii=request.allow_pii,
+                confirm_pii=request.confirm_pii,
+                confirm_escalations=request.confirm_escalations,
+            ),
+        )
     escalated_suggestions = _escalated_llm_suggestions(attempt_groups)
 
     with repair_stage_span("safety_gate", fixes_count=len(accepted_fixes)):
@@ -2208,8 +2293,8 @@ def run_repair_pipeline(
             reason=batch_disposition.reason,
             rule_ids=batch_disposition.rule_ids,
         )
-    blank_suggestions = (
-        _blank_suggestions(df, issues, attempt_groups)
+    peer_suggestions = (
+        _peer_suggestions(df, issues, attempt_groups)
         if effective_schema is None and request.fd_detection_source == "accepted"
         else []
     )
@@ -2356,7 +2441,7 @@ def run_repair_pipeline(
             ),
         )
         + _detection_only_suggestions(issues)
-        + blank_suggestions
+        + peer_suggestions
         + _suggestion_candidates(
             batch_held,
             review_reason=batch_held_reason,

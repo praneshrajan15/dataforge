@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -53,10 +53,37 @@ def _groups(
     return groups
 
 
+def _conditional(
+    donors: set[_Row], target: int, key: _Key
+) -> dict[_Row, tuple[str, int]]:
+    """Try each part of a contradicted pair as a context.
+
+    Within that entire slice, the other component must predict at least
+    two repeated outcomes with no counterexample. Never select only the
+    majority inside a contested group.
+    """
+    stable: dict[_Row, tuple[str, int]] = {}
+    for context, predictor in (key, key[::-1]):
+        slices: dict[str, set[_Row]] = defaultdict(set)
+        for row in donors:
+            if _absent(row[context]) or _absent(row[predictor]):
+                return {}
+            slices[row[context]].add(row)
+        for label, records in slices.items():
+            found = _groups(records, target, (predictor,))
+            if not found:
+                continue
+            for (value,), match in found.items():
+                group = (label, value) if context == key[0] else (value, label)
+                stable[group] = match
+    return stable
+
+
 def _investigate(
     names: list[str], rows: list[_Row], target: int, blanks: list[int]
 ) -> dict[int, BlankEvidence]:
-    donors = {row for row in rows if not _absent(row[target])}
+    masked = set(blanks)
+    donors = {row for i, row in enumerate(rows) if i not in masked and not _absent(row[target])}
     answers: dict[int, set[str]] = defaultdict(set)
     support: dict[int, list[str]] = defaultdict(list)
     unknown: dict[int, str] = {}
@@ -69,12 +96,19 @@ def _investigate(
             groups = _groups(donors, target, key)
             if groups is None and size == 1:
                 contradicted.append(key[0])
+            conditional = groups is None and size == 2
+            if conditional:
+                groups = _conditional(donors, target, key)
             if not groups:
                 continue
             label = repr(tuple(names[i] for i in key))
+            if conditional:
+                label += " within a consistent subset"
             for index in blanks:
                 group = _project(rows[index], key)
                 match = groups.get(group)
+                if conditional and match is None:
+                    continue
                 if match is None or match[1] < 2:
                     unknown[index] = f"Insufficient distinct witnesses for {label}."
                 else:
@@ -98,19 +132,31 @@ def _investigate(
     return result
 
 
-def discover_blanks(
+def _lost_separator(value: str) -> str | None:
+    whole, _, fraction = value.partition(".")
+    if fraction.isascii() and fraction.isdigit() and whole.lstrip("-").isdigit():
+        return whole + fraction
+    return None
+
+
+def discover_peer_evidence(
     df: TableLike, issues: list[Issue]
 ) -> dict[tuple[int, str], BlankEvidence]:
     """Evaluate all eligible one- and two-column explanations before suggesting a value."""
     targets: dict[str, list[int]] = defaultdict(list)
+    anomalies: dict[str, list[int]] = defaultdict(list)
     for issue in issues:
         if issue.issue_type == "missing_value" and issue.actual == "":
             targets[issue.column].append(issue.row)
-    if not targets:
+        elif issue.issue_type in {"outlier", "entity_consensus", "decimal_shift"}:
+            anomalies[issue.column].append(issue.row)
+    if not targets and not anomalies:
         return {}
     names = list(column_names(df))
     width = len(names)
-    if row_count(df) * len(targets) * width * (width - 1) // 2 > _MAX_VISITS:
+    # Pair search plus two possible context partitions and their group checks.
+    visits = row_count(df) * (len(targets) + len(anomalies)) * width * max(1, width - 1)
+    if 5 * visits // 2 > _MAX_VISITS:
         return {
             (index, name): BlankEvidence(None, "Complete grouping search exceeds work limit.")
             for name, blanks in targets.items()
@@ -122,4 +168,25 @@ def discover_blanks(
     for name, blanks in targets.items():
         for index, finding in _investigate(names, rows, names.index(name), blanks).items():
             results[index, name] = finding
+    # A second, independent masking pass for flagged nonblank anomalies.
+    # Keep original spelling (including precision), require a unique textual
+    # inverse, and never let these masks improve evidence for a blank.
+    for name, flagged in anomalies.items():
+        target = names.index(name)
+        counts = Counter(row[target] for row in rows)
+        inverses: dict[str, set[str]] = defaultdict(set)
+        for value, count in counts.items():
+            digits = _lost_separator(value)
+            if digits is not None and count > 1:
+                inverses[digits].add(value)
+        possible = [
+            i for i in flagged if counts[rows[i][target]] == 1 and rows[i][target] in inverses
+        ]
+        if not possible:
+            continue
+        for index, finding in _investigate(names, rows, target, possible).items():
+            if finding.value is not None and inverses[rows[index][target]] == {finding.value}:
+                results[index, name] = BlankEvidence(
+                    finding.value, f"Possible lost decimal point. {finding.reason}"
+                )
     return results

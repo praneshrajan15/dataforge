@@ -119,7 +119,9 @@ def _load_case() -> tuple[Any, Any, list[Any]]:
         columns=["site", "region", "desk"],
     )
     dirty_frame = clean.copy()
-    dirty_frame.loc[::20, "region"] = "unknown"
+    # A conflicting label keeps all 15 verifier probes active. A literal
+    # missing sentinel is protected from majority-based replacement.
+    dirty_frame.loc[::20, "region"] = "miscode"
     columns = [str(column) for column in dirty_frame.columns]
     fds = discover_oracle_fds(clean, columns=tuple(columns))
     schema = _schema_for(dirty_frame, fds)
