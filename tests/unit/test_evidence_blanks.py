@@ -287,8 +287,7 @@ def test_cli_separates_held_values_from_writes_and_preserves_gapped_codes(tmp_pa
     assert path.read_bytes() == original
 
 
-def test_moved_donor_cannot_justify_an_orphaned_blank(tmp_path: Path):
-    path = tmp_path / "moved.csv"
+def moving_site():
     columns = ["task", "team", "site", "zone"]
     rows = [
         ["a", "dispatch", "old", "north"],
@@ -300,7 +299,6 @@ def test_moved_donor_cannot_justify_an_orphaned_blank(tmp_path: Path):
         ["g", "sales", "other", "east"],
         ["h", "sales", "other", ""],
     ]
-    original = write(path, columns, rows)
     schema = Schema(
         columns=dict.fromkeys(columns, "str"),
         primary_key_columns=frozenset({"task"}),
@@ -309,6 +307,13 @@ def test_moved_donor_cannot_justify_an_orphaned_blank(tmp_path: Path):
             FunctionalDependency(determinant=("site",), dependent="zone"),
         ),
     )
+    return columns, rows, schema
+
+
+def test_moved_donor_cannot_justify_an_orphaned_blank(tmp_path: Path):
+    path = tmp_path / "moved.csv"
+    columns, rows, schema = moving_site()
+    original = write(path, columns, rows)
     result = inspect(path, schema=schema)
     with path.open(newline="", encoding="utf-8") as handle:
         observed = list(csv.reader(handle))
@@ -317,5 +322,61 @@ def test_moved_donor_cannot_justify_an_orphaned_blank(tmp_path: Path):
     assert observed == [columns, *rows]
     assert sorted((f.row, f.column) for f in result.fixes) == [(0, "site"), (7, "zone")]
     assert any(f.row == 4 and "witness" in f.reason for f in result.failures)
+    revert_transaction(result.receipt.txn_id, search_root=tmp_path)
+    assert path.read_bytes() == original
+
+
+def test_last_witness_on_agent_and_duckdb_paths(tmp_path: Path):
+    import duckdb
+
+    from dataforge.agent import AgentRepairRequest, run_agent_repair
+    from dataforge.stores.duckdb import DuckDBStore
+    from dataforge.stores.repair import run_table_store_repair
+    from dataforge.transactions.log import find_transaction_log, load_transaction
+
+    columns, rows, schema = moving_site()
+    expected = [row.copy() for row in rows]
+    expected[0][2] = "new"
+    expected[7][3] = "east"
+    path = tmp_path / "agent.csv"
+    original = write(path, columns, rows)
+    agent = run_agent_repair(
+        AgentRepairRequest(source_path=path, mode="apply", policy="deterministic", schema=schema)
+    )
+    with path.open(newline="", encoding="utf-8") as handle:
+        assert list(csv.reader(handle)) == [columns, *expected]
+    assert any("witness" in fix.verifier_reason for fix in agent.held_fixes)
+    revert_transaction(agent.txn_id, search_root=tmp_path)
+    assert path.read_bytes() == original
+
+    database = tmp_path / "moves.duckdb"
+    with duckdb.connect(str(database)) as db:
+        db.execute("CREATE TABLE moves(task VARCHAR, team VARCHAR, site VARCHAR, zone VARCHAR)")
+        db.executemany("INSERT INTO moves VALUES (?, ?, ?, ?)", rows)
+    store = DuckDBStore(database_path=database, relation="moves", row_identity_columns=("task",))
+    run = run_table_store_repair(store, mode="apply", schema=schema, state_root=tmp_path)
+    with duckdb.connect(str(database), read_only=True) as db:
+        observed = db.execute("SELECT * FROM moves ORDER BY task").fetchall()
+        assert observed == list(map(tuple, expected))
+    assert any("witness" in fix["reason"] for fix in run.held_fixes)
+    log = find_transaction_log(run.apply_receipt.txn_id, search_root=tmp_path)
+    store.revert_transaction(load_transaction(log), log_path=log)
+    with duckdb.connect(str(database), read_only=True) as db:
+        assert db.execute("SELECT * FROM moves ORDER BY task").fetchall() == list(map(tuple, rows))
+
+
+def test_second_unchanged_witness_keeps_the_fill_available(tmp_path: Path):
+    path = tmp_path / "independent.csv"
+    columns, rows, schema = moving_site()
+    rows.append(["i", "staff", "old", "north"])
+    original = write(path, columns, rows)
+    result = inspect(path, schema=schema)
+    cells = sorted((f.row, f.column) for f in result.fixes)
+    assert cells == [(0, "site"), (4, "zone"), (7, "zone")]
+    rows[0][2] = "new"
+    rows[4][3] = "north"
+    rows[7][3] = "east"
+    with path.open(newline="", encoding="utf-8") as handle:
+        assert list(csv.reader(handle)) == [columns, *rows]
     revert_transaction(result.receipt.txn_id, search_root=tmp_path)
     assert path.read_bytes() == original

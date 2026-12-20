@@ -60,10 +60,12 @@ from dataforge.engine.repair import (
     RepairMode,
     RepairReceipt,
     VerifiedFix,
+    _snapshot_table,
     apply_transaction,
     propose_repairs,
     strength_for_fix,
     verification_strength_for,
+    verify_retained_batch,
 )
 from dataforge.repairers.base import ProposedFix, RepairAttempt
 from dataforge.safety import SafetyContext
@@ -327,7 +329,11 @@ def run_agent_repair(
     source_sha256 = sha256_bytes(source_bytes)
     schema = request.repair_schema
 
-    df = read_csv(source_path)
+    df = (
+        _snapshot_table(source_path, source_bytes)
+        if request.mode == "apply"
+        else read_csv(source_path)
+    )
     issues = run_all_detectors(df, schema)
 
     # 1. Deterministic floor (already safety+SMT verified, no LLM).
@@ -342,6 +348,7 @@ def run_agent_repair(
         confirm_pii=request.confirm_pii,
         confirm_escalations=request.confirm_escalations,
         interactive=False,
+        blank_basis=(df, schema),
     )
 
     # Rebuild the post-floor working table the agent reasons and verifies against.
@@ -475,6 +482,25 @@ def run_agent_repair(
     floor_fixes = [fix for fix in floor_fixes if not _is_held(fix)]
     agent_fixes = [fix for fix in agent_fixes if not _is_held(fix)]
 
+    rejected_payloads: list[VerifiedFix] = []
+    if schema is not None and any(item.fix.detector_id == "missing_value" for item in all_fixes):
+        checked, failures = verify_retained_batch(df, schema, all_fixes, governing=schema)
+        for item in all_fixes:
+            failure = failures.get((item.fix.row, item.fix.column))
+            if failure is not None:
+                rejected_payloads.append(
+                    _verified_fix_payload(
+                        item,
+                        failure.reason,
+                        review_reason="verifier_rejected",
+                        verification_strength="plausibility_only",
+                    )
+                )
+        all_fixes = checked
+        kept = {id(item) for item in checked}
+        agent_fixes = [item for item in agent_fixes if id(item) in kept]
+        floor_fixes = [item for item in floor_fixes if id(item) in kept]
+
     # 4. Batch safety gate, through the one shared disposition every surface consumes.
     #
     #    Until 2026-09-09 a non-ALLOW verdict emptied all three lists and routed the voided
@@ -560,6 +586,9 @@ def run_agent_repair(
         )
         for fix in held_fixes
     ]
+    if rejected_payloads:
+        reason += f" Final verification refused {len(rejected_payloads)} proposed edit(s)."
+        held_payloads.extend(rejected_payloads)
     # Batch-voided fixes are verified and provable; they were withheld for BLAST RADIUS, not
     # for weak evidence. They therefore carry their own reason rather than the unproven one --
     # reporting them as "not proven" would be a second, quieter false statement.

@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3541,
-    "node_ids_sha256": "29a63bd72c34100febfc893461225cc8082dcb6f2a39045022a2b34f184ebba8",
+    "node_id_count": 3543,
+    "node_ids_sha256": "fbcb04b8c728309fdcdc35186cba8a31899ddd894d4c793a038238bc8c22444c",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1868,6 +1868,7 @@
       "tests/unit/test_evidence_blanks.py::test_duplicate_copies_and_sentinels_cannot_supply_witnesses",
       "tests/unit/test_evidence_blanks.py::test_held_intermediate_edit_cannot_prove_a_final_patch",
       "tests/unit/test_evidence_blanks.py::test_intersection_of_two_keys_beats_both_marginals",
+      "tests/unit/test_evidence_blanks.py::test_last_witness_on_agent_and_duckdb_paths",
       "tests/unit/test_evidence_blanks.py::test_missing_code_is_protected_in_a_disputed_group",
       "tests/unit/test_evidence_blanks.py::test_missing_values_are_reviewable_and_never_grant_authority",
       "tests/unit/test_evidence_blanks.py::test_moved_donor_cannot_justify_an_orphaned_blank",
@@ -1876,6 +1877,7 @@
       "tests/unit/test_evidence_blanks.py::test_protects_keys_without_disabling_numeric_detection",
       "tests/unit/test_evidence_blanks.py::test_reviewed_dependency_cannot_borrow_a_different_declaration",
       "tests/unit/test_evidence_blanks.py::test_scope_exceptions_and_exact_lost_decimal_evidence",
+      "tests/unit/test_evidence_blanks.py::test_second_unchanged_witness_keeps_the_fill_available",
       "tests/unit/test_evidence_ledger.py::test_evidence_ledger_is_valid",
       "tests/unit/test_evidence_ledger.py::test_evidence_ledger_records_sft_v8_as_failed_non_public_evidence",
       "tests/unit/test_evidence_ledger.py::test_evidence_ledger_rejects_missing_evidence_path",
