@@ -55,6 +55,35 @@ Supply its saved JSON with `--profile` to collect or run. A short or
 contradictory history can yield no rules. Check the profile's origin and
 withdraw stale copies. It conveys no permissions or business answers.
 
+### Learn across complete investigations
+
+For an explicit test of the experimental chain learner, the same
+[installed example](investigation.py) completes three separately
+authorized repairs on different fields. The first page in a chain
+can be decisive even if it settles nothing alone. The example exports
+a preference to another installation, changes which evidence is useful
+and checks the CSV after a helpful and a harmful transfer. It also
+checks that undo removes local learning eligibility.
+
+To inspect the pattern from an active receipt chain, supply the **next**
+valid grant for that installation. Keep the result in a new private file.
+Use a separate fresh investigation for the receiving synthetic export.
+
+```bash
+dataforge investigate profile "$target" "$grant" --chains
+dataforge investigate collect "$other" "$other_grant" "$other_sources" --chains --profile "$rules"
+dataforge investigate verify "$other" "$other_grant" "$other_sources"
+```
+
+Here `rules` points to the saved first result. Omit `--profile` to use only
+local learning. Review `search.chains` and `search.chain_review` alongside
+the actual attempts. Verification spends no additional allowance.
+A grant can be consumed even when the investigation makes no changes.
+A version 1 page profile cannot be used as a version 2 chain profile.
+Neither supplies proof or permission to act. If the origin is uncertain
+or the source has changed, withhold the profile. See the
+[forecast limits](../../specs/SPEC_dispatch_evidence.md#optional-whole-chain-forecasts).
+
 ## Dispatch evidence v1
 
 Use this experimental path only on synthetic files in an isolated, steward-controlled
