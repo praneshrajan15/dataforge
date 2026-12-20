@@ -281,11 +281,11 @@ def _changes(raw: bytes, receipt: dict) -> list[Prediction]:
     return result
 
 
-def _main(seed: int, destination: Path) -> None:
+def _main(seed: int, destination: Path, draw=_draw, script=Path(__file__)) -> None:
     if not 0 <= seed < 2**64:
         raise ValueError("Expected an unsigned 64-bit seed")
     rng = random.Random(seed)
-    cases = [case for _ in range(3) for case in _draw(rng)]
+    cases = [case for _ in range(3) for case in draw(rng)]
     inputs = list(dict.fromkeys(case.dirty for case in cases))
     rng.shuffle(inputs)
     predictions = {raw: {"single_key": _join(raw, 1), "composite": _join(raw, 2)} for raw in inputs}
@@ -336,7 +336,8 @@ def _main(seed: int, destination: Path) -> None:
     report = {
         "seed": str(seed),
         "python": sys.version,
-        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "script_sha256": hashlib.sha256(script.read_bytes()).hexdigest(),
+        "scorer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "inputs": records,
         "observations": observations,
         "families": totals,

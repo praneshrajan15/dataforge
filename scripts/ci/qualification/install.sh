@@ -59,7 +59,19 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
             python -I -c 'import secrets; print(secrets.randbits(64))' > "$HOME/out/blank.seed"
         fi
         printf 'Installed blank challenge seed %s\n' "$(cat "$HOME/out/blank.seed")"
-        python -I "$q/blank_challenge.py" "$(cat "$HOME/out/blank.seed")" "$HOME/out/blank.json"
+        failed=0
+        seed=$(cat "$HOME/out/blank.seed")
+        python -I "$q/blank_challenge.py" "$seed" "$HOME/out/blank.json" || failed=1
+        python -I "$q/blank_transfer.py" "$seed" "$HOME/out/transfer.json" || failed=1
+        python -I "$q/blank_authority.py" "$seed" "$HOME/out/authority.json" || failed=1
+        # Rerun the first two historical draws separately from fresh evidence.
+        if [[ $(python -I -c 'import sys; print(sys.version_info.minor)') == 12 ]]; then
+            replay=16697916358299325996
+        else
+            replay=10107243949439930094
+        fi
+        echo "REPLAY original challenge $replay"
+        python -I "$q/blank_challenge.py" "$replay" "$HOME/out/replay.json" || failed=1
         python -I "$src/docs/operator/walkthrough.py" | tee "$HOME/out/walkthrough"
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow duckdb
@@ -69,6 +81,7 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
             --junitxml="$HOME/out/surfaces.xml"
         if grep -Eq 'skipped="[1-9]' "$HOME/out/surfaces.xml"; then exit 1; fi
         if grep -Eq 'skipped="[1-9]' "$HOME/out/result.xml"; then exit 1; fi
+        exit "$failed"
     else
         if [[ $edition == dataforge-07-dbt ]]; then
             python -I -c 'from importlib.util import find_spec; assert find_spec("sqlparse") is find_spec("dbt") is None'
