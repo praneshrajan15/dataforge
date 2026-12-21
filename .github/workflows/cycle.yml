@@ -6,22 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
+  review:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check all keys and reject damaged answers before running a planner
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 PATH=/usr/bin:/bin python3 -IB experiments/pursuit/sealed.py "$RUNNER_TEMP/checked.json"
   judge:
+    needs: review
     if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     strategy:
       fail-fast: false
+      max-parallel: 16
       matrix:
-        business: [0, 1]
+        business: [0, 1, 2, 3, 4, 5, 6, 7]
         workflow: [fresh, chain]
         service: [delivered, outage]
-        kind: [rehearse]
-        include:
-          - business: 2
-            workflow: chain
-            service: outage
-            kind: length
+        kind: [blind]
     env:
       NUMBER: ${{ matrix.business }}
       TRACK: ${{ matrix.workflow }}
@@ -46,7 +55,7 @@ jobs:
             bash -euo pipefail <<'BUILD'
           python -m venv /tmp/pursuit
           /tmp/pursuit/bin/pip wheel -q --no-deps -w "$HOME/dist" .
-          sha256sum "$HOME/dist"/*.whl
+          echo "613bac463a6be6693e8502ed2672d7201d6c3d7099ab9c40b90254eae62f112a  $HOME/dist/dataforge_07-0.1.6-py3-none-any.whl" | sha256sum -c -
           /tmp/pursuit/bin/pip install -q "$HOME/dist"/*.whl cryptography
           /tmp/pursuit/bin/pip check
           BUILD
@@ -92,7 +101,7 @@ jobs:
         run: |
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 PATH=/usr/bin:/bin python3 -IB experiments/pursuit/account.py \
-            "$RUNNER_TEMP/trials" "$RUNNER_TEMP/paired.json" "$GITHUB_SHA" 2 3
+            "$RUNNER_TEMP/trials" "$RUNNER_TEMP/paired.json" "$GITHUB_SHA" 8 49
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: paired
