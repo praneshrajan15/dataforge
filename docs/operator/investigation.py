@@ -170,6 +170,282 @@ def pair_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
     return dict(packet=packet, outcomes=outcomes)
 
 
+def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
+    """Meter three paired practices, then test a learned first purchase and a reversal."""
+    from dataforge.evidence import inquiry
+    from dataforge.evidence.effect import undo
+
+    original = (
+        b"id,day,lane,bay,serial\r\n01,6,X,Old,007\r\n02,6,X,Old,008\r\n"
+        b"03,6,Y,NA,009\r\n04,6,Y,NA,010\r\n05,6,Y,NA,011\r\n06,6,Z,,012\r\n"
+    )
+    rows = list(csv.DictReader(original.decode().splitlines()))
+    anchors = [{k: v for k, v in row.items() if k != "bay"} for row in rows]
+    captures = []
+    results = []
+    profile = folder / "routes.json"
+
+    root, desk = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+
+    def issue(i: int, office: str, live: int, shifted: bool, edition: int = 1) -> dict[str, Any]:
+        if saved:
+            return saved["captures"][i]
+        issuer = desk.public_key().public_bytes_raw().hex()
+        common = dict(reader="Ops", column="bay", edition=edition)
+
+        def page(name, text):
+            return sign(desk, dict(**common, issuer=issuer, recorded=7, name=name, text=text))
+
+        notice = page(
+            "Policy",
+            "From 1 until 9 for lane=X and office=E, bay is optional unless East.\n"
+            "From 1 until 9 for lane=X and office=W, bay is optional unless West.\n"
+            "From 1 until 9 for lane=Y, bay is optional unless Choices.\n"
+            "From 1 until 9 for lane=Z, take bay from Desk.",
+        )
+        control = page("Desk", "from,until,lane,bay\n1,9,Z,Blue\n")
+        assignment = page("Map", f"from,until,lane,office\n1,9,X,{office}\n")
+        replies = [assignment]
+        text = (
+            "Identify records by id and date them by day.\n"
+            f"{issuer} may issue history, notices, decisions through 12."
+        )
+        for name in ("East", "West", "Choices"):
+            table = f"Decisions for {name}\nfrom,until,id,bay\n"
+            if name == "Choices":
+                for j in range(3):
+                    table += f"1,{9 if j < live else 6},0{3 + j},Gold\n"
+            else:
+                end = 6 if shifted and name.startswith(office) else 9
+                table += f"1,{end},01,{name}{i}\n1,{end},02,{name}{i}\n"
+            doc = page(name, table)
+            replies.append(doc)
+            ref = digest(encode(doc["body"]))
+            text += f"\nAll {name} decisions must be registered here. Through 8 we recorded {ref}."
+        charter = dict(
+            **common,
+            as_of=8,
+            anchors=digest(encode(anchors)),
+            files=[digest(encode(p["body"])) for p in (notice, control, assignment)],
+            catalog={
+                digest(encode(p["body"])): dict(
+                    cost=2 if j == 3 else 1, firm=True, scope={"lane": "X"} if j == 0 else {}
+                )
+                for j, p in enumerate(replies)
+            },
+            text=text,
+        )
+        return dict(
+            pin=root.public_key().public_bytes_raw().hex(),
+            sources=dict(charter=sign(root, charter), materials=[notice, control]),
+            replies=replies,
+        )
+
+    def compare(office: str, live: int, *, practice: bool, shifted: bool = False) -> dict[str, Any]:
+        i = len(captures)
+        packet = issue(i, office, live, shifted)
+        captures.append(packet)
+        ids = [digest(encode(p["body"])) for p in packet["replies"]]
+        outcomes = {}
+        results.append(outcomes)
+        modes = ("standard", "learned", "empty")
+        if practice:
+            modes = ("stop", "election", "conditional")
+        for mode in modes:
+            work = folder / f"routes-{i}-{mode}"
+            work.mkdir()
+            target, grant, sources = [work / name for name in ("ops.csv", "grant", "sources")]
+            target.write_bytes(original)
+            sources.write_bytes(encode(packet["sources"]))
+            permit = dict(
+                v=2,
+                target=str(target),
+                reader="Ops",
+                column="bay",
+                source_sha256=digest(original),
+                root=packet["pin"],
+                edition=1,
+                as_of=8,
+                expires=10,
+                effects=["fill", "replace"],
+                previous=None,
+                limit=4,
+                queries=2,
+                budget=2,
+                available=sorted(ids),
+                capture_sha256=digest(sources.read_bytes()),
+            )
+            grant.write_bytes(encode(permit))
+            grant.with_suffix(".clock").write_bytes(b"8")
+            bank = sources.with_suffix(".replies")
+            bank.mkdir()
+            for ref, doc in zip(ids, packet["replies"], strict=True):
+                (bank / f"{ref}.json").write_bytes(encode(doc))
+            inputs = (target, grant, sources)
+            joint = mode in ("conditional", "learned")
+            if mode == "stop":
+                # Synthetic study control only. Leave the entire allowance unspent.
+                plan = inquiry._acquire(*inputs, select=lambda *_: None)
+            elif practice:
+                # Assign both alternatives before observing either outcome.
+                rules = [{"role": "election", "units": 1}] if joint else []
+                plan = inquiry.collect(*inputs, route_rules=rules)
+            else:
+                opts = [] if mode == "standard" else ["--routes"]
+                if joint:
+                    opts.extend(["--profile", str(profile)])
+                plan = execute(mode, "investigate", "collect", *inputs, *opts)
+                if joint:
+                    # Withdrawing the import cannot buy another look on this edition.
+                    assert execute("withdraw", "investigate", "collect", *inputs) == plan
+            assert target.read_bytes() == original and inquiry.replay(*inputs) == plan
+            expected = [row.copy() for row in rows]
+            expected[-1]["bay"] = "Blue"
+            assert plan["spent"] == (0 if mode == "stop" else 2)
+            if joint:
+                assert plan["queries"] == [ids[0], ids[1 if office == "E" else 2]]
+                assert plan["search"]["lessons"][0]["gain"] == 0
+                if not shifted:
+                    site = "East" if office == "E" else "West"
+                    expected[0]["bay"] = expected[1]["bay"] = site + str(i)
+            elif mode != "stop":
+                assert plan["queries"] == [ids[3]]
+                for row in expected[2 : 2 + live]:
+                    row["bay"] = "Gold"
+            else:
+                assert not plan["queries"]
+            if mode == "learned" and not shifted:
+                stale = original.replace(b"007", b"999")
+                target.write_bytes(stale)
+                execute("stale", "investigate", "apply", *inputs, plan["digest"], fail=True)
+                assert target.read_bytes() == stale
+                target.write_bytes(original)
+            if practice:
+                receipt = inquiry.apply(*inputs, plan["digest"])
+            else:
+                receipt = execute("apply", "investigate", "apply", *inputs, plan["digest"])
+            assert receipt["status"] == "applied"
+            with target.open(newline="") as stream:
+                actual = list(csv.DictReader(stream, strict=True))
+            assert actual == expected
+            changed = [r["id"] for r, old in zip(actual, rows, strict=True) if r != old]
+            assert changed == [d["key"] for d in plan["decisions"] if d["action"] != "hold"]
+            outcomes[mode] = dict(
+                queries=plan["queries"],
+                spent=plan["spent"],
+                verified=len(changed),
+                gains=[step["gain"] for step in plan["search"]["lessons"]],
+                reader=digest(target.read_bytes()),
+            )
+            head = (target, receipt["txn_id"], receipt["head"])
+            recovered = undo(*head) if practice else execute("undo", "evidence", "undo", *head)
+            assert recovered["status"] == "reverted"
+            assert target.read_bytes() == original
+        return outcomes
+
+    samples = []
+    for office, live in (("E", 0), ("W", 0), ("E", 1)):
+        case = compare(office, live, practice=True)
+        stop = case["stop"]["verified"]
+        counts = (("election", 3), ("conditional", 2))
+        samples.append({role: [case[role]["verified"] - stop, n] for role, n in counts})
+    comparisons = folder / "routes-practice.json"
+    comparisons.write_bytes(encode(samples))
+    learned = execute("fit", "investigate", "fit-routes", comparisons)
+    assert learned == {"version": 4, "rules": [{"role": "election", "units": 3}]}
+    profile.write_bytes(encode(learned))
+    for shifted in (False, True):
+        case = compare("W", 3 if shifted else 1, practice=False, shifted=shifted)
+        assert case["standard"] == case["empty"]
+        assert case["learned"]["verified"] == (1 if shifted else 3)
+        assert case["empty"]["verified"] == (4 if shifted else 2)
+    # Use a single enrollment with a different signed edition for each purchase.
+    policy = folder / "standing.json"
+    binding = dict(business="Freight", workflow="Assignments", revision=1)
+    rights = dict(binding, reader="Ops", columns=["bay"], effects=["fill", "replace", "amend"],
+                  expires=12, retain=16, inspect=True, learn=True)
+    policy.with_suffix(".receipts").write_bytes(b"[]")
+    snapshots = []
+
+    def export(label, event, office, previous=None):
+        i = len(captures)
+        packet = issue(i, office, 0, False, edition=i+1)
+        captures.append(packet)
+        if "root" not in rights:
+            rights["root"] = packet["pin"]
+            policy.write_bytes(encode(rights))
+        assert packet["pin"] == rights["root"]
+        work = folder / label
+        work.mkdir(exist_ok=True)
+        target = work / "ops.csv"
+        if previous is None:
+            target.write_bytes(original)
+        grant, book = work / f"permit{i}", work / f"bundle{i}"
+        book.write_bytes(encode(packet["sources"]))
+        bank = book.with_suffix(".replies")
+        bank.mkdir()
+        ids = []
+        for page in packet["replies"]:
+            ref = digest(encode(page["body"]))
+            ids.append(ref)
+            (bank / f"{ref}.json").write_bytes(encode(page))
+        stream = dict(binding, policy=str(policy), event=event, release=8)
+        permit = dict(
+            v=2, target=str(target), reader="Ops", column="bay", edition=i+1, as_of=8,
+            source_sha256=digest(target.read_bytes()), capture_sha256=digest(book.read_bytes()),
+            root=packet["pin"], expires=10, limit=4, queries=2, budget=2, available=ids,
+            previous=previous, stream=stream, effects=rights["effects"],
+        )
+        grant.write_bytes(encode(permit))
+        grant.with_suffix(".clock").write_bytes(b"8")
+        return (target, grant, book), ids
+
+    def dispatch(args, episode_count, queries, value):
+        plan = execute("next", "investigate", "collect", *args, "--routes")
+        assert plan["search"]["routes"]["episodes"] == episode_count
+        assert plan["queries"] == queries and plan["spent"] == 2, (queries, plan["search"])
+        assert execute("restart", "investigate", "verify", *args) == plan
+        result = execute("write", "investigate", "apply", *args, plan["digest"])
+        assert result["status"] == "applied"
+        with args[0].open(newline="") as stream:
+            actual = list(csv.DictReader(stream, strict=True))
+        expected = [row.copy() for row in rows]
+        expected[-1]["bay"] = "Blue"
+        expected[0]["bay"] = expected[1]["bay"] = value
+        assert actual == expected
+        snapshots.append(dict(episodes=episode_count, queries=queries, reader=digest(args[0].read_bytes())))
+        return {k:result[k] for k in ("txn_id", "head")}
+
+    first, ids = export("monday", "Monday", "E")
+    prior = dispatch(first, 0, [ids[3]], "Old")
+    duplicate, _ = export("renamed", "Monday", "W")
+    execute("duplicate", "investigate", "collect", *duplicate, "--routes", fail=True)
+    assert duplicate[0].read_bytes() == original
+    second, ids = export("tuesday", "Tuesday", "W")
+    active = dispatch(second, 1, [ids[0], ids[2]], "West7")
+    before = second[0].read_bytes()
+    correction, ids = export("tuesday", "Correction", "E", active)
+    amendment = dispatch(correction, 2, [ids[0], ids[1]], "East8")
+    current = correction[0].read_bytes()
+    execute("stale", "evidence", "undo", second[0], active["txn_id"], active["head"], fail=True)
+    assert correction[0].read_bytes() == current
+    pending, _ = export("wednesday", "Wednesday", "W")
+    plan = execute("collect", "investigate", "collect", *pending, "--routes")
+    assert plan["search"]["routes"]["episodes"] == 2
+    policy.write_bytes(encode(dict(rights, effects=[])))
+    execute("revoked", "investigate", "apply", *pending, plan["digest"], fail=True)
+    assert pending[0].read_bytes() == original
+    for target, receipt, expected in ((second[0],amendment,before),
+                                       (second[0],active,original),(first[0],prior,original)):
+        outcome = execute("recover", "evidence", "undo", target, receipt["txn_id"], receipt["head"])
+        assert outcome["status"] == "reverted" and target.read_bytes() == expected
+    policy.write_bytes(encode(rights))
+    last, ids = export("thursday", "Thursday", "W")
+    plan = execute("reset", "investigate", "collect", *last, "--routes")
+    assert plan["search"]["routes"]["episodes"] == 0 and plan["queries"] == [ids[3]]
+    return dict(captures=captures, samples=samples, profile=learned, outcomes=results, stream=snapshots)
+
+
 def chain_example(folder, saved):
     """Learn from confirmed proofs on distinct fields and test independent transfers."""
     captures = {}
@@ -508,6 +784,7 @@ def main(folder, saved):
     return dict(
         chains=chain_example(folder, saved["chains"] if saved else None),
         pairs=pair_example(folder, saved["pairs"] if saved else None),
+        routes=route_example(folder, saved["routes"] if saved else None),
         **captures,
         pin=pin,
         readers=list(map(digest, [original, before, after, target.read_bytes()])),

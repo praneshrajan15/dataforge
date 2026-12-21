@@ -51,9 +51,11 @@ Open a pull request to run installed-wheel qualification against changes
 to the core package or publisher. After qualifying main, dispatch the full backend candidate check and then
 the core TestPyPI workflow with the full main commit and version. Verify
 both downloads, the fresh installation and the trusted publisher before
-promoting the same commit. For production, match the core version
-in `pyproject.toml` to the `v<version>` tag or the workflow's `version`
-input. The publisher uploads the wheel and source archive retained by the
+promoting the same commit. For production, push one new `v<version>` tag
+matching the core version in `pyproject.toml` on the rehearsed main commit.
+That push can publish immediately. If the outcome is uncertain, check the
+publisher run and both registry files before taking further action. Preserve
+the tag. The publisher uploads the wheel and source archive retained by the
 standard release gate after the installed-wheel verdict passes on Ubuntu
 and Windows with Python 3.11 and 3.12. It checks both digests before upload.
 A separate fresh install from PyPI verifies the wheel digest, CLI output,
