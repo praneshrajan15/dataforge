@@ -66,7 +66,7 @@ def curriculum():
     spend = sum(r["result"]["report"]["spent"] for r in first["observations"])
     receipt = dict(rules=rules, pair_rules=second["rules"], samples=third["outcomes"],
                    exposures=[16,12,24], spend=[spend,second["spend"],third["spend"]])
-    return cfg, receipt
+    return cfg, receipt, [first,second,third]
 
 
 def release(history, now):
@@ -77,7 +77,7 @@ def release(history, now):
         latest.update(edits)
     local = [item for s in records for item in s["lessons"]]
     return dict(local=local[-96:], recent=[s["chains"]["observed"] for s in records[-16:]],
-                retired=sorted(forks.retired(local)))
+                retired=sorted(forks.retired(local[-96:])))
 
 
 def publish(case, edition, now, keys, later):
@@ -286,6 +286,7 @@ def main():
     cases=family["editions"]
     assert len(cases)==49
     if kind=="blind":
+        assert len({c["csv"] for c in cases})==1
         late=family["late"]
         assert len(late)==49 and all(a["csv"]==b["csv"] for a,b in zip(cases,late))
     else:
@@ -307,10 +308,12 @@ def main():
             audit=judge.audit(case,env)
             evidence.append(dict(env=env,audit=audit,case=case))
     print("REVIEWED",len(evidence),flush=True)
-    cfg, practice=curriculum()
+    cfg, practice, logs=curriculum()
     print("PRACTICE",practice["spend"],practice["rules"],flush=True)
     report=dict(revision=revision,index=[workflow,int(number),service],practice=practice,
                 name=family["name"], inputs=evidence, complete=False,runs={})
+    if number=="0" and workflow=="fresh" and service=="delivered":
+        report["practice_records"]=logs
     output.write_bytes(dump(report))
     for mode in modes:
         start=time.monotonic()

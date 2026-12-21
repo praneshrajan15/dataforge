@@ -203,6 +203,8 @@ def _acquire(
             rules=rules, origin="local" if learned else "transfer" if rules else "fallback"
         )
         estimates = None
+        repairs = None
+        untrained = None
         delivery = None
         if route_rules is not None:
             require(
@@ -212,6 +214,8 @@ def _acquire(
             review = routes.forecast(tests, lessons, episodes, route_rules)
             search.update(routes=review, rules=[], origin="routes")
             estimates, delivery = review["units"], review["delivery"]
+            repairs = review["repairs"]
+            untrained = routes.forecast(tests, [], [], [])
             rules = []
         advice = []
         if pair_rules is not None:
@@ -233,10 +237,14 @@ def _acquire(
                 proposal = select(permit, packet, plan, rules, now)
             else:
                 proposal = next_page(
-                    permit, packet, plan, rules, now, estimates=estimates, delivery=delivery
+                    permit, packet, plan, rules, now, estimates=estimates, delivery=delivery, repairs=repairs
                 )
-                if delivery is not None and proposal is not None:
-                    neutral = next_page(permit, packet, plan, [], now, delivery=0.5)
+                if untrained is not None and proposal is not None:
+                    neutral = next_page(
+                        permit, packet, plan, [], now,
+                        delivery=untrained["delivery"], estimates=untrained["units"],
+                        repairs=untrained["repairs"],
+                    )
                     proposal[1]["without_learning"] = neutral[0] if neutral else None
             if proposal is None:
                 break

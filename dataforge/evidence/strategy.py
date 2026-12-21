@@ -140,6 +140,7 @@ def next_page(
     *,
     disabled: int | None = None,
     estimates: list[int] | None = None,
+    repairs: list[int] | None = None,
     delivery: float | None = None,
 ) -> tuple[str, Record] | None:
     """Search complete bundles under both allowances and adapt after each observed reply."""
@@ -172,6 +173,11 @@ def next_page(
     rows = [
         (row, units) for row, units in zip(plan["decisions"], values, strict=True) if feasible(row)
     ]
+    if repairs is not None:
+        rows = [
+            ({**row, "repair_units": repairs[row["row"]]}, units)
+            for row, units in rows
+        ]
     needs: Counter[frozenset[str]] = Counter()
     for row, units in rows:
         needs[frozenset(prerequisites(row))] += units
@@ -275,12 +281,14 @@ def _forecast(
     # waiting on the same suffix. A missing citation is a weak signal, never
     # an exclusion. Another partition might still supply a usable link.
     groups: Counter[tuple[frozenset[str], tuple[tuple[str, ...], ...], int, bool]] = Counter()
+    interests: Counter[tuple[frozenset[str], tuple[tuple[str, ...], ...], int, bool]] = Counter()
     linked = set()
     for row, units in rows:
         refs = frozenset(row["needs"])
         choices = tuple(tuple(p) for p in row.get("paths", [[]]))
         hit = any(origin in delivered for origin, _ in row.get("citations", []))
         groups[refs, choices, units, hit] += 1
+        interests[refs, choices, units, hit] += row.get("repair_units", 0)
         if hit:
             linked.add((refs, choices))
     if not groups or len(groups) > 24:
@@ -304,11 +312,13 @@ def _forecast(
         projection = "grouped clauses"
     bundles = []
     weights = []
+    fractions = []
     for (refs, choices, units, hit), count in groups.items():
         copies = count if separate and len(choices) > 1 else 1
         if grouped:
             copies = min(2, copies)
         bundles.extend([(refs, choices)] * copies)
+        fractions.extend([interests[refs, choices, units, hit] / (8 * count)] * copies)
         weak = not hit and (refs, choices) in linked
         weights.extend([units * (count / copies) / (4 if weak else 1)] * copies)
         if weak and "discount" not in projection:
@@ -328,7 +338,7 @@ def _forecast(
     @lru_cache(maxsize=12000)
     def solve(
         have: frozenset[str], failed: frozenset[str], active: tuple[int, ...]
-    ) -> tuple[float, float, float, str]:
+    ) -> tuple[float, float, float, float, str]:
         nonlocal visited
         visited += 1
         if visited > 12000:
@@ -337,6 +347,7 @@ def _forecast(
         remaining = budget - sum(costs[p] for p in done)
         actions: set[str] = set()
         wins = 0.0
+        fixes = 0.0
         for i, (prereqs, options) in enumerate(bundles):
             if not options or prereqs & failed:
                 continue
@@ -349,6 +360,7 @@ def _forecast(
                     min(v[0] for v in arms),
                     sum(v[1] for v in arms) / len(arms),
                     sum(v[2] for v in arms) / len(arms),
+                    sum(v[3] for v in arms) / len(arms),
                     "",
                 )
             if active[i] < 0 and not prereqs <= have:
@@ -361,6 +373,7 @@ def _forecast(
                 missing = prereqs.union(path) - have
                 if not missing:
                     wins += weights[i] / len(paths)
+                    fixes += weights[i] * fractions[i] / len(paths)
                 elif (
                     missing <= allowed - failed
                     and len(missing) + len(done) <= slots
@@ -369,30 +382,33 @@ def _forecast(
                     # Probe a determined register first when failure leaves
                     # a better fallback.
                     actions.update(missing)
-        best = (wins, float(wins), 0.0, 0, 0)
+        best = (wins, float(wins), 0.0, fixes, 0, 0)
         selected = ""
         best_rank = best
         for page in sorted(actions):
             positive = solve(have.union([page]), failed, active)
-            floor, mean, expense, _ = positive
+            floor, mean, expense, benefit, _ = positive
             if not terms[page]["firm"]:
                 negative = solve(have, failed.union([page]), active)
                 floor = min(floor, negative[0])
                 chance = 0.5 if delivery is None else delivery
                 mean = chance * mean + (1 - chance) * negative[1]
                 expense = chance * expense + (1 - chance) * negative[2]
+                benefit = chance * benefit + (1 - chance) * negative[3]
             # Value a cheap early failure that can avoid an entire useless
             # suffix. Never exchange a higher projected floor for lower cost.
-            rank = (floor, mean, -costs[page] - expense, priority.get(page, 0), -costs[page])
+            rank = (floor, mean, -costs[page] - expense, benefit, priority.get(page, 0), -costs[page])
             order = rank
             if delivery is not None:
-                order = (round(mean, 9), floor, round(rank[2], 9), rank[3], rank[4])
+                # Break a tie in projected support and downside with the
+                # expected number of actual changes, before comparing prices.
+                order = (round(mean, 9), floor, round(benefit, 9), round(rank[2], 9), rank[4], rank[5])
             if order > best_rank and mean > wins:
                 best_rank, best, selected = order, rank, page
-        return best[0], best[1], -best[2], selected
+        return best[0], best[1], -best[2], best[3], selected
 
     try:
-        lower, mean, expense, first = solve(frozenset(), frozenset(), pending)
+        lower, mean, expense, _, first = solve(frozenset(), frozenset(), pending)
         if first and first in priority:
             return first, lower, mean, expense, projection
         return None

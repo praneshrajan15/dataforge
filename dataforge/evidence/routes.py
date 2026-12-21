@@ -94,6 +94,7 @@ def forecast(
         # Repeated consistent outcomes favor a persistent service regime.
         chance = (0.5 + 4 * sum(soft)) / (1 + 4 * len(soft))
     values = []
+    repairs = []
     for signal in signals:
         role = _role(signal)
         units = imported.get(role, 8)
@@ -101,6 +102,15 @@ def forecast(
         # export at most one vote, irrespective of its number of copies.
         mass = 0.5
         total = units * mass
+        # An empty optional field can be verified without any election.
+        # A blank needing a lookup or measurement changes on a valid answer.
+        conditional = 4.0
+        if not signal["existing"] and not signal["conditional"]:
+            if signal["optional"] or signal["blank"]:
+                conditional = 2.0
+            elif signal["measured"] or signal["lookup"]:
+                conditional = 8.0
+        support = 1.0
         for age, episode in enumerate(reversed(episodes[-16:])):
             matches = [
                 g
@@ -127,5 +137,16 @@ def forecast(
                     weight * 8 * sum(g["verified"] / g["total"] for g in matches) / len(matches)
                 )
                 mass += weight
+                known = [g for g in matches if g["verified"] and "repairs" in g]
+                if known:
+                    conditional += weight * 8 * sum(g["repairs"] / g["verified"] for g in known) / len(known)
+                    support += weight
+        repairs.append(round(conditional / support))
         values.append(max(1, round(total / mass)))
-    return {"rules": rules, "delivery": chance, "units": values, "episodes": len(episodes)}
+    return {
+        "rules": rules,
+        "delivery": chance,
+        "units": values,
+        "repairs": repairs,
+        "episodes": len(episodes),
+    }

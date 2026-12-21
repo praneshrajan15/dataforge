@@ -937,6 +937,14 @@ def test_terminal_yield_and_revelation(tmp_path):
     assert strategy.next_page(permit, packet, plan, [], 8)[0] == "a"
     question, event = strategy.next_page(permit, packet, plan, [], 8, delivery=0.5)
     assert question == "c" and event["mean_sets"] > 6
+    permit["queries"] = 1
+    plan["decisions"] = [{"needs": ["a"], "row": 0}, {"needs": ["b"], "row": 1}]
+    for costs, expected in (([3, 6], "b"), ([6, 3], "a")):
+        proposal = strategy.next_page(permit, packet, plan, [], 8, delivery=0.5, repairs=costs)
+        assert proposal[0] == expected
+    plan["decisions"].append({"needs": ["a"], "row": 2})
+    proposal = strategy.next_page(permit, packet, plan, [], 8, delivery=0.5, repairs=[1, 8, 1])
+    assert proposal[0] == "a"
     d = Inspection(tmp_path)
     d.prepare()
     with pytest.raises(ValueError):

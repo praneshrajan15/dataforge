@@ -96,6 +96,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: paired
-          path: ${{ runner.temp }}/paired.json
+          path: |
+            ${{ runner.temp }}/paired.json
+            ${{ runner.temp }}/paired.csv
+            ${{ runner.temp }}/effects.csv
+            ${{ runner.temp }}/digest.json
           if-no-files-found: error
           retention-days: 7

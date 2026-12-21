@@ -209,4 +209,4 @@ def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]
             search = proof["search"]
             lessons[:0] = search["lessons"]
             episodes.insert(0, search["chains"]["observed"])
-    return lessons[-96:], episodes[-16:], forks.retired(lessons)
+    return lessons[-96:], episodes[-16:], forks.retired(lessons[-96:])
