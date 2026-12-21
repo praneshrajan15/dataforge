@@ -348,7 +348,8 @@ def _validate_publisher(
     publisher: PublisherEvidence, *, package: str, version: str, expected_workflow: str
 ) -> PublisherEvidence:
     """Require the Trusted Publisher identity expected for this package."""
-    source = trusted_publish_source(package, version)
+    index = "testpypi" if expected_workflow == TESTPYPI_WORKFLOWS.get(package) else "pypi"
+    source = trusted_publish_source(package, version, index)
     if source is None:
         raise RuntimeError(f"{package} {version}: no Trusted Publisher policy for this release")
     repository, ref = source
@@ -646,6 +647,31 @@ def _checkout_versions(root: Path) -> dict[str, str]:
             raise RuntimeError(f"{path} must declare a project version")
         versions[package] = version
     return versions
+
+
+def refresh_core(
+    *, previous: dict[str, Any], version: str, workflow_run_url: str, evidence_root: Path
+) -> dict[str, Any]:
+    """Refresh only core from both registries. Keep archived companion evidence unchanged."""
+    entries = previous.get("packages")
+    if (
+        previous.get("schema_version") != "dataforge_pypi_publish_report_v2"
+        or not isinstance(entries, list)
+        or len(entries) != len(PACKAGES)
+        or {row.get("name") for row in entries if isinstance(row, dict)} != set(PACKAGES)
+    ):
+        raise RuntimeError("Incomplete publication history")
+    name = "dataforge_07"
+    core = _build_package_evidence(
+        package=name,
+        version=version,
+        workflow_run_url=workflow_run_url,
+        evidence_root=evidence_root,
+        testpypi_log=_smoke_path("pypi", name, "testpypi", version),
+        pypi_log=_smoke_path("pypi", name, "pypi", version),
+    )
+    updated = [asdict(core) if row["name"] == name else row for row in entries]
+    return {"schema_version": previous["schema_version"], "packages": updated}
 
 
 def generate_report(
