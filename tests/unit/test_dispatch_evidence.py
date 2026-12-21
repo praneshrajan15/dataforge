@@ -944,20 +944,20 @@ def _check_standing_routes(folder, issuer):
     from dataforge.evidence import inquiry
 
     policy = folder / "dispatch.json"
-    binding = dict(policy=str(policy), business="North", workflow="Delivery", revision=1)
-    rights = dict(
-        business="North",
-        workflow="Delivery",
-        revision=1,
-        root=public(issuer.root),
-        reader="gate",
-        columns=["result"],
-        learn=True,
-        inspect=True,
-        effects=["fill"],
-        expires=20,
-        retain=10,
-    )
+    binding = {"policy": str(policy), "business": "North", "workflow": "Delivery", "revision": 1}
+    rights = {
+        "business": "North",
+        "workflow": "Delivery",
+        "revision": 1,
+        "root": public(issuer.root),
+        "reader": "gate",
+        "columns": ["result"],
+        "learn": True,
+        "inspect": True,
+        "effects": ["fill"],
+        "expires": 20,
+        "retain": 10,
+    }
     policy.write_bytes(encode(rights))
     policy.with_suffix(".receipts").write_bytes(b"[]")
 
@@ -981,6 +981,17 @@ def _check_standing_routes(folder, issuer):
     second = export("second", 2, "B")
     plan = inquiry.collect(*second.args, route_rules=[])
     assert plan["search"]["routes"]["episodes"] == 1
+    ledger = policy.with_suffix(".receipts")
+    events = ledger.read_bytes()
+    entries = json.loads(events)
+    entries[1]["release"] += 1
+    ledger.write_bytes(encode(entries))
+    with pytest.raises(ValueError, match="reservation"):
+        inquiry.apply(*second.args, plan["digest"])
+    ledger.write_bytes(events)
+    policy.write_bytes(encode(dict(rights, inspect=False)))
+    with pytest.raises(ValueError):
+        inquiry.replay(*second.args)
     policy.write_bytes(encode(dict(rights, effects=[])))
     with pytest.raises(ValueError):
         inquiry.apply(*second.args, plan["digest"])
@@ -988,11 +999,15 @@ def _check_standing_routes(folder, issuer):
     policy.write_bytes(encode(dict(rights, learn=False)))
     revoked = export("third", 3, "C")
     assert inquiry.collect(*revoked.args, route_rules=[])["search"]["routes"]["episodes"] == 0
+    denied = inquiry.process(*revoked.args, route_rules=[])
+    assert denied["status"] == "applied"
     evidence.undo(first.target, write["txn_id"], write["head"])
     assert first.target.read_bytes() == BASE
     policy.write_bytes(encode(rights))
     later = export("later", 4, "D")
     assert inquiry.collect(*later.args, route_rules=[])["search"]["routes"]["episodes"] == 0
+    evidence.undo(revoked.target, denied["txn_id"], denied["head"])
+    assert revoked.target.read_bytes() == BASE
     foreign = export("other", 5, "E")
     policy.write_bytes(encode(dict(rights, business="Other")))
     with pytest.raises(ValueError):

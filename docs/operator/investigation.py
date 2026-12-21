@@ -185,12 +185,13 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
     results = []
     profile = folder / "routes.json"
 
-    def issue(i: int, office: str, live: int, shifted: bool) -> dict[str, Any]:
+    root, desk = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+
+    def issue(i: int, office: str, live: int, shifted: bool, edition: int = 1) -> dict[str, Any]:
         if saved:
             return saved["captures"][i]
-        root, desk = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
         issuer = desk.public_key().public_bytes_raw().hex()
-        common = dict(reader="Ops", column="bay", edition=1)
+        common = dict(reader="Ops", column="bay", edition=edition)
 
         def page(name, text):
             return sign(desk, dict(**common, issuer=issuer, recorded=7, name=name, text=text))
@@ -358,7 +359,91 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
         assert case["standard"] == case["empty"]
         assert case["learned"]["verified"] == (1 if shifted else 3)
         assert case["empty"]["verified"] == (4 if shifted else 2)
-    return dict(captures=captures, samples=samples, profile=learned, outcomes=results)
+    # Use a single enrollment with a different signed edition for each purchase.
+    policy = folder / "standing.json"
+    binding = dict(business="Freight", workflow="Assignments", revision=1)
+    rights = dict(binding, reader="Ops", columns=["bay"], effects=["fill", "replace", "amend"],
+                  expires=12, retain=16, inspect=True, learn=True)
+    policy.with_suffix(".receipts").write_bytes(b"[]")
+    snapshots = []
+
+    def export(label, event, office, previous=None):
+        i = len(captures)
+        packet = issue(i, office, 0, False, edition=i+1)
+        captures.append(packet)
+        if "root" not in rights:
+            rights["root"] = packet["pin"]
+            policy.write_bytes(encode(rights))
+        assert packet["pin"] == rights["root"]
+        work = folder / label
+        work.mkdir(exist_ok=True)
+        target = work / "ops.csv"
+        if previous is None:
+            target.write_bytes(original)
+        grant, book = work / f"permit{i}", work / f"bundle{i}"
+        book.write_bytes(encode(packet["sources"]))
+        bank = book.with_suffix(".replies")
+        bank.mkdir()
+        ids = []
+        for page in packet["replies"]:
+            ref = digest(encode(page["body"]))
+            ids.append(ref)
+            (bank / f"{ref}.json").write_bytes(encode(page))
+        stream = dict(binding, policy=str(policy), event=event, release=8)
+        permit = dict(
+            v=2, target=str(target), reader="Ops", column="bay", edition=i+1, as_of=8,
+            source_sha256=digest(target.read_bytes()), capture_sha256=digest(book.read_bytes()),
+            root=packet["pin"], expires=10, limit=4, queries=2, budget=2, available=ids,
+            previous=previous, stream=stream, effects=rights["effects"],
+        )
+        grant.write_bytes(encode(permit))
+        grant.with_suffix(".clock").write_bytes(b"8")
+        return (target, grant, book), ids
+
+    def dispatch(args, episode_count, queries, value):
+        plan = execute("next", "investigate", "collect", *args, "--routes")
+        assert plan["search"]["routes"]["episodes"] == episode_count
+        assert plan["queries"] == queries and plan["spent"] == 2
+        assert execute("restart", "investigate", "verify", *args) == plan
+        result = execute("write", "investigate", "apply", *args, plan["digest"])
+        assert result["status"] == "applied"
+        with args[0].open(newline="") as stream:
+            actual = list(csv.DictReader(stream, strict=True))
+        expected = [row.copy() for row in rows]
+        expected[-1]["bay"] = "Blue"
+        expected[0]["bay"] = expected[1]["bay"] = value
+        assert actual == expected
+        snapshots.append(dict(episodes=episode_count, queries=queries, reader=digest(args[0].read_bytes())))
+        return {k:result[k] for k in ("txn_id", "head")}
+
+    first, ids = export("monday", "Monday", "E")
+    prior = dispatch(first, 0, [ids[3]], "Old")
+    duplicate, _ = export("renamed", "Monday", "W")
+    execute("duplicate", "investigate", "collect", *duplicate, "--routes", fail=True)
+    assert duplicate[0].read_bytes() == original
+    second, ids = export("tuesday", "Tuesday", "W")
+    active = dispatch(second, 1, [ids[0], ids[2]], "West7")
+    before = second[0].read_bytes()
+    correction, ids = export("tuesday", "Correction", "E", active)
+    amendment = dispatch(correction, 2, [ids[0], ids[1]], "East8")
+    current = correction[0].read_bytes()
+    execute("stale", "evidence", "undo", second[0], active["txn_id"], active["head"], fail=True)
+    assert correction[0].read_bytes() == current
+    pending, _ = export("wednesday", "Wednesday", "W")
+    plan = execute("collect", "investigate", "collect", *pending, "--routes")
+    assert plan["search"]["routes"]["episodes"] == 2
+    policy.write_bytes(encode(dict(rights, effects=[])))
+    execute("revoked", "investigate", "apply", *pending, plan["digest"], fail=True)
+    assert pending[0].read_bytes() == original
+    for target, receipt, expected in ((second[0],amendment,before),
+                                       (second[0],active,original),(first[0],prior,original)):
+        outcome = execute("recover", "evidence", "undo", target, receipt["txn_id"], receipt["head"])
+        assert outcome["status"] == "reverted" and target.read_bytes() == expected
+    policy.write_bytes(encode(rights))
+    last, ids = export("thursday", "Thursday", "W")
+    plan = execute("reset", "investigate", "collect", *last, "--routes")
+    assert plan["search"]["routes"]["episodes"] == 0 and plan["queries"] == [ids[3]]
+    return dict(captures=captures, samples=samples, profile=learned, outcomes=results, stream=snapshots)
 
 
 def chain_example(folder, saved):

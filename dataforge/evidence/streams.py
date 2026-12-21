@@ -78,11 +78,6 @@ def guard(permit: Record) -> Iterator[None]:
 def _entries(permit: Record) -> list[Record]:
     ledger: list[Record] = decode(read(_ledger(permit)))
     require(isinstance(ledger, list) and len(ledger) <= 256, "Invalid stream ledger.")
-    require(
-        len({item["event"] for item in ledger}) == len(ledger)
-        and all(a["edition"] < b["edition"] for a, b in zip(ledger, ledger[1:])),
-        "Duplicate or reordered events.",
-    )
     for item in ledger:
         fields(item, "event edition target release scope grant receipt")
         require(
@@ -94,6 +89,11 @@ def _entries(permit: Record) -> list[Record]:
             and tick(item["release"]) >= 0,
             "Invalid event record.",
         )
+    require(
+        len({item["event"] for item in ledger}) == len(ledger)
+        and all(a["edition"] < b["edition"] for a, b in zip(ledger, ledger[1:], strict=False)),
+        "Duplicate or reordered events.",
+    )
     return ledger
 
 
@@ -119,15 +119,15 @@ def reserve(permit: Record) -> None:
         "Duplicate, stale or excess event. Reconcile the stream ledger.",
     )
     entries.append(
-        dict(
-            event=link["event"],
-            edition=permit["edition"],
-            target=permit["target"],
-            release=link["release"],
-            scope=scope(permit),
-            grant=digest(wire(permit)),
-            receipt=None,
-        )
+        {
+            "event": link["event"],
+            "edition": permit["edition"],
+            "target": permit["target"],
+            "release": link["release"],
+            "scope": scope(permit),
+            "grant": digest(wire(permit)),
+            "receipt": None,
+        }
     )
     atomic_write_bytes(_ledger(permit), wire(entries))
 
@@ -163,6 +163,7 @@ def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]
     binding = scope(permit)
     newer: set[tuple[str, int | None, str]] = set()
     checked: set[Path] = set()
+    excluded: set[Path] = set()
     lessons: list[Record] = []
     episodes: list[list[Record]] = []
     for item in reversed(entries[-policy["retain"] :]):
@@ -170,6 +171,10 @@ def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]
         if not receipt or item["edition"] >= permit["edition"]:
             continue
         target = Path(item["target"])
+        if item["scope"] != binding:
+            excluded.add(target)
+        if target in excluded:
+            continue
         fields(receipt, "txn_id head")
         txn = receipt["txn_id"]
         require(matches(txn, HEX), "Invalid stream transaction.")
@@ -187,7 +192,7 @@ def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]
         edits = {(str(target), edit.row, edit.column) for edit in batch.edits}
         eligible = not edits & newer
         newer.update(edits)
-        if not eligible or item["scope"] != binding or item["release"] > permit["as_of"]:
+        if not eligible or item["release"] > permit["as_of"]:
             continue
         auth = record["source_authorization"]
         if not isinstance(auth, dict):
