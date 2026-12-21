@@ -63,7 +63,7 @@ def main():
     initial = []
     estimates = None
     if "episodes" in cfg:
-        rules = discover(prior) if mode in {"full","plain","local","pairs"} else []
+        rules = discover(prior) if mode in {"full","plain","local","pairs","defer","once"} else []
         if mode == "legacy":
             rules = discover(history + prior)
         if mode in {"full", "local", "transfer"}:
@@ -95,6 +95,25 @@ def main():
             initial = chains.describe(public, plan)
             if review is not None:
                 estimates = chains.weights(initial, review["active"])
+        if mode == "once":
+            # Remove history for one request, then restore the same continuation.
+            rule_set = [] if len(tried) == cfg["at"] else active
+            return next_page(allowed, public, plan, rule_set, now)
+        if mode == "defer":
+            proposal = next_page(allowed, public, plan, active, now)
+            if proposal is None or not active or proposal[1]["primary"]:
+                return proposal
+            alternative = next_page(allowed, public, plan, [], now)
+            if alternative is None:
+                return proposal
+            page, reveal = alternative
+            chosen, early = proposal
+            fields = ("firm_sets", "mean_sets", "mean_cost")
+            if (reveal["primary"] and reveal["firm"] and reveal["conditional"]
+                    and reveal["cost"] <= early["cost"]
+                    and all(k in reveal and reveal[k] == early.get(k) for k in fields)):
+                return page, {**reveal, "deferred": chosen}
+            return proposal
         if mode == "steward":
             ref = steward.choose(allowed, packet, rows, tried, prior, cfg["episodes"],
                                  cfg["recent"], plan, initial, advice)
