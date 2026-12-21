@@ -38,10 +38,13 @@ property a reader needs. Corrected 2026-09-01; the docstring had outlived the co
 
 from __future__ import annotations
 
+import logging
 from collections import Counter, defaultdict
 
 from dataforge.detectors.base import Issue, Schema, Severity
 from dataforge.table import TableLike, column_names, column_values, row_count
+
+_logger = logging.getLogger(__name__)
 
 # A group must have at least this many rows before its consensus is trusted.
 _MIN_GROUP_SIZE = 3
@@ -80,6 +83,9 @@ _MIN_CONSENSUS_DIVERSITY = 0.5
 _SUPPORT_THRESHOLD = 0.7
 # Skip tiny tables where consensus is not meaningful.
 _MIN_ROWS = 8
+# Bound repeated work independently of the CSV memory limit. Each grouped row
+# charged to a target is visited a constant number of times by the target scan.
+_MAX_GROUPED_TARGET_ROWS = 1_000_000
 
 
 class EntityConsensusDetector:
@@ -105,21 +111,38 @@ class EntityConsensusDetector:
     """
 
     def detect(self, df: TableLike, schema: Schema | None = None) -> list[Issue]:
-        """Detect entity-consensus violations across sibling rows."""
+        """Detect entity-consensus violations, or log and abstain above the scan budget."""
         del schema
         n_rows = row_count(df)
         if n_rows < _MIN_ROWS:
             return []
         columns = column_names(df)
+        target_count = len(columns) - 1
+        if target_count < 1:
+            return []
         col_values = {col: [str(v) for v in column_values(df, col)] for col in columns}
+
+        # Check the whole budget before scanning any targets so no partial,
+        # column-order-dependent set of consensus issues can escape.
+        candidate_groups: dict[str, dict[str, list[int]]] = {}
+        grouped_target_rows = 0
+        for key_col in columns:
+            groups = self._discover_groups(col_values[key_col], n_rows)
+            if groups is None or len(groups) < _MIN_GOVERNED_GROUPS:
+                continue
+            grouped_target_rows += target_count * sum(map(len, groups.values()))
+            if grouped_target_rows > _MAX_GROUPED_TARGET_ROWS:
+                _logger.warning(
+                    "Skipping entity consensus: grouped scan budget (%d target rows) exceeded",
+                    _MAX_GROUPED_TARGET_ROWS,
+                )
+                return []
+            candidate_groups[key_col] = groups
 
         # Best issue per (row, column): a cell may be governed by more than one key;
         # keep the highest-support finding so the suggestion is the strongest one.
         best: dict[tuple[int, str], Issue] = {}
-        for key_col in columns:
-            groups = self._discover_groups(col_values[key_col], n_rows)
-            if groups is None:
-                continue
+        for key_col, groups in candidate_groups.items():
             for target_col in columns:
                 if target_col == key_col:
                     continue
