@@ -348,7 +348,8 @@ def _validate_publisher(
     publisher: PublisherEvidence, *, package: str, version: str, expected_workflow: str
 ) -> PublisherEvidence:
     """Require the Trusted Publisher identity expected for this package."""
-    source = trusted_publish_source(package, version)
+    index = "testpypi" if expected_workflow == TESTPYPI_WORKFLOWS.get(package) else "pypi"
+    source = trusted_publish_source(package, version, index)
     if source is None:
         raise RuntimeError(f"{package} {version}: no Trusted Publisher policy for this release")
     repository, ref = source
