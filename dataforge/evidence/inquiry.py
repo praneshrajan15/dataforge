@@ -235,6 +235,9 @@ def _acquire(
                 proposal = next_page(
                     permit, packet, plan, rules, now, estimates=estimates, delivery=delivery
                 )
+                if delivery is not None and proposal is not None:
+                    neutral = next_page(permit, packet, plan, [], now, delivery=0.5)
+                    proposal[1]["without_learning"] = neutral[0] if neutral else None
             if proposal is None:
                 break
             page, features = proposal
@@ -262,6 +265,7 @@ def _acquire(
                 for a, b in zip(plan["decisions"], future["decisions"], strict=True)
             )
             event = {**features, "success": attempt["reply"] is not None, "gain": gain}
+            event.pop("without_learning", None)
             if "pair_role" in event and event["success"] and not gain:
                 outcomes = chains.observe(plan, future, chains.describe(packet, plan))
                 # Even a zero gain cannot veto advice if every outcome was censored.

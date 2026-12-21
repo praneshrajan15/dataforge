@@ -912,6 +912,14 @@ def test_terminal_yield_and_revelation(tmp_path):
     assert rules == [{"role": "election", "units": 4}]
     assert not routes.fit([example, example, None])
     assert not routes.fit([example, example, {"measured": [0, 2], "election": [1, 4]}])
+    paired = {"measured": [3, 3, 2, 3, 2], "election": [1, 4, 1, 1, 1]}
+    assert routes.fit([paired] * 3) == [{"role": "election", "units": 7}]
+    trade = {**paired, "measured": [3, 3, 2, 3, 0]}
+    assert not routes.fit([paired, paired, trade])
+    with pytest.raises(ValueError):
+        routes.fit([example, paired])
+    with pytest.raises(ValueError):
+        routes.fit([{**paired, "measured": [1, 2, 1, 0, 1]}])
     for bad in ([True, 1], [2, 1], [0, 0], [0, 513], [1]):
         with pytest.raises(ValueError):
             routes.fit([{**example, "election": bad}])

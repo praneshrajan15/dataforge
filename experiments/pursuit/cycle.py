@@ -59,12 +59,12 @@ def chain(cases):
 
 
 def curriculum():
-    first, second, third = series.practice(), contrast.practice(), routes.practice()
-    rules = policy.fit(third["samples"])
+    first, second, third = series.practice(), contrast.practice(), routes.practice(follow=True)
+    rules = policy.fit(third["outcomes"])
     cfg = dict(history=first["traces"], profile=[], episodes=first["episodes"],
                pairs=second["rules"], extra=third["samples"], route_rules=rules)
     spend = sum(r["result"]["report"]["spent"] for r in first["observations"])
-    receipt = dict(rules=rules, pair_rules=second["rules"], samples=third["samples"],
+    receipt = dict(rules=rules, pair_rules=second["rules"], samples=third["outcomes"],
                    exposures=[16,12,24], spend=[spend,second["spend"],third["spend"]])
     return cfg, receipt
 

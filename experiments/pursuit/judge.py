@@ -185,7 +185,7 @@ def observe(case, env, released, report, data):
     return dict(stats=stats,digest=sha(data))
 
 
-def execute(case, env, ok, cfg, *, supplied=frozenset()):
+def execute(case, env, ok, cfg, *, supplied=frozenset(), retain=False):
     catalog=env["public"]["charter"]["body"]["catalog"]
     attempts,delivered=[],set()
     cost=0
@@ -241,6 +241,8 @@ def execute(case, env, ok, cfg, *, supplied=frozenset()):
                 elapsed=round(1000*(time.monotonic()-start))
                 assert value["queries"]==attempts and value["spent"]==cost
                 record=observe(case,env,delivered | supplied,value,target.read_bytes())
+                if retain:
+                    record["csv"] = target.read_bytes().decode()
                 signal.alarm(30)
                 recover=time.monotonic()
                 send("recover")

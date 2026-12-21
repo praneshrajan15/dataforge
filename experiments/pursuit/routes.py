@@ -133,19 +133,38 @@ def _exercise(i: int) -> tuple[Record, dict[str, list[str]], dict[str, set[str]]
     return case, paths, groups
 
 
-def practice() -> Record:
+def reread(case, role, route, first, keys, edition):
+    """Buy the same subscription again under a later signature. Verify the saved cells."""
+    current = dict(case,csv=first["csv"])
+    env = judge.render(current,edition,*keys,now=35)
+    choices = [env["ids"][name] for name in route]
+    config = dict(mode="prefix" if route else "forced",choices=choices[:1],
+                  pairs=[], history=[], profile=[], local=[])
+    result = judge.execute(current, env, True, config, retain=True)
+    assert result["report"]["queries"]==choices and not result["stats"].get("miss")
+    assert result["csv"]==first["csv"] and not result["stats"].get("repair")
+    assert result["stats"]["verified"]==first["stats"]["verified"]
+    result["env"]=env
+    return result
+
+
+def practice(*, follow=False) -> Record:
     """Measure gains over a free stop in disjoint signed copies, including undo."""
     samples = []
     trials = []
     spend = 0
+    later = 0
+    outcomes = []
     for i in range(24):
         case, paths, groups = _exercise(i)
-        env = judge.render(case, i + 1, Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate())
+        keys = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+        env = judge.render(case, i + 1, *keys)
         audit = judge.audit(case, env)
         ceiling = judge.ceiling(case)
         assert ceiling["free"] == 2
         records = {}
         sample = {}
+        trial = {}
         for role, route in {"stop": [], **paths}.items():
             expected = [env["ids"][name] for name in route]
             cfg = dict(
@@ -156,7 +175,11 @@ def practice() -> Record:
                 profile=[],
                 local=[],
             )
-            result = judge.execute(case, env, True, cfg)
+            result = judge.execute(case, env, True, cfg, retain=follow)
+            if follow:
+                late = reread(case,role,route,result,keys,i+25)
+                result["later"] = late
+                later += late["report"]["spent"]
             records[role] = result
             report = result["report"]
             assert report["queries"] == expected and result["released"] == sorted(expected)
@@ -174,9 +197,18 @@ def practice() -> Record:
             if len(route) == 2:
                 assert report["search"]["lessons"][0]["gain"] == 0
             sample[role] = [len(gained), len(groups[role])]
+            if follow:
+                fixed = result["stats"]["repair"] - records["stop"]["stats"]["repair"]
+                original = {r["id"]:r["bay"] for r in judge.table(case["csv"])}
+                final = late["stats"]["verified"]-records["stop"]["later"]["stats"]["verified"]
+                lasting = sum(d["action"]!="hold" and d["key"] in groups[role]
+                              and d["new"]!=original[d["key"]] for d in late["report"]["decisions"])
+                trial[role] = [*sample[role],fixed,final,lasting]
+        outcomes.append(trial)
         samples.append(sample)
         trials.append(
             dict(case=case, env=env, audit=audit, ceiling=ceiling, paths=paths, records=records)
         )
     assert spend == 96
-    return dict(samples=samples, spend=spend, trials=trials)
+    assert later == (96 if follow else 0)
+    return dict(samples=samples, spend=spend+later, trials=trials, outcomes=outcomes)

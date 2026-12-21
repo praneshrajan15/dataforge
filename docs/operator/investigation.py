@@ -403,7 +403,7 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
     def dispatch(args, episode_count, queries, value):
         plan = execute("next", "investigate", "collect", *args, "--routes")
         assert plan["search"]["routes"]["episodes"] == episode_count
-        assert plan["queries"] == queries and plan["spent"] == 2
+        assert plan["queries"] == queries and plan["spent"] == 2, (queries, plan["search"])
         assert execute("restart", "investigate", "verify", *args) == plan
         result = execute("write", "investigate", "apply", *args, plan["digest"])
         assert result["status"] == "applied"

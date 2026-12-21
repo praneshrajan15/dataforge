@@ -25,6 +25,7 @@ def validate(rules: Any) -> list[Record]:
 def fit(samples: list[Record | None]) -> list[Record]:
     """Shrink a persistent within-pair yield deficit toward equal productivity."""
     require(isinstance(samples, list) and len(samples) <= 512, "Expected up to 512 comparisons.")
+    width = 0
     split = len(samples) * 2 // 3
     deficits: dict[str, tuple[list[float], list[float]]] = {k: ([], []) for k in ROLES}
     for i, sample in enumerate(samples):
@@ -36,14 +37,33 @@ def fit(samples: list[Record | None]) -> list[Record]:
         )
         a, b = sorted(sample)
         for pair in sample.values():
-            require(isinstance(pair, list) and len(pair) == 2, "Expected verified and total.")
+            require(isinstance(pair, list) and len(pair) in (2, 5), "Invalid route outcomes.")
+            width = width or len(pair)
+            require(len(pair) == width, "Mixed comparison formats.")
+            if width == 5:
+                require(
+                    tick(pair[2]) <= tick(pair[0])
+                    and tick(pair[4]) <= tick(pair[3]) <= tick(pair[1]),
+                    "Invalid repair counts.",
+                )
             require(0 <= tick(pair[0]) <= tick(pair[1]) <= 512 and pair[1] > 0, "Invalid counts.")
         difference = sample[b][0] / sample[b][1] - sample[a][0] / sample[a][1]
+        if width == 5:
+            # Require agreement in direction on total rows and distinct
+            # corrections at both readings, as well as per exposed row.
+            deltas = [sample[b][j] - sample[a][j] for j in (0, 2, 3, 4)]
+            if not all(d * difference > 0 for d in deltas):
+                difference = 0.0
+            else:
+                scale = max(sample[a][1], sample[b][1])
+                difference = min([difference, *(d / scale for d in deltas)], key=abs)
         deficits[a][int(i >= split)].append(difference)
         deficits[b][int(i >= split)].append(-difference)
     rules = []
     for role, (train, check) in deficits.items():
         if len(train) >= 2 and check and sum(check) > 0:
+            if width == 5 and (sum(d > 0 for d in train) < 2 or sum(check) < max(check) / 2):
+                continue
             discount = round(8 * sum(train) / (1 + len(train)))
             if discount > 0:
                 rules.append({"role": role, "units": max(1, 8 - discount)})
@@ -70,20 +90,36 @@ def forecast(
     imported = {r["role"]: r["units"] for r in validate(rules)}
     soft = [e["success"] for e in lessons[-96:] if not e["firm"]][-16:]
     chance = (0.5 + sum(soft)) / (1 + len(soft))
+    if len(soft) >= 2 and len(set(soft)) == 1:
+        # Repeated consistent outcomes favor a persistent service regime.
+        chance = (0.5 + 4 * sum(soft)) / (1 + 4 * len(soft))
     values = []
     for signal in signals:
         role = _role(signal)
         units = imported.get(role, 8)
         # A completed local chain measures its own success rate. Give each
         # export at most one vote, irrespective of its number of copies.
-        mass = 1.0
-        total = float(units)
+        mass = 0.5
+        total = units * mass
         for age, episode in enumerate(reversed(episodes[-16:])):
             matches = [
                 g
                 for g in episode
                 if _role(g["signals"]) == role
-                and all(g["signals"][k] == signal[k] for k in ("primary", "joint", "linked"))
+                and all(
+                    g["signals"][k] == signal[k]
+                    for k in (
+                        "primary",
+                        "joint",
+                        "linked",
+                        "existing",
+                        "optional",
+                        "multiple",
+                        "blank",
+                        "register",
+                        "measured",
+                    )
+                )
             ]
             if matches:
                 weight = 0.5 ** (age / 4)
