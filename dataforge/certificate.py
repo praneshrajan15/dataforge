@@ -241,7 +241,8 @@ def reverify_certificate(
     repaired data -- per fix, mirroring the engine's guard selection (an LLM value
     with no authoritative schema is re-checked by the advisory inferred guard;
     deterministic and authoritative-schema fixes are checked against the schema).
-    It also confirms the recorded ``verification_strength`` labels are truthful.
+    It also checks that each recorded ``proven`` label is supported by the fix's
+    provenance or by authority over its column in the supplied schema.
 
     Independence: this is independent in DATA and EXECUTION (a fresh invocation
     against the certified bytes, trusting none of the engine's stored verdicts).
@@ -265,6 +266,7 @@ def reverify_certificate(
     import tempfile
     from pathlib import Path
 
+    from dataforge.domain.premise import authoritative_columns
     from dataforge.repairers.base import ProposedFix
     from dataforge.schema_inference import infer_verification_schema
     from dataforge.table import read_csv, table_to_csv_bytes
@@ -305,12 +307,13 @@ def reverify_certificate(
         )
 
         verification_schema = infer_verification_schema(post_df) if schema is None else None
+        covered_columns = authoritative_columns(cast(Schema | None, schema))
         verifier = SMTVerifier()
         constraints_ok = True
-        strength_truthful = True
         independent_agreement_ok = True
         cross_checked = schema is not None
         detail_parts: list[str] = []
+        unsupported_proof_claims: list[str] = []
         agreement_details: list[str] = []
         for fix in applied:
             row = int(fix["row"])  # type: ignore[call-overload]
@@ -359,11 +362,14 @@ def reverify_certificate(
                 constraints_ok = False
                 detail_parts.append(f"({row},{column}) {verdict.value}: {reason}")
 
-            # Truthfulness: a fix recorded "proven" must be deterministic or backed
-            # by an authoritative schema. "plausibility_only" is always truthful.
-            if strength == "proven" and is_llm and schema is None:
-                strength_truthful = False
-                detail_parts.append(f"({row},{column}) claims proven but is unverified LLM value")
+            # A lower strength label can reflect additional checks at repair time.
+            derived_strength = verification_strength_for(
+                provenance, authoritative_schema_present=column in covered_columns
+            )
+            if strength == "proven" and derived_strength != "proven":
+                unsupported_proof_claims.append(
+                    f"({row},{column}) claims proven without trusted provenance or column authority"
+                )
 
         checks.append(
             _check(
@@ -387,8 +393,10 @@ def reverify_certificate(
         checks.append(
             _check(
                 "reverify_recorded_strength_truthful",
-                strength_truthful,
-                "recorded verification_strength labels are truthful",
+                not unsupported_proof_claims,
+                "; ".join(unsupported_proof_claims)
+                if unsupported_proof_claims
+                else "recorded verification_strength labels are truthful",
             )
         )
 
