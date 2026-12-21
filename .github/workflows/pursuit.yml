@@ -43,12 +43,12 @@ jobs:
           set -euo pipefail
           cd experiments/pursuit
           round=$(cat round)
-          [[ "$round" =~ ^(practice|first|second|replay|primer|third|fourth|contrast|fresh)[a-z0-9]*$ ]]
+          [[ "$round" =~ ^(practice|first|second|replay|primer|third|fourth|contrast|fresh|mixed)[a-z0-9]*$ ]]
           if [[ ( "$round" = contrast* || "$round" = practice* || "$round" = primer* ) && "$NUMBER" != 0 ]]; then exit 0; fi
           referee=judge.py
           if [[ "$round" =~ ^(primer|third|fourth) ]]; then referee=series.py; fi
           if [[ "$round" = contrast* ]]; then referee=contrast.py; fi
-          if [[ "$round" = fresh* ]]; then referee=longitudinal.py; fi
+          if [[ "$round" =~ ^(fresh|mixed) ]]; then referee=longitudinal.py; fi
           module="${round%%[0-9]*}"
           if [[ "$round" = contrast* ]]; then module=primer; fi
           if [[ "$round" = practice* ]]; then
@@ -93,7 +93,7 @@ jobs:
             exit 0
           fi
           summary=aggregate.py
-          if [[ $(cat experiments/pursuit/round) = fresh* ]]; then summary=average.py; fi
+          if [[ $(cat experiments/pursuit/round) =~ ^(fresh|mixed) ]]; then summary=average.py; fi
           expected=4
           if [[ $(cat experiments/pursuit/round) =~ ^(practice|primer) ]]; then expected=1; fi
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
