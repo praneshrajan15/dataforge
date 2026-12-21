@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import judge
+from dataforge.evidence import forks
 
 
 def fixture(i, reverse=False):
@@ -48,7 +49,7 @@ def fixture(i, reverse=False):
 
     truth = {"c":answer("NA",2,[["Open",2]])}
     rows = ["c,5,C,Old"]
-    for k in "abc".replace("c","d"):
+    for k in "abd":
         rows.append(f"{k},5,A,{result if k=='a' else 'Old'}")
         truth[k] = answer(result,1,[[name,2],["Check",2]]) if valid else None
     for j,k in enumerate("uv"):
@@ -63,15 +64,16 @@ def fixture(i, reverse=False):
     return case, [name, "Open"], ["Check", basis]
 
 
-def compare(i, reverse=False):
+def compare(i, reverse=False, advice=None):
     case, prefix, ends = fixture(i, reverse)
     env = judge.render(case, i+1, Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate())
     audit = judge.audit(case, env)
     paid = [env["ids"][n] for n in prefix]
     records = {}
-    for label in ["stop", *ends, "plain"]:
+    for label in ["stop", *ends, "plain"] + (["learned"] if advice else []):
         choices = paid + ([env["ids"][label]] if label in ends else [])
-        cfg = dict(mode="prefix" if label=="plain" else "forced", choices=choices,
+        cfg = dict(mode="prefix" if label in ("plain","learned") else "forced", choices=choices,
+                   pairs=advice if label=="learned" else [],
                    history=[], profile=[], local=[])
         result = judge.execute(case, env, True, cfg)
         assert result["restored"] and result["report"]["queries"][:2] == paid
@@ -83,12 +85,29 @@ def compare(i, reverse=False):
     return dict(case=case, env=env, audit=audit, records=records, ends=ends, totals=totals)
 
 
+def practice():
+    trials = [compare(i) for i in range(12)]
+    samples = []
+    for i, trial in enumerate(trials):
+        score = trial["totals"]
+        a, b = trial["ends"]
+        samples.append({"measured":score[a]-score["stop"],
+                        "register" if i%2 else "lookup":score[b]-score["stop"]})
+    rules = forks.fit(samples)
+    assert len(rules)==2
+    spend = sum(r["report"]["spent"] for t in trials for r in t["records"].values())
+    return dict(samples=samples, rules=rules, trials=trials, spend=spend)
+
+
 if __name__ == "__main__":
     signal.signal(signal.SIGALRM, judge.alarm)
     HERE.parents[1].chmod(0o700)
     output = Path(sys.argv[3])
     output.touch(mode=0o600, exist_ok=False)
     os.umask(0o022)
-    controls = [compare(0), compare(1), compare(0, True)]
-    output.write_bytes(judge.dump(dict(revision=sys.argv[4], controls=controls)))
-    assert controls[0]["totals"]["plain"] < max(controls[0]["totals"].values())
+    train = practice()
+    controls = [compare(i, flip, train["rules"]) for flip in (False, True) for i in (12,13)]
+    output.write_bytes(judge.dump(dict(revision=sys.argv[4], controls=controls, training=train)))
+    assert [t["totals"]["plain"] for t in controls] == [1,4,4,1]
+    assert [t["totals"]["learned"] for t in controls] == [3,4,1,1]
+    assert controls[2]["records"]["learned"]["report"]["search"]["lessons"][-1]["pair_miss"]
