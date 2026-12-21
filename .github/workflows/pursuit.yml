@@ -43,11 +43,13 @@ jobs:
           set -euo pipefail
           cd experiments/pursuit
           round=$(cat round)
-          [[ "$round" =~ ^(practice|first|second|replay|primer|third|fourth)[a-z0-9]*$ ]]
-          if [[ ( "$round" = practice* || "$round" = primer* ) && "$NUMBER" != 0 ]]; then exit 0; fi
+          [[ "$round" =~ ^(practice|first|second|replay|primer|third|fourth|contrast)[a-z0-9]*$ ]]
+          if [[ ( "$round" = contrast* || "$round" = practice* || "$round" = primer* ) && "$NUMBER" != 0 ]]; then exit 0; fi
           referee=judge.py
           if [[ "$round" =~ ^(primer|third|fourth) ]]; then referee=series.py; fi
+          if [[ "$round" = contrast* ]]; then referee=contrast.py; fi
           module="${round%%[0-9]*}"
+          if [[ "$round" = contrast* ]]; then module=primer; fi
           if [[ "$round" = practice* ]]; then
             sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
               env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin python -IB legacy.py
@@ -85,6 +87,10 @@ jobs:
           merge-multiple: true
       - name: Compare complete runs by business
         run: |
+          if [[ $(cat experiments/pursuit/round) = contrast* ]]; then
+            cp "$RUNNER_TEMP/trials/business-0.json" "$RUNNER_TEMP/paired.json"
+            exit 0
+          fi
           expected=4
           if [[ $(cat experiments/pursuit/round) =~ ^(practice|primer) ]]; then expected=1; fi
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \

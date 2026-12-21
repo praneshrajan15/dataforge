@@ -109,6 +109,8 @@ def main():
             if not tried:
                 cfg["choices"] = fixed(allowed, public, plan)
             ref = next((r for r in cfg["choices"] if r not in tried), None)
+        elif mode == "prefix" and len(tried) < len(cfg["choices"]):
+            ref = cfg["choices"][len(tried)]
         elif mode == "forced":
             ref = next((r for r in cfg["choices"] if r not in tried), None)
         else:
