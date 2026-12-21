@@ -136,7 +136,7 @@ def test_minimal_root_set_for_chain() -> None:
     assert result.confidence > 0.0
 
 
-def test_missing_upstream_error_becomes_local_root() -> None:
+def test_missing_upstream_error_becomes_local_root(monkeypatch: pytest.MonkeyPatch) -> None:
     """When the upstream error is absent, the earliest selected downstream error roots."""
     dag = CausalDAG(["quantity", "order_total", "invoice_total"])
     dag.add_edge("quantity", "order_total", confidence=0.9, provenance="test")
@@ -149,6 +149,20 @@ def test_missing_upstream_error_becomes_local_root() -> None:
     result = CausalRootCauseAnalyzer(dag).analyze(errors)
 
     assert result.root_indices == [3]
+    confidence_calls: list[tuple[str, str]] = []
+    path_confidence = dag.path_confidence
+
+    def record_confidence(source: str, target: str) -> float:
+        confidence_calls.append((source, target))
+        return path_confidence(source, target)
+
+    monkeypatch.setattr(dag, "path_confidence", record_confidence)
+    another_order_error = ErrorEvidence(index=5, row=6, column="order_total", issue_type="formula")
+    reordered = CausalRootCauseAnalyzer(dag).analyze([errors[1], another_order_error, errors[0]])
+    assert reordered.root_indices == [3]
+    assert reordered.covered_indices == [4, 5, 3]
+    assert reordered.confidence == 0.9333
+    assert confidence_calls == [("order_total", "invoice_total"), ("order_total", "order_total")]
 
 
 def test_cascading_fixture_precision_recall() -> None:

@@ -14,8 +14,14 @@ from __future__ import annotations
 
 import logging
 import os
+from asyncio import get_running_loop
+from collections.abc import AsyncIterator, Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from contextvars import copy_context
+from functools import partial
 from threading import RLock
-from typing import Any
+from typing import Any, TypeVar
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,6 +35,20 @@ from dataforge.http.problem import problem_exception_handler
 from dataforge.observability import configure_fastapi_observability
 
 logger = logging.getLogger("dataforge.env.server")
+_T = TypeVar("_T")
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Keep episode operations serialized as before, without blocking liveness requests.
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="openenv-episode") as worker:
+        app.state.episode_worker = worker
+        yield
+
+
+async def _run_episode_operation(request: Request, operation: Callable[[], _T]) -> _T:
+    worker: ThreadPoolExecutor = request.app.state.episode_worker
+    return await get_running_loop().run_in_executor(worker, copy_context().run, operation)
 
 
 def _build_cors_origins() -> list[str]:
@@ -48,6 +68,7 @@ app = FastAPI(
     title="DataForge Environment",
     description="OpenEnv-compatible RL environment for data-quality repair.",
     version=__version__,
+    lifespan=_lifespan,
 )
 
 app.add_middleware(
@@ -98,8 +119,12 @@ def _remember_env(env: DataForgeEnv, episode_id: str) -> None:
 
 
 @app.post("/reset")
-async def reset(seed: int | None = None) -> dict[str, Any]:
+async def reset(request: Request, seed: int | None = None) -> dict[str, Any]:
     """Reset the environment for a new episode."""
+    return await _run_episode_operation(request, partial(_reset, seed))
+
+
+def _reset(seed: int | None) -> dict[str, Any]:
     env = DataForgeEnv()
     result = env.reset(seed=seed)
     episode_id = str(result.info["episode_id"])
@@ -108,8 +133,12 @@ async def reset(seed: int | None = None) -> dict[str, Any]:
 
 
 @app.post("/step")
-async def step(action: dict[str, Any]) -> dict[str, Any]:
+async def step(request: Request, action: dict[str, Any]) -> dict[str, Any]:
     """Execute one agent action."""
+    return await _run_episode_operation(request, partial(_step, action))
+
+
+def _step(action: dict[str, Any]) -> dict[str, Any]:
     action_payload = dict(action)
     raw_episode_id = action_payload.pop("episode_id", None)
     episode_id = str(raw_episode_id) if raw_episode_id else None
@@ -118,8 +147,12 @@ async def step(action: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.get("/state")
-async def state(episode_id: str | None = None) -> dict[str, Any]:
+async def state(request: Request, episode_id: str | None = None) -> dict[str, Any]:
     """Return current environment state snapshot."""
+    return await _run_episode_operation(request, partial(_state, episode_id))
+
+
+def _state(episode_id: str | None) -> dict[str, Any]:
     result = _get_env(episode_id).state()
     return result.model_dump(mode="json")
 
@@ -137,6 +170,10 @@ async def close(request: Request, episode_id: str | None = None) -> dict[str, An
             body_episode_id = str(payload["episode_id"])
 
     target_episode_id = episode_id or body_episode_id
+    return await _run_episode_operation(request, partial(_close, target_episode_id))
+
+
+def _close(target_episode_id: str | None) -> dict[str, Any]:
     env = _get_env(target_episode_id)
     env.close()
     if target_episode_id:
