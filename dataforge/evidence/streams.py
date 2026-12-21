@@ -34,7 +34,10 @@ def active(permit: Record) -> Record:
     path = Path(link["policy"])
     require(path.suffix == ".json", "Expected an absolute policy JSON path.")
     policy: Record = decode(read(path))
-    fields(policy, "business workflow revision root reader columns learn inspect effects expires retain")
+    fields(
+        policy,
+        "business workflow revision root reader columns learn inspect effects expires retain",
+    )
     for key in ("business", "workflow"):
         require(matches(link[key], NAME) and link[key] == policy[key], "Wrong stream scope.")
     require(
@@ -75,11 +78,18 @@ def guard(permit: Record) -> Iterator[None]:
 def _entries(permit: Record) -> list[Record]:
     ledger: list[Record] = decode(read(_ledger(permit)))
     require(isinstance(ledger, list) and len(ledger) <= 256, "Invalid stream ledger.")
+    require(
+        len({item["event"] for item in ledger}) == len(ledger)
+        and all(a["edition"] < b["edition"] for a, b in zip(ledger, ledger[1:])),
+        "Duplicate or reordered events.",
+    )
     for item in ledger:
         fields(item, "event edition target release scope grant receipt")
         require(
             matches(item["event"], NAME)
             and isinstance(item["target"], str)
+            and matches(item["scope"], HEX)
+            and matches(item["grant"], HEX)
             and tick(item["edition"]) >= 0
             and tick(item["release"]) >= 0,
             "Invalid event record.",
@@ -90,8 +100,11 @@ def _entries(permit: Record) -> list[Record]:
 def scope(permit: Record) -> str:
     """Bind only an opaque enrollment identity to a receipt."""
     link = permit["stream"]
-    return digest(wire([link["business"], link["workflow"], link["revision"],
-                        permit["reader"], permit["root"]]))
+    return digest(
+        wire(
+            [link["business"], link["workflow"], link["revision"], permit["reader"], permit["root"]]
+        )
+    )
 
 
 def reserve(permit: Record) -> None:
@@ -105,9 +118,17 @@ def reserve(permit: Record) -> None:
         and all(e["event"] != link["event"] and e["edition"] < permit["edition"] for e in entries),
         "Duplicate, stale or excess event. Reconcile the stream ledger.",
     )
-    entries.append(dict(event=link["event"], edition=permit["edition"], target=permit["target"],
-                        release=link["release"], scope=scope(permit), grant=digest(wire(permit)),
-                        receipt=None))
+    entries.append(
+        dict(
+            event=link["event"],
+            edition=permit["edition"],
+            target=permit["target"],
+            release=link["release"],
+            scope=scope(permit),
+            grant=digest(wire(permit)),
+            receipt=None,
+        )
+    )
     atomic_write_bytes(_ledger(permit), wire(entries))
 
 
@@ -117,10 +138,20 @@ def confirm(permit: Record, receipt: Record | None = None) -> None:
         return
     entries = _entries(permit)
     hits = [e for e in entries if e["grant"] == digest(wire(permit))]
-    require(len(hits)==1 and hits[0]["receipt"] is None, "Missing or completed reservation.")
+    require(len(hits) == 1 and hits[0]["receipt"] is None, "Missing or completed reservation.")
+    entry = hits[0]
+    link = permit["stream"]
+    require(
+        entry["target"] == permit["target"]
+        and entry["edition"] == permit["edition"]
+        and entry["event"] == link["event"]
+        and entry["release"] == link["release"]
+        and entry["scope"] == scope(permit),
+        "Changed event reservation.",
+    )
     if receipt is not None:
-        hits[0]["receipt"] = {k: receipt[k] for k in ("txn_id","head")}
-        atomic_write_bytes(_ledger(permit),wire(entries))
+        hits[0]["receipt"] = {k: receipt[k] for k in ("txn_id", "head")}
+        atomic_write_bytes(_ledger(permit), wire(entries))
 
 
 def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]:
@@ -134,7 +165,7 @@ def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]
     checked: set[Path] = set()
     lessons: list[Record] = []
     episodes: list[list[Record]] = []
-    for item in reversed(entries[-policy["retain"]:]):
+    for item in reversed(entries[-policy["retain"] :]):
         receipt = item["receipt"]
         if not receipt or item["edition"] >= permit["edition"]:
             continue
@@ -146,8 +177,10 @@ def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]
         batch, record = _bound_record(target, path, txn)
         if record["status"] == "reverted":
             continue
-        require(record["status"] == "applied" and sha256_file(path) == receipt["head"],
-                "Stale stream receipt.")
+        require(
+            record["status"] == "applied" and sha256_file(path) == receipt["head"],
+            "Stale stream receipt.",
+        )
         if target not in checked:
             ancestry(target, receipt)
             checked.add(target)
@@ -160,9 +193,14 @@ def history(permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]
         if not isinstance(auth, dict):
             raise ValueError("Invalid stream authority.")
         proof = decode(auth["decisions_json"])
-        require(proof["edition"] == item["edition"] and proof["search"]["stream"] == binding,
-                "Changed stream identity.")
-        if proof["column"] in policy["columns"]:
+        require(
+            proof["edition"] == item["edition"]
+            and proof["search"]["stream"] == binding
+            and proof["search"]["release"] == item["release"]
+            and proof["search"]["grant"] == item["grant"],
+            "Changed stream identity.",
+        )
+        if proof["search"]["learn"] and proof["column"] in policy["columns"]:
             search = proof["search"]
             lessons[:0] = search["lessons"]
             episodes.insert(0, search["chains"]["observed"])

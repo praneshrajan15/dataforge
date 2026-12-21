@@ -44,13 +44,13 @@ def table(raw):
     return list(csv.DictReader(io.StringIO(raw, newline=""), strict=True))
 
 
-def render(case, edition, root, desk):
+def render(case, edition, root, desk, now=10):
     rows = table(case["csv"])
     col, key = case["column"], case["key"]
     assert len(rows) == len(case["truth"]) and set(case["truth"]) == {r[key] for r in rows}
     pin = root.public_key().public_bytes_raw().hex()
     issuer = desk.public_key().public_bytes_raw().hex()
-    current = dict(as_of=10, edition=edition, column=col, reader="Dispatch")
+    current = dict(as_of=now, edition=edition, column=col, reader="Dispatch")
     confidential = {p["name"]: p for p in case["pages"]}
     texts = {**case["visible"], **{name: p["text"] for name, p in confidential.items()}}
     assert len(texts) == len(case["visible"]) + len(case["pages"])
@@ -58,14 +58,14 @@ def render(case, edition, root, desk):
     assert 2<=case["queries"]<=5 and 2<=case["budget"]<=5
     assert all(1<=p["cost"]<=3 for p in confidential.values())
     signed = {name: sign(desk, dict(name=name, issuer=issuer, text=text, reader="Dispatch",
-                                     column=col, recorded=9, edition=edition)) for name, text in texts.items()}
+                                     column=col, recorded=now-1, edition=edition)) for name, text in texts.items()}
     ids = {name: sha(dump(p["body"])) for name,p in signed.items()}
     charter = [f"Identify records by {key} and date them by {case['day']}.",
-               f"{issuer} may issue notices, history, readings, calibrations, decisions through 40."]
+               f"{issuer} may issue notices, history, readings, calibrations, decisions through {now+30}."]
     for reg, names in case["registers"].items():
         assert all(texts[n].startswith(f"Decisions for {reg}\n") for n in names)
         members = ", ".join(sorted(ids[n] for n in names)) or "none"
-        charter.append(f"All {reg} decisions must be registered here. Through 10 we recorded {members}.")
+        charter.append(f"All {reg} decisions must be registered here. Through {now} we recorded {members}.")
     primary = sorted(ids[n] for n in texts if not texts[n].startswith("Decisions for "))
     catalog = {ids[n]: {k:p[k] for k in ("scope","cost","firm")} for n,p in confidential.items()}
     anchors = [{k:v for k,v in r.items() if k != col} for r in rows]
@@ -75,7 +75,7 @@ def render(case, edition, root, desk):
     permit = dict(**current,v=2, root=pin, effects=["fill","replace","clear","amend"],
                   available=sorted(catalog),queries=case["queries"],budget=case["budget"],
                   source_sha256=sha(case["csv"].encode()), capture_sha256=sha(dump(public)),
-                  limit=64, previous=None,expires=30)
+                  limit=64, previous=None,expires=now+20)
     return dict(public=public, permit=permit, ids=ids, pool={ids[n]:signed[n] for n in confidential})
 
 
@@ -110,7 +110,7 @@ def audit(case, env):
     column = case["column"]
     packet = dict(env["public"],materials=env["public"]["materials"]+list(env["pool"].values()))
     cap = admit(env["permit"],dump(packet),partial=True)
-    facts = index(cap,column,list(rows[0]),10)
+    facts = index(cap,column,list(rows[0]),env["permit"]["as_of"])
     check_catalog(packet,env["permit"],cap,list(rows[0]),facts)
     changes = {}
     held = Counter()
@@ -185,7 +185,7 @@ def observe(case, env, released, report, data):
     return dict(stats=stats,digest=sha(data))
 
 
-def execute(case, env, ok, cfg):
+def execute(case, env, ok, cfg, *, supplied=frozenset()):
     catalog=env["public"]["charter"]["body"]["catalog"]
     attempts,delivered=[],set()
     cost=0
@@ -196,7 +196,7 @@ def execute(case, env, ok, cfg):
         target=folder/"export.csv"
         target.write_bytes(case["csv"].encode())
         (folder/"permit").write_bytes(dump(dict(env["permit"],target=str(target))))
-        (folder/"permit.clock").write_bytes(b"10")
+        (folder/"permit.clock").write_bytes(dump(env["permit"]["as_of"]))
         (folder/"book").write_bytes(dump(env["public"]))
         shutil.copyfile(HERE/"worker.py", folder/"worker.py")
         if cfg["mode"] in ("native", "rival", "steward", "advocate"):
@@ -240,7 +240,7 @@ def execute(case, env, ok, cfg):
                         send("null")
                 elapsed=round(1000*(time.monotonic()-start))
                 assert value["queries"]==attempts and value["spent"]==cost
-                record=observe(case,env,delivered,value,target.read_bytes())
+                record=observe(case,env,delivered | supplied,value,target.read_bytes())
                 signal.alarm(30)
                 recover=time.monotonic()
                 send("recover")

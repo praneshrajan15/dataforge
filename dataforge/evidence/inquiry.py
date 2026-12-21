@@ -183,7 +183,12 @@ def _acquire(
         if "stream" in permit:
             rights = streams.active(permit)
             record["standing"] = digest(wire(rights))
-            search["stream"] = streams.scope(permit)
+            search.update(
+                stream=streams.scope(permit),
+                release=permit["stream"]["release"],
+                grant=digest(wire(permit)),
+                learn=rights["learn"],
+            )
         plan = _validate(target, grant, sources, record)
         catalog = packet["charter"]["body"]["catalog"]
         initial = plan

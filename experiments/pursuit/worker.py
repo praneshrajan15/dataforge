@@ -44,6 +44,25 @@ def main():
     resource.setrlimit(resource.RLIMIT_FSIZE,(16<<20,16<<20))
     cfg = json.loads(input())
     target, grant, book = [Path(name).resolve() for name in ("export.csv", "permit", "book")]
+    if cfg.get("restore"):
+        sys.path.insert(0, str(Path.cwd()))
+        restore = undo
+        if cfg["mode"] == "delivery":
+            import delivery
+            restore = delivery.undo
+        for n, head in enumerate(cfg["restore"]):
+            if n == 0:
+                try:
+                    restore(target, head["txn_id"], "0"*64)
+                except (ValueError, OSError):
+                    pass
+                else:
+                    raise AssertionError("accepted stale recovery head")
+            assert restore(target, head["txn_id"], head["head"])["status"] == "reverted"
+            from hashlib import sha256
+            send("undo", sha256(target.read_bytes()).hexdigest())
+            assert input() == "checked"
+        return
     permit = json.loads(grant.read_bytes())
     packet = json.loads(book.read_bytes())
     with target.open(newline="") as stream:
@@ -86,13 +105,15 @@ def main():
     def supply(_, page):
         send("request", page)
         reply = json.loads(input())
-        if reply is not None:
+        if reply is not None and mode != "delivery":
             packet["materials"].append(reply)
         tried[page] = reply is not None
         return reply
 
     def choose(allowed, public, plan, active, now):
         nonlocal initial, estimates
+        if mode == "off":
+            return next_page(allowed, public, plan, [], now)
         if not tried and (review is not None or mode in {"rival", "steward", "advocate"}):
             initial = chains.describe(public, plan)
             if review is not None:
@@ -160,6 +181,29 @@ def main():
                          after_primary=bool(set(tried).intersection(public["charter"]["body"]["files"])),
                          conditional=any(len(d.get("paths", ())) > 1 for d in involved))
 
+    if cfg.get("enrolled"):
+        if mode == "delivery":
+            sys.path.insert(0, str(Path.cwd()))
+            import delivery
+            plan, receipt = delivery.run(target, permit, packet, cfg, supply)
+        else:
+            if mode in ("routes", "base", "prior_only", "no_learning"):
+                plan = inquiry._acquire(target, grant, book, route_rules=cfg["route_rules"], release=supply)
+            elif mode == "plain":
+                plan = inquiry._acquire(target, grant, book, release=supply)
+            elif mode == "stop":
+                plan = inquiry._acquire(target, grant, book, select=lambda *_: None, release=supply)
+            else:
+                plan = inquiry._acquire(target, grant, book, select=choose, release=supply)
+            assert inquiry.replay(target, grant, book) == plan
+            receipt = inquiry.apply(target, grant, book, plan["digest"]) if plan["write"] else None
+        if receipt:
+            if mode != "delivery":
+                assert receipt["status"] == "applied"
+            receipt = {k:receipt[k] for k in ("txn_id","head")}
+        send("result", dict(plan={k:plan[k] for k in ("decisions","search","queries","spent","digest")},
+                            receipt=receipt))
+        return
     if mode == "routes":
         # The lab owns lag and chronology across independent installations.
         # Inject only the same released history an active predecessor could supply.

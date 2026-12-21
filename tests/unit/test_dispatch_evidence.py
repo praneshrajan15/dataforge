@@ -946,9 +946,17 @@ def _check_standing_routes(folder, issuer):
     policy = folder / "dispatch.json"
     binding = dict(policy=str(policy), business="North", workflow="Delivery", revision=1)
     rights = dict(
-        business="North", workflow="Delivery", revision=1, root=public(issuer.root),
-        reader="gate", columns=["result"], learn=True, inspect=True, effects=["fill"],
-        expires=20, retain=10,
+        business="North",
+        workflow="Delivery",
+        revision=1,
+        root=public(issuer.root),
+        reader="gate",
+        columns=["result"],
+        learn=True,
+        inspect=True,
+        effects=["fill"],
+        expires=20,
+        retain=10,
     )
     policy.write_bytes(encode(rights))
     policy.with_suffix(".receipts").write_bytes(b"[]")
