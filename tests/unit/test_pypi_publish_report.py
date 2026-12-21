@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -221,6 +222,26 @@ def test_generate_report_uses_each_packages_checkout_version(
 
     assert versions == expected_versions
     core = next(entry for entry in report.packages if entry.name == "dataforge_07")
+    previous = asdict(report)
+    refreshed = pypi_publish_report.refresh_core(
+        previous=previous,
+        version=core.version,
+        workflow_run_url="https://github.com/praneshrajan15/dataforge/actions/runs/15",
+        evidence_root=evidence_root,
+    )
+    for old, new in zip(previous["packages"], refreshed["packages"], strict=True):
+        if old["name"] == core.name:
+            assert new["workflow_run_url"].endswith("/15")
+            assert old["workflow_run_url"].endswith("/1")
+        else:
+            assert old == new
+    with pytest.raises(RuntimeError, match="Incomplete"):
+        pypi_publish_report.refresh_core(
+            previous={**previous, "packages": previous["packages"][:-1]},
+            version=core.version,
+            workflow_run_url=core.workflow_run_url,
+            evidence_root=evidence_root,
+        )
     assert core.testpypi.wheel.trusted_publisher.ref == "refs/heads/main"
     assert core.pypi.sdist.trusted_publisher.ref == "refs/tags/v0.1.5"
     assert pypi_publish_report.trusted_publish_source(core.name, core.version, "other") is None
@@ -238,7 +259,10 @@ def test_generate_report_uses_each_packages_checkout_version(
         )
         with pytest.raises(RuntimeError, match="Trusted Publisher identity"):
             pypi_publish_report._validate_publisher(
-                altered, package=core.name, version=core.version, expected_workflow=publisher.workflow
+                altered,
+                package=core.name,
+                version=core.version,
+                expected_workflow=publisher.workflow,
             )
     assert {entry.name: entry.version for entry in report.packages} == expected_versions
     for entry in report.packages:

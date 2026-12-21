@@ -192,22 +192,18 @@ jobs:
           python -m pip install 'cryptography>=50'
           python - <<'PY'
           import json, shutil, tomllib
-          from dataclasses import asdict
           from pathlib import Path
-          from scripts.ci.pypi_publish_report import generate_report
+          from scripts.ci.pypi_publish_report import refresh_core
 
           root = Path("docs/evidence")
-          baseline = json.loads((root / "pypi/publish_report.json").read_text())["packages"]
-          versions = {p["name"]: p["version"] for p in baseline}
-          runs = {p["name"]: p["workflow_run_url"] for p in baseline}
-          versions["dataforge_07"] = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
-          runs["dataforge_07"] = Path("core-run.txt").read_text()
+          baseline = json.loads((root / "pypi/publish_report.json").read_text())
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
           output = Path("core-evidence")
           for log in output.glob("*-smoke.json"):
               shutil.copyfile(log, root / "pypi" / log.name)
-          report = generate_report(package_versions=versions, workflow_run_urls=runs,
-                                   evidence_root=root, smoke_log_dir="pypi")
-          (output / "publish_report.json").write_text(json.dumps(asdict(report), indent=2, sort_keys=True) + "\n")
+          report = refresh_core(previous=baseline, version=version, evidence_root=root,
+                                workflow_run_url=Path("core-run.txt").read_text())
+          (output / "publish_report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
