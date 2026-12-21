@@ -795,6 +795,23 @@ def test_chain_feedback_is_bounded_and_retires_wrong_predictions(tmp_path, monke
     assert chains.learn([episode, episode, reversal])["rules"] == []
     review = chains.adapt([reversal], rules)
     assert review["retired"] == [0] and not review["active"]
+
+    # Exercise more than a full window in each of two opposing regimes.
+    # The first split across the shift should reject both generalizations.
+    history = [episode] * 16
+    prior = chains.learn(history)["rules"]
+    assert prior == [{"when": {"optional": True}, "units": 1}]
+    assert not chains.learn(history + [reversal] * 6)["rules"]
+    later = history + [reversal] * 16
+    assert chains.learn(later) == chains.learn([reversal] * 16)
+    shifted = chains.adapt(later, prior)
+    assert shifted["retired"] == [0]
+    assert shifted["active"] == [{"when": {"optional": False}, "units": 1}]
+    assert chains.weights([bad["signals"], good["signals"]], shifted["active"]) == [8, 1]
+    # Censored episodes expire local support without disproving an import.
+    unobserved = chains.adapt(later + [[]] * 16, prior)
+    assert not unobserved["local"]["rules"] and unobserved["active"] == prior
+
     for invalid in (
         {"when": {"primary": True}, "units": False},
         {"when": {"issuer": False}, "units": 3},
