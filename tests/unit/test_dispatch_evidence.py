@@ -837,7 +837,37 @@ def test_chain_feedback_is_bounded_and_retires_wrong_predictions(tmp_path, monke
 
 
 def test_chain_estimates_guide_complete_sets_without_inventing_evidence():
-    from dataforge.evidence import strategy
+    from dataforge.evidence import forks, strategy
+
+    # A complete register can name a missing page outside the paid inventory.
+    missing = {"needs": ["absent"], "old": "", "citations": []}
+    book = {"files": [], "catalog": {p: {"firm": True, "cost": 1} for p in "ab"}}
+    public = {"charter": {"body": book}, "materials": []}
+    pending = [missing, dict(missing, needs=["a"]), dict(missing, needs=["b"])]
+    assert forks.options(public, {"decisions": pending, "replies": {}}) == {
+        "a": "register",
+        "b": "register",
+    }
+
+    assignment = {"lookup": 2, "measured": 0}
+    reversal = {"lookup": 0, "measured": 3}
+    rule = {"prefer": "lookup", "avoid": "measured"}
+    assert forks.fit([assignment] * 3) == [rule]
+    assert forks.fit([reversal] * 3) == [{"prefer": "measured", "avoid": "lookup"}]
+    assert forks.fit([assignment, assignment, None]) == []
+    assert forks.fit([assignment, assignment, reversal]) == []
+    assert forks.fit([assignment, None, assignment]) == []
+    assert forks.retired([{"pair_role": "lookup", "pair_miss": True}] + [{}] * 100) == {"lookup"}
+    assert not forks.retired([{"pair_role": "lookup", "success": False}])
+    for invalid in [
+        [rule, rule],
+        [rule, {"prefer": "measured", "avoid": "lookup"}],
+        [dict(rule, prefer="customer")],
+        [dict(rule, apply=True)],
+        [dict(rule, avoid="lookup")],
+    ]:
+        with pytest.raises(ValueError):
+            forks.validate(invalid)
 
     terms = {k: {"cost": 1, "firm": True} for k in "abcd"}
     packet = {"materials": [], "charter": {"body": {"files": ["a"], "catalog": terms}}}

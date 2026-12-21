@@ -34,9 +34,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Praneshrajan137/dataforge"
-Repository = "https://github.com/Praneshrajan137/dataforge"
-Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
+Homepage = "https://github.com/praneshrajan15/dataforge"
+Repository = "https://github.com/praneshrajan15/dataforge"
+Documentation = "https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/"
 
 [project.optional-dependencies]
 standing = ["cryptography>=50", "psycopg[binary]>=3.2,<4", "openpyxl==3.1.5", "sqlglot>=26,<31"]

@@ -317,3 +317,44 @@ past advice harmful. An unrequested path supplies no contrary evidence.
 The verifier uses the same signed originals, charge ledger, grant and
 effect checks regardless of these weights. It does not run a learner
 during verification, replacement or recovery.
+
+## Paired final requests
+
+The experimental `investigate fit-pairs COMPARISONS` command fits at most
+four preferences from up to 512 chronological synthetic comparisons. In
+Python use `dataforge.evidence.forks.fit(samples)`. Each sample maps two
+distinct roles to independently checked extra decisions over stopping
+(integer 0 through 512). A null sample occupies a time slot with no vote.
+Matching and the right to share the summaries are the steward's responsibility.
+
+Fit on the first two thirds rounded down. Require two earlier observations,
+a nonzero sum of paired differences and at least one later observation.
+Every observed later difference for this pair must agree strictly with the
+training direction. Take passing pairs in sorted role order. The later slice
+selects rules and cannot serve as independent evidence of benefit.
+
+The profile has exactly `version` 3 and `rules`. Each rule has only `prefer`
+and `avoid` with different values from `measured`, `register`, `lookup`,
+`linked` and `other`. Each unordered pair occurs at most once.
+Collect and run accept `--pairs --profile FILE` separately from `--chains`.
+For the Python functions `collect` and `process`, pass the list as
+`pair_rules`. This is unsigned advice. It carries no proof or authority.
+
+Compare the default next page with an alternative when only one query fits
+or even the two cheapest remaining pages exceed the allowance. Require firm
+pages at the same price. Classify rows with one outstanding page and no
+further conditional dependencies. A register has its own role. On primary
+pages a measured notice takes precedence, then an observed link or citation
+to an earlier reply, then a lookup. Skip mixed roles and unlisted pages.
+Halve the projected weight of rows needing the disfavored page class. Use the
+first matching rule whose reranked search selects a preferred page. Otherwise
+retain the default. The recorded baseline can already be the preferred page.
+
+Inspect `search.pairs` for active rules and retired roles. A successful
+preferred request with no gain and at least one observed outcome marks a
+miss. An unavailable reply or entirely censored result gives no such signal.
+A confirmed active batch carrying a miss suppresses that preferred role
+across the full eligible receipt history, even after the shorter forecasting
+window turns over. Undo or supersession removes its influence. This is a
+conservative veto. A miss cannot establish what an unrequested alternative
+would have delivered. Rechecking a sealed record never buys a second request.

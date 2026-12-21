@@ -140,6 +140,7 @@ if [[ -d "$HOME/saved" ]]; then
     investigation+=("$HOME/saved/out/investigation.json")
 fi
 python -I "$src/docs/operator/investigation.py" "${investigation[@]}"
+python -IB "$src/experiments/pursuit/turnover.py" "$HOME/out/turnover.json"
 python -I "$src/docs/operator/evidence.py" "${captures[@]}" | tee "$HOME/out/evidence.json"
 pip install -q pytest
 python -I -m pytest --noconftest -q -c /dev/null --import-mode=importlib \

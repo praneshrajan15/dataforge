@@ -43,6 +43,7 @@ files = (
     "evidence.json",
     "dispatch-inputs.json",
     "investigation.json",
+    "turnover.json",
     "advisories.json",
     "result.xml",
     "dispatch.xml",

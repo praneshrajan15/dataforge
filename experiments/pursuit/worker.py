@@ -7,7 +7,7 @@ import sys
 from itertools import combinations
 from pathlib import Path
 
-from dataforge.evidence import chains, inquiry
+from dataforge.evidence import chains, forks, inquiry
 from dataforge.evidence.effect import undo
 from dataforge.evidence.strategy import discover, next_page
 
@@ -52,16 +52,18 @@ def main():
     history = cfg["history"]
     profile = cfg["profile"]
     prior = cfg["local"]
-    if mode in {"native", "rival"}:
+    if mode in {"native", "rival", "steward"}:
         sys.path.insert(0, str(Path.cwd()))
         import competitor
         if mode == "rival":
             import rival
+        if mode == "steward":
+            import steward
     review = None
     initial = []
     estimates = None
     if "episodes" in cfg:
-        rules = discover(prior) if mode in {"full","plain","local"} else []
+        rules = discover(prior) if mode in {"full","plain","local","pairs"} else []
         if mode == "legacy":
             rules = discover(history + prior)
         if mode in {"full", "local", "transfer"}:
@@ -75,6 +77,8 @@ def main():
         rules = learned if len(history+prior) >= 10 else profile
     else:
         rules = []
+    retired = set(cfg.get("retired", []))
+    advice = [r for r in forks.validate(cfg.get("pairs", [])) if r["prefer"] not in retired]
     tried = {}
 
     def supply(_, page):
@@ -87,11 +91,16 @@ def main():
 
     def choose(allowed, public, plan, active, now):
         nonlocal initial, estimates
-        if not tried and (review is not None or mode == "rival"):
+        if not tried and (review is not None or mode in {"rival", "steward"}):
             initial = chains.describe(public, plan)
             if review is not None:
                 estimates = chains.weights(initial, review["active"])
-        if mode == "rival":
+        if mode == "steward":
+            ref = steward.choose(allowed, packet, rows, tried, prior, cfg["episodes"],
+                                 cfg["recent"], plan, initial, advice)
+        elif mode == "pairs":
+            return forks.choose(allowed, public, plan, rules, now, advice)
+        elif mode == "rival":
             ref = rival.choose(allowed, packet, rows, tried, history + prior,
                                cfg["episodes"] + cfg["recent"], plan, initial)
         elif mode == "native":
@@ -109,6 +118,10 @@ def main():
             if not tried:
                 cfg["choices"] = fixed(allowed, public, plan)
             ref = next((r for r in cfg["choices"] if r not in tried), None)
+        elif mode == "prefix" and len(tried) < len(cfg["choices"]):
+            ref = cfg["choices"][len(tried)]
+        elif mode == "prefix" and advice:
+            return forks.choose(allowed, public, plan, active, now, advice)
         elif mode == "forced":
             ref = next((r for r in cfg["choices"] if r not in tried), None)
         else:
@@ -124,7 +137,7 @@ def main():
                          conditional=any(len(d.get("paths", ())) > 1 for d in involved))
 
     plan = inquiry._acquire(target, grant, book, profile=rules, select=choose, release=supply)
-    independent = competitor.assess(permit, packet, rows) if mode in ("native", "rival") else None
+    independent = competitor.assess(permit, packet, rows) if mode in ("native", "rival", "steward") else None
     receipt = None
     if plan["write"]:
         receipt = inquiry.apply(target, grant, book, plan["digest"])
