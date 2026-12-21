@@ -5,6 +5,7 @@ from pathlib import Path
 import typer
 
 from dataforge.cli.evidence import _emit
+from dataforge.evidence import chains as learning
 from dataforge.evidence import inquiry
 from dataforge.evidence.authority import Record, fields, read, require, tick
 from dataforge.evidence.strategy import validate
@@ -16,26 +17,34 @@ investigate_app = typer.Typer(
 
 
 @investigate_app.command()
-def profile(target: Path, grant: Path) -> None:
+def profile(target: Path, grant: Path, chains: bool = False) -> None:
     """Export a structural strategy from the active predecessor chain."""
-    _emit(lambda: inquiry.profile(target, grant))
+    _emit(lambda: inquiry.profile(target, grant, whole=chains))
 
 
-def _rules(path: Path) -> list[Record]:
+def _rules(path: Path | None, chains: bool) -> Record:
+    if path is None:
+        return {"chain_rules": []} if chains else {}
     package = decode(read(path))
     fields(package, "version rules")
-    require(tick(package["version"]) == 1, "Unsupported profile.")
-    return validate(package["rules"])
+    version = tick(package["version"])
+    if chains:
+        require(version == 2, "Expected a chain profile.")
+        return {"chain_rules": learning.validate(package["rules"])}
+    require(version == 1, "Expected a page profile.")
+    return {"profile": validate(package["rules"])}
 
 
 @investigate_app.command()
-def collect(target: Path, grant: Path, sources: Path, profile: Path | None = None) -> None:
+def collect(
+    target: Path,
+    grant: Path,
+    sources: Path,
+    profile: Path | None = None,
+    chains: bool = False,
+) -> None:
     """Spend the permitted inspection allowance without changing the export."""
-    _emit(
-        lambda: inquiry.collect(
-            target, grant, sources, profile=_rules(profile) if profile else None
-        )
-    )
+    _emit(lambda: inquiry.collect(target, grant, sources, **_rules(profile, chains)))
 
 
 @investigate_app.command()
@@ -51,10 +60,12 @@ def apply(target: Path, grant: Path, sources: Path, digest: str) -> None:
 
 
 @investigate_app.command()
-def run(target: Path, grant: Path, sources: Path, profile: Path | None = None) -> None:
+def run(
+    target: Path,
+    grant: Path,
+    sources: Path,
+    profile: Path | None = None,
+    chains: bool = False,
+) -> None:
     """Investigate and apply supported edits under standing authority."""
-    _emit(
-        lambda: inquiry.process(
-            target, grant, sources, profile=_rules(profile) if profile else None
-        )
-    )
+    _emit(lambda: inquiry.process(target, grant, sources, **_rules(profile, chains)))

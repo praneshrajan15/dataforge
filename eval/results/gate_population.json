@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3562,
-    "node_ids_sha256": "9c4f37b62e8115fafd57a03e4554df703b21284b836ffc01d805c44f0577d8af",
+    "node_id_count": 3564,
+    "node_ids_sha256": "054279782efa5bab239e85cafc49524ad14eb301d6ed72f1ddacceae9aa2d061",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1752,6 +1752,8 @@
       "tests/unit/test_direct_verifier.py::test_type_ok_and_type_unparseable_is_unknown",
       "tests/unit/test_dispatch_evidence.py::test_amendments_need_predecessor_and_distinct_authority",
       "tests/unit/test_dispatch_evidence.py::test_authority_expiry_budget_and_copied_notices",
+      "tests/unit/test_dispatch_evidence.py::test_chain_estimates_guide_complete_sets_without_inventing_evidence",
+      "tests/unit/test_dispatch_evidence.py::test_chain_feedback_is_bounded_and_retires_wrong_predictions",
       "tests/unit/test_dispatch_evidence.py::test_closed_case_membership_and_selective_progress",
       "tests/unit/test_dispatch_evidence.py::test_constrained_queries_replay_and_failure",
       "tests/unit/test_dispatch_evidence.py::test_history_links_ambiguity_gap_and_missing_keys",
@@ -3632,6 +3634,12 @@
     "tests/unit/test_table_store_proven_gate.py"
   ],
   "mutants": {
+    "chain-treat-censored-as-observed": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
+    "chain-keep-contradicted-transfer": [
+      "tests/unit/test_dispatch_evidence.py"
+    ],
     "inquiry-learn-during-verification": [
       "tests/unit/test_dispatch_evidence.py"
     ],
@@ -3861,7 +3869,7 @@
       "tests/property/test_no_corruption_invariant.py"
     ]
   },
-  "mutant_count": 72,
+  "mutant_count": 74,
   "mutant_test_paths": [
     "playground/web/scripts/audit_vocabulary.mjs",
     "scripts/ci/generate_domain_vocabulary.py",

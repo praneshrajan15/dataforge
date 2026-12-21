@@ -71,6 +71,22 @@ class Mutant:
 
 MUTANTS: tuple[Mutant, ...] = (
     Mutant(
+        name="chain-treat-censored-as-observed",
+        target="dataforge/evidence/chains.py",
+        old="        if not observed:",
+        new="        if False:",
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="An incomplete investigation cannot measure the yield of its complete chain.",
+    ),
+    Mutant(
+        name="chain-keep-contradicted-transfer",
+        target="dataforge/evidence/chains.py",
+        old="        if observed and error >= 0:",
+        new="        if False:",
+        tests=("tests/unit/test_dispatch_evidence.py",),
+        why="A transferred estimate must yield to adverse local observations.",
+    ),
+    Mutant(
         name="inquiry-learn-during-verification",
         target="dataforge/evidence/inquiry.py",
         old='    plan["search"] = record["search"]',

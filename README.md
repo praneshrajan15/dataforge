@@ -62,6 +62,8 @@ Use `dataforge investigate` with an explicit version 2 inspection grant
 and the `standing` extra for partial signed sources. This experimental
 [operator walkthrough](docs/operator/README.md#investigate-partial-dispatch-evidence) demonstrates a held
 case and a separate verified change in one synthetic export.
+The optional [chain learner](docs/operator/README.md#learn-across-complete-investigations)
+uses outcomes of completed investigations to prioritize new requests.
 
 The experimental `dataforge evidence` commands in the candidate with the
 `standing` extra interpret signed dispatch notices and dated CSV records.

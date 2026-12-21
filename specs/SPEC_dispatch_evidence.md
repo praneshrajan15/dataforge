@@ -195,12 +195,22 @@ The planner looks ahead through alternative clauses and page failures,
 then reconsiders after each answer. The small search allows eight relevant
 pages, 24 groups, 32 joint alternatives and 12,000 visited states. Within
 the joint limit, different rows can reveal different governing clauses
-even when their prerequisites coincide. The projection is labeled
-`shared outcomes` when the remaining budget for search only allows
-one outcome per group. A bounded set search handles larger problems
+even when their prerequisites coincide. Beyond 32 joint alternatives,
+the `balanced clauses` approximation splits the weight of each group
+equally over its possible clauses. It still models page failures and
+requires the primary before acting on contingent register needs. The
+actual split can differ. A bounded set search handles larger problems
 or an inconclusive forecast.
-`firm_sets` and `mean_sets` estimate how many dependencies could be
-covered. Actual support depends on the released records.
+
+The planner revisits the forecast after each reply. Among rows with
+the same remaining pages and clauses, some may already cite a newly
+delivered primary. In that case the forecast gives a quarter of the
+usual weight to peers without any such citation. The projection label
+includes `with citation discount`. Missing citations need not signal a
+problem, especially across unrelated partitions. This heuristic can
+misdirect spending. Both forecasting modes use it. The `firm_sets` and
+`mean_sets` scores can be fractional. Actual support depends on the
+released records.
 
 An inquiry needs at least one affordable path to a complete decision.
 If the governing register is already determined, the planner can probe
@@ -236,3 +246,74 @@ assumes exclusive, durable custody and a cooperative local filesystem.
 
 Repairs use the same two calculations, authority checks, writer, readback
 and guarded undo as version 1. See the [partial evidence walkthrough](../docs/operator/README.md#investigate-partial-dispatch-evidence).
+
+### Optional whole-chain forecasts
+
+A version 2 investigation records how often the available evidence
+supported a decision after an entire chain of prerequisites arrived.
+Choose `--chains` on `collect` or `run` to use this feedback for planning.
+The Python equivalent is `chain_rules=[]` for local use, or the rule list
+from a version 2 profile. The default continues to use page preferences.
+Both modes record observations. They cannot modify a sealed inquiry.
+
+The starting point is a decision with a pending request. Describe the
+possible proof before inspecting any replies. A confirmed repair or
+positively established unchanged decision contributes one success. A
+fully observed conflict can contribute one unsuccessful observation.
+An unacquired prerequisite, failed applicable reply, unresolved register
+or missing write permission leaves the outcome unobserved. A blocked
+conditional join with no established channel needs all initially possible
+branches covered before it can supply a negative observation. The
+`search.chains` record gives verified and total counts per structure and
+a separate censored count. Censored rows do not enter either count.
+
+After a confirmed write the latest 16 eligible investigations are
+available through the verified receipt chain. An edited cell supersedes
+the earlier batch for learning. Undo retracts its batch. A preview, an
+unconfirmed write or a batch with no changes supplies no local credit.
+Each structural group has one vote per episode. Distinct scenarios in the
+same episode stay together in the first two thirds or the remaining
+third. Local learning needs at least three episodes. Above 128 distinct
+structural classes the local fit stops and reports the limit.
+
+A candidate rule combines up to three boolean tests. It must have support
+in at least two earlier episodes. A matching group must yield at least
+one eighth less on average than its complement on **both** time slices.
+The rate uses fractions rounded to sixty-fourths. Fit on the earlier
+part with one extra successful observation, round to eighths and clamp
+to 1 through 7. Require lower squared prediction error on both slices
+than assuming that every complete chain resolves its row. Pick the rule
+with the highest smaller improvement, remove covered groups and repeat
+up to four times. Ties favor shorter predicates, then more affirmative
+tests of the notice type (optional, blank, lookup or measured), then
+lexicographically larger conditions. The challenge slice helps select
+the list and cannot independently validate it.
+
+Use `dataforge investigate profile TARGET GRANT --chains` or
+`profile(target, grant, whole=True)` to export the current local list.
+The exact envelope has `version` 2 and `rules`. A rule has `when` and
+`units`. The former is a conjunction of boolean entries selected from
+`existing`, `optional`, `lookup`, `measured`, `blank`, `conditional`,
+`primary`, `register`, `joint`, `long`, `shared`, `costly`, `uncertain`,
+`multiple`, `narrow` and `linked`. The latter is the integer weight in
+eighths. Keep target identities, timestamps, input documents, receipt
+heads and literals out of the transfer. An export is an unsigned
+snapshot. Validate provenance separately, withdraw invalidated copies
+and consider even a small set of aggregate preferences sensitive.
+
+In chain mode, apply the first matching local rule, then any retained
+imported rules in order. Discard an imported rule if its observed
+local squared error is at least as large as the undiscounted baseline
+on the matching groups. The `search.chain_review` field records local
+support, retired import positions and active rules. Unmatched rows
+have weight eight. The search compares sums of weights on complete
+sets of prerequisites. It keeps those starting estimates while it
+recomputes actual dependencies after each reply. The usual page
+preferences can still break ties. Projected `firm_eighths` and
+`mean_eighths` are estimates. For the bounded set fallback inspect
+`reachable_eighths`. None is a guarantee. A shifted source can make
+past advice harmful. An unrequested path supplies no contrary evidence.
+
+The verifier uses the same signed originals, charge ledger, grant and
+effect checks regardless of these weights. It does not run a learner
+during verification, replacement or recovery.

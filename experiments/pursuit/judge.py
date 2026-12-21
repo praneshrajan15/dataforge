@@ -199,7 +199,9 @@ def execute(case, env, ok, cfg):
         (folder/"permit.clock").write_bytes(b"10")
         (folder/"book").write_bytes(dump(env["public"]))
         shutil.copyfile(HERE/"worker.py", folder/"worker.py")
-        if cfg["mode"]=="native":
+        if cfg["mode"] in ("native", "rival"):
+            if cfg["mode"] == "rival":
+                shutil.copyfile(HERE/"rival.py",folder/"rival.py")
             shutil.copyfile(HERE/"competitor.py",folder/"competitor.py")
             shutil.copyfile(HERE.parent/"field_trial"/"native.py",folder/"native.py")
         os.chown(target,65534,65534)
@@ -291,9 +293,9 @@ def practice():
     return dict(traces=summaries, profile=discover(summaries), review=evaluate(summaries), observations=observations)
 
 
-def summarize(nodes, total):
+def summarize(nodes, total, modes=MODES):
     result={}
-    for mode in MODES:
+    for mode in modes:
         by_path={n["path"]:n["result"] for n in nodes if n["mode"]==mode}
         if len(by_path)!=30:
             raise ValueError("incomplete observations")

@@ -43,8 +43,10 @@ jobs:
           set -euo pipefail
           cd experiments/pursuit
           round=$(cat round)
-          [[ "$round" =~ ^(practice|first|second|replay)[a-z0-9]*$ ]]
-          if [[ "$round" = practice* && "$NUMBER" != 0 ]]; then exit 0; fi
+          [[ "$round" =~ ^(practice|first|second|replay|primer|third|fourth)[a-z0-9]*$ ]]
+          if [[ ( "$round" = practice* || "$round" = primer* ) && "$NUMBER" != 0 ]]; then exit 0; fi
+          referee=judge.py
+          if [[ "$round" =~ ^(primer|third|fourth) ]]; then referee=series.py; fi
           module="${round%%[0-9]*}"
           if [[ "$round" = practice* ]]; then
             sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
@@ -56,7 +58,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/cases.json"
           umask 077
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin \
-            python -IBu judge.py "$RUNNER_TEMP/cases.json" "$NUMBER" "$RUNNER_TEMP/business-$NUMBER.json" "$GITHUB_SHA"
+            python -IBu "$referee" "$RUNNER_TEMP/cases.json" "$NUMBER" "$RUNNER_TEMP/business-$NUMBER.json" "$GITHUB_SHA"
       - if: always()
         run: |
           file="$RUNNER_TEMP/business-${{ matrix.business }}.json"
@@ -84,7 +86,7 @@ jobs:
       - name: Compare complete runs by business
         run: |
           expected=4
-          if [[ $(cat experiments/pursuit/round) = practice* ]]; then expected=1; fi
+          if [[ $(cat experiments/pursuit/round) =~ ^(practice|primer) ]]; then expected=1; fi
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 PATH=/usr/bin:/bin python3 -IB experiments/pursuit/aggregate.py \
             "$RUNNER_TEMP/trials" "$RUNNER_TEMP/paired.json" "$GITHUB_SHA" "$expected"
