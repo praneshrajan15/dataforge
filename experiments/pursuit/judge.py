@@ -199,10 +199,12 @@ def execute(case, env, ok, cfg):
         (folder/"permit.clock").write_bytes(b"10")
         (folder/"book").write_bytes(dump(env["public"]))
         shutil.copyfile(HERE/"worker.py", folder/"worker.py")
-        if cfg["mode"] in ("native", "rival", "steward"):
-            if cfg["mode"] == "steward":
+        if cfg["mode"] in ("native", "rival", "steward", "advocate"):
+            if cfg["mode"] == "advocate":
+                shutil.copyfile(HERE/"advocate.py",folder/"advocate.py")
+            if cfg["mode"] in ("advocate", "steward"):
                 shutil.copyfile(HERE/"steward.py",folder/"steward.py")
-            if cfg["mode"] in ("rival", "steward"):
+            if cfg["mode"] in ("rival", "steward", "advocate"):
                 shutil.copyfile(HERE/"rival.py",folder/"rival.py")
             shutil.copyfile(HERE/"competitor.py",folder/"competitor.py")
             shutil.copyfile(HERE.parent/"field_trial"/"native.py",folder/"native.py")

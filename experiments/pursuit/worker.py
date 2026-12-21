@@ -52,9 +52,11 @@ def main():
     history = cfg["history"]
     profile = cfg["profile"]
     prior = cfg["local"]
-    if mode in {"native", "rival", "steward"}:
+    if mode in {"native", "rival", "steward", "advocate"}:
         sys.path.insert(0, str(Path.cwd()))
         import competitor
+        if mode == "advocate":
+            import advocate
         if mode == "rival":
             import rival
         if mode == "steward":
@@ -91,7 +93,7 @@ def main():
 
     def choose(allowed, public, plan, active, now):
         nonlocal initial, estimates
-        if not tried and (review is not None or mode in {"rival", "steward"}):
+        if not tried and (review is not None or mode in {"rival", "steward", "advocate"}):
             initial = chains.describe(public, plan)
             if review is not None:
                 estimates = chains.weights(initial, review["active"])
@@ -114,7 +116,10 @@ def main():
                     and all(k in reveal and reveal[k] == early.get(k) for k in fields)):
                 return page, {**reveal, "deferred": chosen}
             return proposal
-        if mode == "steward":
+        if mode == "advocate":
+            ref = advocate.choose(allowed, packet, rows, tried, prior, cfg["episodes"],
+                                  cfg["recent"], plan, initial, advice, now, cfg["extra"])
+        elif mode == "steward":
             ref = steward.choose(allowed, packet, rows, tried, prior, cfg["episodes"],
                                  cfg["recent"], plan, initial, advice)
         elif mode == "pairs":
@@ -155,8 +160,16 @@ def main():
                          after_primary=bool(set(tried).intersection(public["charter"]["body"]["files"])),
                          conditional=any(len(d.get("paths", ())) > 1 for d in involved))
 
-    plan = inquiry._acquire(target, grant, book, profile=rules, select=choose, release=supply)
-    independent = competitor.assess(permit, packet, rows) if mode in ("native", "rival", "steward") else None
+    if mode == "routes":
+        # The lab owns lag and chronology across independent installations.
+        # Inject only the same released history an active predecessor could supply.
+        from unittest.mock import patch
+        with patch.object(inquiry, "_history", return_value=(prior, cfg["recent"], retired)):
+            plan = inquiry._acquire(target, grant, book, route_rules=cfg["route_rules"], release=supply)
+        assert inquiry.replay(target, grant, book) == plan
+    else:
+        plan = inquiry._acquire(target, grant, book, profile=rules, select=choose, release=supply)
+    independent = competitor.assess(permit, packet, rows) if mode in ("native", "rival", "steward", "advocate") else None
     receipt = None
     if plan["write"]:
         receipt = inquiry.apply(target, grant, book, plan["digest"])

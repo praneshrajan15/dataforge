@@ -13,19 +13,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        business: [0, 1, 2, 3]
+        business: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - id: trial
+        env:
+          NUMBER: ${{ matrix.business }}
+        run: |
+          if [[ $(cat experiments/pursuit/round) = unseen* || "$NUMBER" -lt 4 ]]; then echo "active=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.trial.outputs.active
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
       - name: Pin source and acquire declared dependencies
+        if: steps.trial.outputs.active
         run: |
           git ls-tree HEAD dataforge/evidence experiments/pursuit experiments/field_trial/native.py
           python -m pip download -q --only-binary=:all: --require-hashes -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt
       - name: Build and install without network access
+        if: steps.trial.outputs.active
         run: |
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
@@ -37,14 +45,16 @@ jobs:
           /tmp/pursuit/bin/pip check
           BUILD
       - name: Compare authorized release paths with a separate reader
+        if: steps.trial.outputs.active
         env:
           NUMBER: ${{ matrix.business }}
         run: |
           set -euo pipefail
           cd experiments/pursuit
           round=$(cat round)
-          [[ "$round" =~ ^(practice|first|second|replay|primer|third|fourth|contrast|fresh|mixed|intervene)[a-z0-9]*$ ]]
+          [[ "$round" =~ ^(practice|first|second|replay|primer|third|fourth|contrast|fresh|mixed|intervene|pilot|unseen)[a-z0-9]*$ ]]
           if [[ ( "$round" = contrast* || "$round" = practice* || "$round" = primer* ) && "$NUMBER" != 0 ]]; then exit 0; fi
+          variant=()
           referee=judge.py
           if [[ "$round" =~ ^(primer|third|fourth) ]]; then referee=series.py; fi
           if [[ "$round" = contrast* ]]; then referee=contrast.py; fi
@@ -52,6 +62,11 @@ jobs:
           module="${round%%[0-9]*}"
           if [[ "$round" = contrast* ]]; then module=primer; fi
           if [[ "$round" = intervene* ]]; then module=fresh; referee=intervene.py; fi
+          if [[ "$round" =~ ^(pilot|unseen) ]]; then
+            referee=longitudinal.py
+            variant=(routes)
+            if [[ "$round" = pilot* ]]; then module=fresh; fi
+          fi
           if [[ "$round" = practice* ]]; then
             sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
               env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin python -IB legacy.py
@@ -62,7 +77,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/cases.json"
           umask 077
           sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin \
-            python -IBu "$referee" "$RUNNER_TEMP/cases.json" "$NUMBER" "$RUNNER_TEMP/business-$NUMBER.json" "$GITHUB_SHA"
+            python -IBu "$referee" "$RUNNER_TEMP/cases.json" "$NUMBER" "$RUNNER_TEMP/business-$NUMBER.json" "$GITHUB_SHA" "${variant[@]}"
       - if: always()
         run: |
           file="$RUNNER_TEMP/business-${{ matrix.business }}.json"
@@ -94,9 +109,10 @@ jobs:
             exit 0
           fi
           summary=aggregate.py
-          if [[ $(cat experiments/pursuit/round) =~ ^(fresh|mixed) ]]; then summary=average.py; fi
+          if [[ $(cat experiments/pursuit/round) =~ ^(fresh|mixed|pilot|unseen) ]]; then summary=average.py; fi
           if [[ $(cat experiments/pursuit/round) = intervene* ]]; then summary=intervene.py; fi
           expected=4
+          if [[ $(cat experiments/pursuit/round) = unseen* ]]; then expected=8; fi
           if [[ $(cat experiments/pursuit/round) =~ ^(practice|primer) ]]; then expected=1; fi
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 PATH=/usr/bin:/bin python3 -IB "experiments/pursuit/$summary" \

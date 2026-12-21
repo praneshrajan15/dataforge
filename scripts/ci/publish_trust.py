@@ -16,8 +16,8 @@ def trusted_publish_source(
     """Return the authorized repository and Git ref for a recorded package edition."""
     if index not in {"testpypi", "pypi"}:
         return None
-    if package_name == "dataforge_07" and version == "0.1.5":
-        ref = "refs/heads/main" if index == "testpypi" else "refs/tags/v0.1.5"
+    if package_name == "dataforge_07" and version in {"0.1.5", "0.1.6"}:
+        ref = "refs/heads/main" if index == "testpypi" else f"refs/tags/v{version}"
         return "praneshrajan15/dataforge", ref
     if version == "0.1.0" and package_name in _ORIGINAL_PACKAGES:
         return "Aegis15/dataforge", "refs/heads/main"

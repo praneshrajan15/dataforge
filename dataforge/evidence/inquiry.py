@@ -7,7 +7,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from dataforge.evidence import chains, forks
+from dataforge.evidence import chains, forks, routes
 from dataforge.evidence.authority import Record, digest, mandate, read, require, tick, wire
 from dataforge.evidence.discovery import reconstruct
 from dataforge.evidence.effect import _bound_record, _commit
@@ -151,6 +151,7 @@ def _acquire(
     profile: list[Record] | None = None,
     chain_rules: list[Record] | None = None,
     pair_rules: list[Record] | None = None,
+    route_rules: list[Record] | None = None,
     select: Selector = next_page,
     release: Callable[[Path, str], Record | None] = _release,
 ) -> Record:
@@ -187,6 +188,16 @@ def _acquire(
             rules=rules, origin="local" if learned else "transfer" if rules else "fallback"
         )
         estimates = None
+        delivery = None
+        if route_rules is not None:
+            require(
+                profile is None and chain_rules is None and pair_rules is None,
+                "Choose only one profile version.",
+            )
+            review = routes.forecast(tests, lessons, episodes, route_rules)
+            search.update(routes=review, rules=[], origin="routes")
+            estimates, delivery = review["units"], review["delivery"]
+            rules = []
         advice = []
         if pair_rules is not None:
             require(profile is None and chain_rules is None, "Choose only one profile version.")
@@ -205,7 +216,9 @@ def _acquire(
             elif estimates is None:
                 proposal = select(permit, packet, plan, rules, now)
             else:
-                proposal = next_page(permit, packet, plan, rules, now, estimates=estimates)
+                proposal = next_page(
+                    permit, packet, plan, rules, now, estimates=estimates, delivery=delivery
+                )
             if proposal is None:
                 break
             page, features = proposal
@@ -263,10 +276,17 @@ def collect(
     profile: list[Record] | None = None,
     chain_rules: list[Record] | None = None,
     pair_rules: list[Record] | None = None,
+    route_rules: list[Record] | None = None,
 ) -> Record:
     """Spend an inspection grant once, returning the same sealed result on restart."""
     return _acquire(
-        target, grant, sources, profile=profile, chain_rules=chain_rules, pair_rules=pair_rules
+        target,
+        grant,
+        sources,
+        profile=profile,
+        chain_rules=chain_rules,
+        pair_rules=pair_rules,
+        route_rules=route_rules,
     )
 
 
@@ -285,10 +305,17 @@ def process(
     profile: list[Record] | None = None,
     chain_rules: list[Record] | None = None,
     pair_rules: list[Record] | None = None,
+    route_rules: list[Record] | None = None,
 ) -> Record:
     """Run one authorized investigation and any separately authorized changes."""
     plan = collect(
-        target, grant, sources, profile=profile, chain_rules=chain_rules, pair_rules=pair_rules
+        target,
+        grant,
+        sources,
+        profile=profile,
+        chain_rules=chain_rules,
+        pair_rules=pair_rules,
+        route_rules=route_rules,
     )
     if not plan["write"]:
         held = any(d["action"] == "hold" for d in plan["decisions"])

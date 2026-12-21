@@ -175,10 +175,18 @@ def test_generate_publish_report_uses_public_metadata_and_smoke_logs(
 def test_generate_report_uses_each_packages_checkout_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    for version in ("0.1.5", "0.1.6"):
+        _check_core_report(tmp_path / version, monkeypatch, version)
+    for index in ("testpypi", "pypi"):
+        assert pypi_publish_report.trusted_publish_source("dataforge_07", "0.1.7", index) is None
+        assert pypi_publish_report.trusted_publish_source("dataforge_07_mcp", "0.1.6", index) is None
+
+
+def _check_core_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str) -> None:
     expected_versions = dict.fromkeys(pypi_publish_report.PACKAGES, "0.1.0")
     for package in ("dataforge_07", "dataforge_07_mcp", "dataforge_07_dbt"):
         expected_versions[package] = "0.1.1"
-    expected_versions["dataforge_07"] = "0.1.5"
+    expected_versions["dataforge_07"] = version
     evidence_root = tmp_path / "evidence"
     smoke_dir = evidence_root / "pypi"
     smoke_dir.mkdir(parents=True)
@@ -242,12 +250,15 @@ def test_generate_report_uses_each_packages_checkout_version(
             workflow_run_url=core.workflow_run_url,
             evidence_root=evidence_root,
         )
-    assert core.testpypi.wheel.trusted_publisher.ref == "refs/heads/main"
-    assert core.pypi.sdist.trusted_publisher.ref == "refs/tags/v0.1.5"
+    for file in (core.testpypi.wheel, core.testpypi.sdist):
+        assert file.trusted_publisher.ref == "refs/heads/main"
+    for file in (core.pypi.wheel, core.pypi.sdist):
+        assert file.trusted_publisher.ref == f"refs/tags/v{version}"
     assert pypi_publish_report.trusted_publish_source(core.name, core.version, "other") is None
     for observed, wrong in (
-        (core.testpypi.wheel, "refs/tags/v0.1.5"),
+        (core.testpypi.wheel, f"refs/tags/v{version}"),
         (core.pypi.sdist, "refs/heads/main"),
+        (core.pypi.wheel, "refs/tags/v0.1.5" if version == "0.1.6" else "refs/tags/v0.1.6"),
     ):
         publisher = observed.trusted_publisher
         altered = pypi_publish_report.PublisherEvidence(

@@ -140,6 +140,7 @@ def next_page(
     *,
     disabled: int | None = None,
     estimates: list[int] | None = None,
+    delivery: float | None = None,
 ) -> tuple[str, Record] | None:
     """Search complete bundles under both allowances and adapt after each observed reply."""
     book = packet["charter"]["body"]
@@ -199,10 +200,12 @@ def next_page(
         ]
         events[page] = {**event, "matches": matches}
         priority[page] = sum(4 - i for i in matches)
+        if delivery is not None:
+            priority[page] = 2 * int(event["conditional"]) + int(event["primary"])
     if not pages:
         return None
     delivered = {p for p, reply in seen.items() if p in primary and reply != "unavailable"}
-    choice = _forecast(rows, eligible, terms, slots, budget, priority, delivered)
+    choice = _forecast(rows, eligible, terms, slots, budget, priority, delivered, delivery)
     if choice:
         page, floor, mean, expense, projection = choice
         return page, {
@@ -260,11 +263,12 @@ def _forecast(
     budget: int,
     priority: dict[str, int],
     delivered: set[str],
+    delivery: float | None = None,
 ) -> tuple[str, float, float, float, str] | None:
     """Optimize the next inquiry under success, missing pages and newly revealed clauses.
 
     Enumerate possible required registers once primary prerequisites are observed.
-    Use the least favorable projected coverage, then mean coverage for ordering.
+    The experimental delivery estimate selects mean-first ordering.
     These forecasts never appear as promises about the values on unseen pages.
     """
     # A newly opened primary may supply a dated link for only some rows
@@ -287,13 +291,26 @@ def _forecast(
     # must still buy the primary before acting on a contingent register.
     separate = prod(len(opts) ** n for (_, opts, _, _), n in groups.items()) <= 32
     projection = "individual rows" if separate else "balanced clauses"
+    # Retain branching for large cohorts by representing each with two
+    # equal masses. Resolve their clauses before buying a suffix. Avoid
+    # treating a fixed average mix as if it had actually been observed.
+    grouped = (
+        delivery is not None
+        and not separate
+        and prod(len(opts) ** min(n, 2) for (_, opts, _, _), n in groups.items()) <= 64
+    )
+    if grouped:
+        separate = True
+        projection = "grouped clauses"
     bundles = []
     weights = []
     for (refs, choices, units, hit), count in groups.items():
         copies = count if separate and len(choices) > 1 else 1
+        if grouped:
+            copies = min(2, copies)
         bundles.extend([(refs, choices)] * copies)
         weak = not hit and (refs, choices) in linked
-        weights.extend([units * (count // copies) / (4 if weak else 1)] * copies)
+        weights.extend([units * (count / copies) / (4 if weak else 1)] * copies)
         if weak and "discount" not in projection:
             projection += " with citation discount"
     relevant = set(priority)
@@ -354,19 +371,24 @@ def _forecast(
                     actions.update(missing)
         best = (wins, float(wins), 0.0, 0, 0)
         selected = ""
+        best_rank = best
         for page in sorted(actions):
             positive = solve(have.union([page]), failed, active)
             floor, mean, expense, _ = positive
             if not terms[page]["firm"]:
                 negative = solve(have, failed.union([page]), active)
                 floor = min(floor, negative[0])
-                mean = (mean + negative[1]) / 2
-                expense = (expense + negative[2]) / 2
+                chance = 0.5 if delivery is None else delivery
+                mean = chance * mean + (1 - chance) * negative[1]
+                expense = chance * expense + (1 - chance) * negative[2]
             # Value a cheap early failure that can avoid an entire useless
             # suffix. Never exchange a higher projected floor for lower cost.
             rank = (floor, mean, -costs[page] - expense, priority.get(page, 0), -costs[page])
-            if rank > best and mean > wins:
-                best, selected = rank, page
+            order = rank
+            if delivery is not None:
+                order = (round(mean, 9), floor, round(rank[2], 9), rank[3], rank[4])
+            if order > best_rank and mean > wins:
+                best_rank, best, selected = order, rank, page
         return best[0], best[1], -best[2], selected
 
     try:

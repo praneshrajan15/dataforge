@@ -3,7 +3,7 @@
   "scope": "Synthetic offline, CPython 3.11 and 3.12 on Ubuntu 24.04. Conditional on successful qualification of the exact SHA.",
   "editions": {
     "dataforge-07": [
-      "0.1.5",
+      "0.1.6",
       "dataforge",
       "dataforge15"
     ],

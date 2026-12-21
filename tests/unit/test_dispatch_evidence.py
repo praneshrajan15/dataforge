@@ -904,6 +904,41 @@ def test_chain_estimates_guide_complete_sets_without_inventing_evidence():
     assert page == "c" and reason["firm_sets"] == 1.75
 
 
+def test_terminal_yield_and_revelation(tmp_path):
+    from dataforge.evidence import inquiry, routes, strategy
+
+    example = {"measured": [3, 3], "election": [1, 4]}
+    rules = routes.fit([example] * 3)
+    assert rules == [{"role": "election", "units": 4}]
+    assert not routes.fit([example, example, None])
+    assert not routes.fit([example, example, {"measured": [0, 2], "election": [1, 4]}])
+    for bad in ([True, 1], [2, 1], [0, 0], [0, 513], [1]):
+        with pytest.raises(ValueError):
+            routes.fit([{**example, "election": bad}])
+    with pytest.raises(ValueError):
+        routes.validate(rules * 2)
+    with pytest.raises(ValueError):
+        routes.validate([{"role": "election", "units": True}])
+
+    # A register competes with a page that may reveal which register to buy.
+    terms = {p: {"firm": True, "cost": 1} for p in "abc"}
+    packet = {"materials": [], "charter": {"body": {"files": ["c"], "catalog": terms}}}
+    permit = {"available": list(terms), "queries": 2, "budget": 2, "limit": 3, "expires": 10}
+    rows = [{"needs": ["c"], "paths": [["a"], ["b"]]}] * 10 + [{"needs": ["a"]}]
+    plan = {"decisions": rows, "replies": {}, "spent": 0}
+    assert strategy.next_page(permit, packet, plan, [], 8)[0] == "a"
+    question, event = strategy.next_page(permit, packet, plan, [], 8, delivery=0.5)
+    assert question == "c" and event["mean_sets"] > 6
+    d = Inspection(tmp_path)
+    d.prepare()
+    with pytest.raises(ValueError):
+        inquiry.collect(*d.args, route_rules=rules, pair_rules=[])
+    preview = inquiry.collect(*d.args, route_rules=rules)
+    assert preview["search"]["routes"]["rules"] == rules
+    assert inquiry.collect(*d.args) == preview
+    assert d.target.read_bytes() == BASE
+
+
 def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):
     from dataforge.evidence import effect, inquiry
 
