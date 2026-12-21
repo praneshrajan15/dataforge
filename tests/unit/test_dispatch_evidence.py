@@ -937,6 +937,58 @@ def test_terminal_yield_and_revelation(tmp_path):
     assert preview["search"]["routes"]["rules"] == rules
     assert inquiry.collect(*d.args) == preview
     assert d.target.read_bytes() == BASE
+    _check_standing_routes(tmp_path, d)
+
+
+def _check_standing_routes(folder, issuer):
+    from dataforge.evidence import inquiry
+
+    policy = folder / "dispatch.json"
+    binding = dict(policy=str(policy), business="North", workflow="Delivery", revision=1)
+    rights = dict(
+        business="North", workflow="Delivery", revision=1, root=public(issuer.root),
+        reader="gate", columns=["result"], learn=True, inspect=True, effects=["fill"],
+        expires=20, retain=10,
+    )
+    policy.write_bytes(encode(rights))
+    policy.with_suffix(".receipts").write_bytes(b"[]")
+
+    def export(name, edition, event):
+        dest = folder / name
+        dest.mkdir()
+        d = Inspection(dest)
+        d.root, d.desk = issuer.root, issuer.desk
+        d.prepare(edition=edition)
+        permit = json.loads(d.grant.read_bytes())
+        permit["stream"] = dict(binding, event=event, release=8)
+        d.grant.write_bytes(encode(permit))
+        return d
+
+    first = export("first", 1, "A")
+    write = inquiry.process(*first.args, route_rules=[])
+    assert write["status"] == "applied"
+    duplicate = export("copy", 2, "A")
+    with pytest.raises(ValueError, match="event"):
+        inquiry.collect(*duplicate.args, route_rules=[])
+    second = export("second", 2, "B")
+    plan = inquiry.collect(*second.args, route_rules=[])
+    assert plan["search"]["routes"]["episodes"] == 1
+    policy.write_bytes(encode(dict(rights, effects=[])))
+    with pytest.raises(ValueError):
+        inquiry.apply(*second.args, plan["digest"])
+    assert second.target.read_bytes() == BASE
+    policy.write_bytes(encode(dict(rights, learn=False)))
+    revoked = export("third", 3, "C")
+    assert inquiry.collect(*revoked.args, route_rules=[])["search"]["routes"]["episodes"] == 0
+    evidence.undo(first.target, write["txn_id"], write["head"])
+    assert first.target.read_bytes() == BASE
+    policy.write_bytes(encode(rights))
+    later = export("later", 4, "D")
+    assert inquiry.collect(*later.args, route_rules=[])["search"]["routes"]["episodes"] == 0
+    foreign = export("other", 5, "E")
+    policy.write_bytes(encode(dict(rights, business="Other")))
+    with pytest.raises(ValueError):
+        inquiry.collect(*foreign.args, route_rules=[])
 
 
 def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):

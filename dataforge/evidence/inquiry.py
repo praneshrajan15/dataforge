@@ -7,7 +7,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from dataforge.evidence import chains, forks, routes
+from dataforge.evidence import chains, forks, routes, streams
 from dataforge.evidence.authority import Record, digest, mandate, read, require, tick, wire
 from dataforge.evidence.discovery import reconstruct
 from dataforge.evidence.effect import _bound_record, _commit
@@ -58,6 +58,8 @@ def _load(path: Path) -> Record:
 
 def _history(target: Path, permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]:
     """Only confirmed, active local receipts may teach. Rebuild after any undo."""
+    if "stream" in permit:
+        return streams.history(permit)
     previous = permit["previous"]
     history = []
     episodes: list[list[Record]] = []
@@ -75,7 +77,7 @@ def _history(target: Path, permit: Record) -> tuple[list[Record], list[list[Reco
         if not isinstance(auth, dict):
             raise ValueError("Invalid authority.")
         proof = decode(auth["decisions_json"])
-        if proof["version"] == 2 and not changes & newer:
+        if proof["version"] == 2 and "stream" not in proof["search"] and not changes & newer:
             history.append(proof["search"]["lessons"])
             if "chains" in proof["search"] and len(episodes) < 16:
                 episodes.append(proof["search"]["chains"]["observed"])
@@ -89,6 +91,7 @@ def profile(target: Path, grant: Path, *, whole: bool = False) -> Record:
     """Export only current structural preferences under the next edition's grant."""
     policy = read(grant)
     permit = mandate(policy, target, read(target), partial=True)
+    require("stream" not in permit, "Standing history is local and revocable.")
     _clock(grant, permit)
     ancestry(target, permit["previous"], grant=permit)
     lessons, episodes, _ = _history(target, permit)
@@ -110,6 +113,9 @@ def _validate(
         "Changed investigation inputs.",
     )
     current = _clock(grant, permit)
+    if "stream" in permit:
+        rights = streams.active(permit)
+        require(record["standing"] == digest(wire(rights)), "Standing policy changed.")
     require(current >= record["clock"], "Clock moved backwards.")
     return plan
 
@@ -158,7 +164,7 @@ def _acquire(
     policy = read(grant)
     permit = mandate(policy, target, read(target), partial=True)
     path = _location(target, permit)
-    with source_path_lock(path):
+    with streams.guard(permit), source_path_lock(path):
         if path.exists() or path.with_suffix(".head").exists():
             return replay(target, grant, sources)
         raw = read(sources)
@@ -174,6 +180,10 @@ def _acquire(
             "attempts": attempts,
             "search": search,
         }
+        if "stream" in permit:
+            rights = streams.active(permit)
+            record["standing"] = digest(wire(rights))
+            search["stream"] = streams.scope(permit)
         plan = _validate(target, grant, sources, record)
         catalog = packet["charter"]["body"]["catalog"]
         initial = plan
@@ -208,6 +218,7 @@ def _acquire(
             adaptation = chains.adapt(episodes, chain_rules)
             estimates = chains.weights(tests, adaptation["active"])
             search["chain_review"] = adaptation
+        streams.reserve(permit)
         _save(path, record)
         while True:
             now = max(clock, record["clock"])
@@ -292,9 +303,22 @@ def collect(
 
 def apply(target: Path, grant: Path, sources: Path, expected: str) -> Record:
     """Commit only an unchanged, independently reconstructed sealed preview."""
-    return _commit(
-        target, expected, lambda pending: replay(target, grant, sources, pending=pending)
-    )
+    original = read(grant)
+    permit = mandate(original, target, read(target), partial=True)
+
+    def rebuild(pending: str | None) -> Record:
+        require(read(grant) == original, "Changed write grant.")
+        return replay(target, grant, sources, pending=pending)
+
+    with streams.guard(permit):
+        streams.confirm(permit)
+        result = _commit(target, expected, rebuild)
+        if result["status"] == "applied" and "stream" in permit:
+            try:
+                streams.confirm(permit, result)
+            except (OSError, ValueError):
+                result.update(status="unresolved", reason="Reconcile the stream receipt.")
+        return result
 
 
 def process(
