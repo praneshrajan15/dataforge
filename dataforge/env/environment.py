@@ -392,7 +392,7 @@ class DataForgeEnv:
         return ToolResult(action_type="INSPECT_ROWS", success=True, data=row_dicts), bonus
 
     def _handle_sql(self, action: SqlQuery) -> tuple[ToolResult, float]:
-        """Handle SQL_QUERY: execute read-only SQL via the shared DuckDB sandbox."""
+        """Handle SQL_QUERY with the shared sandbox's execution budget."""
         validation_error = validate_readonly_sql_query(action.query)
         if validation_error is not None:
             return ToolResult(

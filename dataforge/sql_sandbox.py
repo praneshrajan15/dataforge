@@ -14,13 +14,25 @@ The defence is two independent layers, so a gap in either is not a breach:
 2. **Engine.** The DuckDB connection is opened in-memory, the table is registered, and only
    then is ``enable_external_access`` turned off and the configuration locked, so DuckDB
    itself refuses filesystem and network I/O even for a function layer 1 never heard of.
+
+Execution also has an independent availability boundary: each query runs in a worker
+that is killed on deadline, even if the engine is still planning or executing it.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import os
+import pickle
+import subprocess
+import sys
+from typing import Any, cast
 
 __all__ = ["run_readonly_select", "validate_readonly_sql_query"]
+
+_SQL_TIMEOUT_SECONDS = 5
+_SQL_WORKER_MEMORY_BYTES = 1024**3
+_MAX_RESPONSE_BYTES = 8 * 1024**2
+_QueryResult = tuple[list[str], list[tuple[Any, ...]]]
 
 _BLOCKED_SQL_FRAGMENTS = (
     "attach",
@@ -117,17 +129,44 @@ def validate_readonly_sql_query(query: str) -> dict[str, str] | None:
     return None
 
 
-def run_readonly_select(
-    relation: Any, query: str, max_rows: int
-) -> tuple[list[str], list[tuple[Any, ...]]]:
-    """Execute an already-validated query against ``relation`` registered as ``data``.
+def run_readonly_select(relation: Any, query: str, max_rows: int) -> _QueryResult:
+    """Execute a validated query in a disposable Python worker.
 
-    External access is disabled and the configuration locked AFTER registration and BEFORE
-    the query runs. Raises ``duckdb.Error`` on engine errors (including a refused file read).
+    The worker registers the relation as ``data`` and preserves DuckDB value types.
+    Engine failures and budget exhaustion surface as ``duckdb.Error``.
     """
     import duckdb
 
-    connection = duckdb.connect(":memory:")
+    # Both callers supply a server-created DataFrame. SQL is transported as a string
+    # in our own IPC message; the caller cannot supply serialized Python objects.
+    try:
+        worker = subprocess.run(
+            [sys.executable, "-m", "dataforge.sql_sandbox"],
+            input=pickle.dumps((relation, query, max_rows), protocol=pickle.HIGHEST_PROTOCOL),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env={**os.environ, "OPENBLAS_NUM_THREADS": "1"},
+            timeout=_SQL_TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        # subprocess.run kills and reaps the worker before raising this exception.
+        raise duckdb.Error("SQL query exceeded its execution deadline.") from None
+    except (OSError, subprocess.CalledProcessError, pickle.PicklingError):
+        raise duckdb.Error("SQL query worker failed or exceeded its resource limits.") from None
+
+    error, result = pickle.loads(worker.stdout)
+    if error is not None:
+        raise duckdb.Error(error)
+    return cast(_QueryResult, result)
+
+
+def _execute(relation: Any, query: str, max_rows: int) -> _QueryResult:
+    import duckdb
+
+    connection = duckdb.connect(
+        ":memory:", config={"threads": "1", "memory_limit": "128MiB", "temp_directory": ""}
+    )
     try:
         connection.register("data", relation)
         connection.execute("SET enable_external_access = false")
@@ -138,3 +177,36 @@ def run_readonly_select(
     finally:
         connection.close()
     return columns, rows
+
+
+def _worker_main() -> None:
+    # The OpenEnv container runs on Linux. DuckDB's own memory limit covers its
+    # buffer manager; an OS limit also covers other allocations and result conversion.
+    if sys.platform == "linux":
+        import resource
+
+        for kind, budget in (
+            (resource.RLIMIT_CPU, _SQL_TIMEOUT_SECONDS),
+            (resource.RLIMIT_AS, _SQL_WORKER_MEMORY_BYTES),
+        ):
+            inherited = resource.getrlimit(kind)
+            limit = min(
+                (budget, *(value for value in inherited if value != resource.RLIM_INFINITY))
+            )
+            resource.setrlimit(kind, (limit, limit))
+
+    import duckdb
+
+    try:
+        result = _execute(*pickle.load(sys.stdin.buffer))
+        response = pickle.dumps((None, result), protocol=pickle.HIGHEST_PROTOCOL)
+        if len(response) > _MAX_RESPONSE_BYTES:
+            raise duckdb.Error("SQL query result exceeded its size limit.")
+    except (duckdb.Error, MemoryError) as exc:
+        reason = str(exc)[:4096] or "SQL query worker exhausted its memory budget."
+        response = pickle.dumps((reason, None), protocol=pickle.HIGHEST_PROTOCOL)
+    sys.stdout.buffer.write(response)
+
+
+if __name__ == "__main__":
+    _worker_main()
