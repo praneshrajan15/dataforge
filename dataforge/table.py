@@ -10,11 +10,12 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast, overload
 
-SUPPORTED_TABLE_EXTENSIONS: tuple[str, ...] = (".csv", ".parquet", ".jsonl", ".ndjson")
+JSONL_EXTENSIONS = (".jsonl", ".ndjson")
+SUPPORTED_TABLE_EXTENSIONS: tuple[str, ...] = (".csv", ".parquet", *JSONL_EXTENSIONS)
 
 
 class TableLike(Protocol):
@@ -249,8 +250,12 @@ def table_to_parquet_bytes(table: TableLike) -> bytes:
     return buffer.getvalue()
 
 
-def read_jsonl(path: Path) -> Table:
-    """Read a UTF-8 JSON Lines (``.jsonl`` / ``.ndjson``) file as a string-preserving ``Table``."""
+def read_jsonl(path: Path, *, check_shape: Callable[[int, int], None] | None = None) -> Table:
+    """Read UTF-8 JSON Lines as a string-preserving table.
+
+    If supplied, ``check_shape`` can refuse the projected dense shape (rows, columns)
+    after each record and before the table is constructed.
+    """
     columns: list[str] = []
     seen_columns: set[str] = set()
     records: list[dict[str, object]] = []
@@ -271,6 +276,8 @@ def read_jsonl(path: Path) -> Table:
                     seen_columns.add(col_name)
                     columns.append(col_name)
                 row_dict[col_name] = "" if val is None else str(val)
+            if check_shape is not None:
+                check_shape(len(records) + 1, len(columns))
             records.append(row_dict)
     return Table(columns, records)
 
@@ -296,7 +303,7 @@ def read_table(path: Path) -> Table:
     suffix = Path(path).suffix.lower()
     if suffix == ".parquet":
         return read_parquet(Path(path))
-    if suffix in {".jsonl", ".ndjson"}:
+    if suffix in JSONL_EXTENSIONS:
         return read_jsonl(Path(path))
     with Path(path).open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -326,7 +333,7 @@ def table_to_bytes(table: TableLike, path: Path | str | None = None) -> bytes:
         suffix = Path(path).suffix.lower()
         if suffix == ".parquet":
             return table_to_parquet_bytes(table)
-        if suffix in {".jsonl", ".ndjson"}:
+        if suffix in JSONL_EXTENSIONS:
             return table_to_jsonl_bytes(table)
     return table_to_csv_bytes(table)
 

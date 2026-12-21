@@ -30,6 +30,7 @@ overridable per call and by environment variable.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -167,18 +168,14 @@ def estimate_csv_shape(path: Path) -> tuple[int, int]:
     return max(0, newlines), max(0, columns)
 
 
-def estimate_read_cost(
-    path: Path,
-    *,
-    memory_fraction: float | None = None,
-    bytes_per_cell: int = MEASURED_BYTES_PER_CELL,
-) -> ReadCostEstimate:
-    """Estimate the memory cost of reading ``path`` and whether it is permitted."""
-    rows, columns = estimate_csv_shape(path)
-    cells = rows * columns
+def _read_budget(
+    memory_fraction: float | None, bytes_per_cell: int, *, fallback_cells: int | None = None
+) -> tuple[int, int]:
     available = _available_bytes()
     fraction = _memory_fraction(memory_fraction)
     limit = int(available * fraction)
+    if fallback_cells is not None and available == sys_maxsize_fallback():
+        limit = fallback_cells * bytes_per_cell
 
     max_cells_raw = os.environ.get(MAX_CELLS_ENV)
     if max_cells_raw:
@@ -191,16 +188,58 @@ def estimate_read_cost(
             # memory-derived limit in both directions.
             limit = max_cells * bytes_per_cell
 
+    return available, limit
+
+
+def _shape_cost(
+    rows: int, columns: int, file_bytes: int, available: int, limit: int, bytes_per_cell: int
+) -> ReadCostEstimate:
+    cells = rows * columns
     return ReadCostEstimate(
         rows=rows,
         columns=columns,
         cells=cells,
-        file_bytes=path.stat().st_size if path.exists() else 0,
+        file_bytes=file_bytes,
         estimated_frame_bytes=cells * bytes_per_cell,
         available_bytes=available,
         limit_bytes=limit,
         beyond_measured_evidence=cells > LARGEST_MEASURED_CELLS,
     )
+
+
+def estimate_read_cost(
+    path: Path,
+    *,
+    memory_fraction: float | None = None,
+    bytes_per_cell: int = MEASURED_BYTES_PER_CELL,
+) -> ReadCostEstimate:
+    """Estimate the memory cost of reading ``path`` and whether it is permitted."""
+    rows, columns = estimate_csv_shape(path)
+    available, limit = _read_budget(memory_fraction, bytes_per_cell)
+    file_bytes = path.stat().st_size if path.exists() else 0
+    return _shape_cost(rows, columns, file_bytes, available, limit, bytes_per_cell)
+
+
+def jsonl_shape_guard() -> Callable[[int, int], None]:
+    """Capture the CLI read budget for checking the growing dense shape of JSONL records.
+
+    Reuse the CSV bytes-per-cell estimate as a proxy. If available memory is unknown
+    (including installations without psutil), cap expansion at the existing measured
+    cell horizon unless the operator explicitly sets a cell cap.
+    """
+    available, limit = _read_budget(
+        None, MEASURED_BYTES_PER_CELL, fallback_cells=LARGEST_MEASURED_CELLS
+    )
+    max_cells = limit // MEASURED_BYTES_PER_CELL
+
+    def check(rows: int, columns: int) -> None:
+        if rows * columns > max_cells:
+            estimate = _shape_cost(rows, columns, 0, available, limit, MEASURED_BYTES_PER_CELL)
+            reason = read_refusal_reason(estimate)
+            assert reason is not None
+            raise InputTooLargeError(reason)
+
+    return check
 
 
 def read_refusal_reason(estimate: ReadCostEstimate) -> str | None:
@@ -217,8 +256,7 @@ def read_refusal_reason(estimate: ReadCostEstimate) -> str | None:
         f"INPUT_TOO_LARGE: reading {estimate.rows:,} row(s) x {estimate.columns} column(s) "
         f"= {estimate.cells:,} cells is estimated to need "
         f"{estimate.estimated_frame_bytes / 1e9:.2f} GB of memory, above the "
-        f"{estimate.limit_bytes / 1e9:.2f} GB limit derived from "
-        f"{estimate.available_bytes / 1e9:.2f} GB available. This read path is in-memory with "
+        f"{estimate.limit_bytes / 1e9:.2f} GB read limit. This read path is in-memory with "
         f"no streaming mode, so it would be terminated rather than slowed. Split the input, or "
         f"raise the limit deliberately with {MEMORY_FRACTION_ENV} or {MAX_CELLS_ENV}."
         f"{evidence_note}"
