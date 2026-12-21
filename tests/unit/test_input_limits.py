@@ -110,6 +110,16 @@ class TestShapeEstimation:
         rows, _ = estimate_csv_shape(path)
         assert rows >= 2, "must not undercount a file containing quoted newlines"
 
+    @pytest.mark.parametrize("separator", [b"\r", b"\n", b"\r\n"])
+    def test_logical_header_and_unterminated_final_record(
+        self, tmp_path: Path, separator: bytes
+    ) -> None:
+        path = tmp_path / "records.csv"
+        path.write_bytes(
+            separator.join([b'\xef\xbb\xbf"first', b'line",second,third', b"01", b"02"])
+        )
+        assert estimate_csv_shape(path) == (2, 3)
+
 
 class TestTheGuardPermitsOrdinaryInput:
     """A guard that refuses normal work is worse than no guard."""
@@ -206,3 +216,46 @@ class TestTheCliBoundaryEnforcesIt:
 
         path = _write_csv(tmp_path / "t.csv", rows=10, columns=3)
         assert library_read_csv(path) is not None
+
+    @pytest.mark.parametrize("explicit_cap", [False, True])
+    def test_cli_read_applies_budget_to_cr_records(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit_cap: bool
+    ) -> None:
+        from dataforge.cli.common import read_csv
+
+        monkeypatch.setenv(MEMORY_FRACTION_ENV, "0.5")
+        monkeypatch.setattr(
+            "dataforge.limits._available_bytes", lambda: 12 * MEASURED_BYTES_PER_CELL
+        )
+        if explicit_cap:
+            monkeypatch.setenv(MAX_CELLS_ENV, "6")
+            monkeypatch.setattr("dataforge.limits._available_bytes", lambda: 1 << 30)
+        else:
+            monkeypatch.delenv(MAX_CELLS_ENV, raising=False)
+        path = tmp_path / "records.csv"
+        path.write_bytes(b"id,site,zone\r01\r02")
+        assert read_csv(path).to_dict() == [
+            {"id": "01", "site": "", "zone": ""},
+            {"id": "02", "site": "", "zone": ""},
+        ]
+        path.write_bytes(b"id,site,zone\r01\r02\r03")
+        with pytest.raises(InputTooLargeError, match="9 cells"):
+            read_csv(path)
+
+    def test_cli_read_rechecks_shape_after_preflight(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from dataforge.cli.common import read_csv
+
+        monkeypatch.setenv(MAX_CELLS_ENV, "4")
+        path = tmp_path / "records.csv"
+        path.write_bytes(b"id,site\r01")
+
+        def replace_after_check(path: Path) -> object:
+            estimate = enforce_read_within_limits(path)
+            path.write_bytes(b"id,site,zone\r01\r02")
+            return estimate
+
+        monkeypatch.setattr("dataforge.cli.common.enforce_read_within_limits", replace_after_check)
+        with pytest.raises(InputTooLargeError, match="6 cells"):
+            read_csv(path)
