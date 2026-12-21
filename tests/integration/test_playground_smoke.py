@@ -283,12 +283,16 @@ def test_agent_mode_uses_resolved_azure_policy(
     def _capture(request: object) -> object:
         captured["policy"] = getattr(request, "policy", None)
         captured["provider"] = getattr(request, "provider", None)
+        source_path = getattr(request, "source_path", None)
+        assert isinstance(source_path, Path)
+        assert source_path.suffix == ".csv"
+        assert source_path.read_bytes() == _hospital_csv_bytes()
         return _fake_agent_result()
 
     monkeypatch.setattr(playground_api, "run_agent_repair", _capture)
     response = client.post(
         "/api/analyze",
-        files={"file": ("hospital_10rows.csv", io.BytesIO(_hospital_csv_bytes()), "text/csv")},
+        files={"file": ("hospital_10rows.txt", io.BytesIO(_hospital_csv_bytes()), "text/csv")},
         data={"repair_mode": "agent"},
     )
     assert response.status_code == 200
@@ -425,17 +429,18 @@ def test_profile_hospital(client: TestClient) -> None:
 
 
 @pytest.mark.integration
-def test_analyze_hospital_returns_proof_loop_payload(client: TestClient) -> None:
+@pytest.mark.parametrize("filename", ["hospital_10rows.csv", "hospital_10rows.NDJSON"])
+def test_analyze_hospital_returns_proof_loop_payload(client: TestClient, filename: str) -> None:
     """POST /api/analyze returns risk, constraints, verified repairs, and apply handoff."""
     csv_bytes = _hospital_csv_bytes()
     response = client.post(
         "/api/analyze",
-        files={"file": ("hospital_10rows.csv", io.BytesIO(csv_bytes), "text/csv")},
+        files={"file": (filename, io.BytesIO(csv_bytes), "text/csv")},
     )
     assert response.status_code == 200
     body = response.json()
 
-    assert body["source"]["name"] == "hospital_10rows.csv"
+    assert body["source"]["name"] == filename
     assert body["source"]["rows"] == 10
     assert body["risk_summary"]["dataset_level"] in {"medium", "high"}
     assert body["risk_summary"]["repair_readiness"] in {"verified", "partial", "blocked"}
@@ -461,8 +466,7 @@ def test_analyze_hospital_returns_proof_loop_payload(client: TestClient) -> None
     assert "machine_outcome" in body["receipt"]
     assert "limitations" in body["receipt"]
     assert (
-        body["apply_handoff"]["dry_run_command"]
-        == "dataforge repair path/to/hospital_10rows.csv --dry-run"
+        body["apply_handoff"]["dry_run_command"] == f"dataforge repair path/to/{filename} --dry-run"
     )
     assert body["limitations"]
 
@@ -1005,7 +1009,10 @@ def test_verify_fixes_curated_batch_yields_guardrail_split(client: TestClient) -
 
 
 @pytest.mark.integration
-def test_verify_fixes_exports_the_complete_positional_batch(client: TestClient) -> None:
+@pytest.mark.parametrize("filename", ["review.csv", "review.jsonl"])
+def test_verify_fixes_exports_the_complete_positional_batch(
+    client: TestClient, filename: str
+) -> None:
     source = b"er_wait_time,rating\n,4.1\n31,4.5\n"
     proposals = [
         {"row": 1, "column": "rating", "new_value": "4.3"},
@@ -1013,7 +1020,7 @@ def test_verify_fixes_exports_the_complete_positional_batch(client: TestClient) 
     ]
     response = client.post(
         "/api/verify-fixes",
-        files={"file": ("review.csv", io.BytesIO(source), "text/csv")},
+        files={"file": (filename, io.BytesIO(source), "text/csv")},
         data={
             "fixes": json.dumps(proposals),
             "declared_schema": "hospital_10rows",
@@ -1022,6 +1029,7 @@ def test_verify_fixes_exports_the_complete_positional_batch(client: TestClient) 
     )
     assert response.status_code == 200
     body = response.json()
+    assert body["source"]["name"] == filename
     assert body["exact_batch"] == {
         "backend": "csv",
         "source_sha256": hashlib.sha256(source).hexdigest(),
