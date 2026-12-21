@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -23,17 +24,146 @@ def sign(key, body):
     return {"body": body, "signature": key.sign(encode(body)).hex()}
 
 
+def execute(name: str, *args: object, fail: bool = False) -> dict[str, Any]:
+    """Check the installed command's exit status and read its JSON response."""
+    p = subprocess.run(["dataforge", *map(str, args)], capture_output=True, text=True, timeout=30)
+    assert bool(p.returncode) == fail, (name, p.stdout, p.stderr)
+    return json.loads(p.stdout)
+
+
+def pair_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
+    """Compare one charged question on identical copies and replay a failed release."""
+    original = (
+        b"id,day,lane,bay,serial\r\n01,6,X,,007\r\n02,6,X,,008\r\n"
+        b"03,6,Y,NA,009\r\n04,6,Y,NA,010\r\n05,6,Y,NA,011\r\n"
+    )
+    rows = list(csv.DictReader(original.decode().splitlines()))
+    if saved:
+        packet = saved["packet"]
+    else:
+        root, desk = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+        issuer = desk.public_key().public_bytes_raw().hex()
+        common = dict(reader="Ops", column="bay", edition=1)
+
+        def page(name, text):
+            return sign(desk, dict(**common, issuer=issuer, recorded=7, name=name, text=text))
+
+        notice = page(
+            "Policy",
+            "From 1 until 9 for lane=X, take bay from Yard.\n"
+            "From 1 until 9 for lane=Y, bay is optional unless choices.",
+        )
+        yard = page("Yard", "from,until,lane,bay\n1,9,X,Blue\n")
+        choices = page(
+            "Clerk",
+            "Decisions for choices\nfrom,until,id,bay\n1,9,03,Gold\n1,6,04,Red\n1,6,05,Red\n",
+        )
+        board, lookup, register = [digest(encode(p["body"])) for p in (notice, yard, choices)]
+        protected = [{k: v for k, v in row.items() if k != "bay"} for row in rows]
+        charter = dict(
+            **common,
+            as_of=8,
+            anchors=digest(encode(protected)),
+            files=[board, lookup],
+            catalog={
+                lookup: dict(cost=1, firm=True, scope={"lane": "X"}),
+                register: dict(cost=1, firm=True, scope={}),
+            },
+            text="Identify records by id and date them by day.\n"
+            f"{issuer} may issue history, notices, decisions through 12.\n"
+            f"All choices decisions must be registered here. Through 8 we recorded {register}.",
+        )
+        packet = dict(
+            pin=root.public_key().public_bytes_raw().hex(),
+            sources=dict(charter=sign(root, charter), materials=[notice]),
+            replies=[yard, choices],
+            profile={"version": 3, "rules": [{"prefer": "lookup", "avoid": "register"}]},
+        )
+
+    profile = folder / "pairs.json"
+    profile.write_bytes(encode(packet["profile"]))
+    lookup, register = [digest(encode(p["body"])) for p in packet["replies"]]
+    outcomes = {}
+    for mode in ("standard", "pairs", "unavailable"):
+        work = folder / f"pair-{mode}"
+        work.mkdir()
+        target, grant, bundle = [work / name for name in ("ops.csv", "grant", "sources")]
+        target.write_bytes(original)
+        bundle.write_bytes(encode(packet["sources"]))
+        permit = dict(
+            v=2,
+            target=str(target),
+            reader="Ops",
+            column="bay",
+            source_sha256=digest(original),
+            root=packet["pin"],
+            edition=1,
+            as_of=8,
+            expires=9,
+            effects=["fill", "replace"],
+            previous=None,
+            limit=3,
+            queries=1,
+            budget=1,
+            available=sorted((lookup, register)),
+            capture_sha256=digest(bundle.read_bytes()),
+        )
+        grant.write_bytes(encode(permit))
+        grant.with_suffix(".clock").write_bytes(b"8")
+        bank = bundle.with_suffix(".replies")
+        bank.mkdir()
+        missing = mode == "unavailable"
+        for ref, reply in zip((lookup, register), packet["replies"], strict=True):
+            if not (missing and ref == lookup):
+                (bank / f"{ref}.json").write_bytes(encode(reply))
+        inputs = (target, grant, bundle)
+        opts = [] if mode == "standard" else ["--pairs", "--profile", profile]
+        if missing:
+            result = execute(mode, "investigate", "run", *inputs, *opts, fail=True)
+            assert result["status"] == "held"
+            plan = result["plan"]
+            assert plan["replies"] == {lookup: "unavailable"}
+            # A late, valid reply does not reopen a sealed allowance.
+            (bank / f"{lookup}.json").write_bytes(encode(packet["replies"][0]))
+            assert execute("restart", "investigate", "collect", *inputs, *opts) == plan
+        else:
+            plan = execute(mode, "investigate", "collect", *inputs, *opts)
+        assert target.read_bytes() == original and plan["spent"] == 1
+        assert plan["queries"] == [register if mode == "standard" else lookup]
+        (lesson,) = plan["search"]["lessons"]
+        if opts:
+            assert lesson["baseline"] == register and lesson["pair_role"] == "lookup"
+        assert lesson["success"] == (not missing)
+        assert lesson["gain"] == {"standard": 1, "pairs": 2, "unavailable": 0}[mode]
+        if missing:
+            assert not lesson.get("pair_miss") and plan["search"]["chains"]["censored"] == 5
+        assert execute("recheck", "investigate", "verify", *inputs) == plan
+        if not missing:
+            receipt = execute("apply", "investigate", "apply", *inputs, plan["digest"])
+            assert receipt["status"] == "applied"
+        expected = [row.copy() for row in rows]
+        if mode == "standard":
+            expected[2]["bay"] = "Gold"
+        elif mode == "pairs":
+            expected[0]["bay"] = expected[1]["bay"] = "Blue"
+        with target.open(newline="") as stream:
+            assert list(csv.DictReader(stream)) == expected
+        outcomes[mode] = dict(
+            queries=plan["queries"],
+            spent=plan["spent"],
+            gain=lesson["gain"],
+            reader=digest(target.read_bytes()),
+        )
+        if not missing:
+            execute("undo", "evidence", "undo", target, receipt["txn_id"], receipt["head"])
+        assert target.read_bytes() == original
+    return dict(packet=packet, outcomes=outcomes)
+
+
 def chain_example(folder, saved):
     """Learn from confirmed proofs on distinct fields and test independent transfers."""
     captures = {}
     original = b"id,day,lane,one,two,three,serial\n01,6,A,,,,007\n02,6,B,NA,NA,NA,008\n03,6,B,NA,NA,NA,009\n"
-
-    def execute(name, *args, fail=False):
-        p = subprocess.run(
-            ["dataforge", *map(str, args)], capture_output=True, text=True, timeout=30
-        )
-        assert bool(p.returncode) == fail, (name, p.stdout, p.stderr)
-        return json.loads(p.stdout)
 
     def prepare(location, name, edition, field, previous, keys, *, adverse=False):
         target = location / "ops.csv"
@@ -367,6 +497,7 @@ def main(folder, saved):
     print("VERIFIED independent repair, protected hold, amendment and byte recovery")
     return dict(
         chains=chain_example(folder, saved["chains"] if saved else None),
+        pairs=pair_example(folder, saved["pairs"] if saved else None),
         **captures,
         pin=pin,
         readers=list(map(digest, [original, before, after, target.read_bytes()])),

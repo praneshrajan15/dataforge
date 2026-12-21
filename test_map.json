@@ -116,6 +116,11 @@
       "tests/unit/test_dispatch_evidence.py"
     ]
   },
+  "dataforge/evidence/forks.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
   "dataforge/evidence/inquiry.py": {
     "direct_tests": [
       "tests/unit/test_dispatch_evidence.py"

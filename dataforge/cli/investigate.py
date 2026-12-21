@@ -6,7 +6,7 @@ import typer
 
 from dataforge.cli.evidence import _emit
 from dataforge.evidence import chains as learning
-from dataforge.evidence import inquiry
+from dataforge.evidence import forks, inquiry
 from dataforge.evidence.authority import Record, fields, read, require, tick
 from dataforge.evidence.strategy import validate
 from dataforge.transactions.strict_json import decode
@@ -22,12 +22,17 @@ def profile(target: Path, grant: Path, chains: bool = False) -> None:
     _emit(lambda: inquiry.profile(target, grant, whole=chains))
 
 
-def _rules(path: Path | None, chains: bool) -> Record:
+def _rules(path: Path | None, chains: bool, pairs: bool = False) -> Record:
+    if pairs:
+        require(not chains and path is not None, "Use --pairs with a version 3 profile only.")
     if path is None:
         return {"chain_rules": []} if chains else {}
     package = decode(read(path))
     fields(package, "version rules")
     version = tick(package["version"])
+    if pairs:
+        require(version == 3, "Expected a pair profile.")
+        return {"pair_rules": forks.validate(package["rules"])}
     if chains:
         require(version == 2, "Expected a chain profile.")
         return {"chain_rules": learning.validate(package["rules"])}
@@ -42,9 +47,10 @@ def collect(
     sources: Path,
     profile: Path | None = None,
     chains: bool = False,
+    pairs: bool = typer.Option(False, "--pairs", help="Experimental paired last-request advice."),
 ) -> None:
     """Spend the permitted inspection allowance without changing the export."""
-    _emit(lambda: inquiry.collect(target, grant, sources, **_rules(profile, chains)))
+    _emit(lambda: inquiry.collect(target, grant, sources, **_rules(profile, chains, pairs)))
 
 
 @investigate_app.command()
@@ -66,6 +72,7 @@ def run(
     sources: Path,
     profile: Path | None = None,
     chains: bool = False,
+    pairs: bool = typer.Option(False, "--pairs", help="Experimental paired last-request advice."),
 ) -> None:
     """Investigate and apply supported edits under standing authority."""
-    _emit(lambda: inquiry.process(target, grant, sources, **_rules(profile, chains)))
+    _emit(lambda: inquiry.process(target, grant, sources, **_rules(profile, chains, pairs)))

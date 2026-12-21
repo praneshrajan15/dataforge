@@ -128,6 +128,18 @@ jobs:
           & $exe -I -m pip --isolated install --no-cache-dir --report observations/install.json $wheel.FullName
           & $exe -I -m pip check
           & $exe -I scripts/ci/installed_release_gate.py capture observations $env:LABEL
+      - name: Verify the installed standing extra on its supported platform
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          WHEEL: ${{ needs.build.outputs.wheel }}
+        run: |
+          bin="$RUNNER_TEMP/release-env/bin"
+          "$bin/python" -I -m pip --isolated install --no-cache-dir "$PWD/candidate/$WHEEL[standing]"
+          "$bin/python" -I -m pip check
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$bin:/usr/bin:/bin" \
+            python -I docs/operator/investigation.py observations/investigation.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
