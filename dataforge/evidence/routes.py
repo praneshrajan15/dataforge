@@ -139,7 +139,9 @@ def forecast(
                 mass += weight
                 known = [g for g in matches if g["verified"] and "repairs" in g]
                 if known:
-                    conditional += weight * 8 * sum(g["repairs"] / g["verified"] for g in known) / len(known)
+                    conditional += (
+                        weight * 8 * sum(g["repairs"] / g["verified"] for g in known) / len(known)
+                    )
                     support += weight
         repairs.append(round(conditional / support))
         values.append(max(1, round(total / mass)))

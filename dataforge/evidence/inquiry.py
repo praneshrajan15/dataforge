@@ -237,12 +237,24 @@ def _acquire(
                 proposal = select(permit, packet, plan, rules, now)
             else:
                 proposal = next_page(
-                    permit, packet, plan, rules, now, estimates=estimates, delivery=delivery, repairs=repairs
+                    permit,
+                    packet,
+                    plan,
+                    rules,
+                    now,
+                    estimates=estimates,
+                    delivery=delivery,
+                    repairs=repairs,
                 )
                 if untrained is not None and proposal is not None:
                     neutral = next_page(
-                        permit, packet, plan, [], now,
-                        delivery=untrained["delivery"], estimates=untrained["units"],
+                        permit,
+                        packet,
+                        plan,
+                        [],
+                        now,
+                        delivery=untrained["delivery"],
+                        estimates=untrained["units"],
                         repairs=untrained["repairs"],
                     )
                     proposal[1]["without_learning"] = neutral[0] if neutral else None

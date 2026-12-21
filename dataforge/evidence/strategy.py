@@ -174,10 +174,7 @@ def next_page(
         (row, units) for row, units in zip(plan["decisions"], values, strict=True) if feasible(row)
     ]
     if repairs is not None:
-        rows = [
-            ({**row, "repair_units": repairs[row["row"]]}, units)
-            for row, units in rows
-        ]
+        rows = [({**row, "repair_units": repairs[row["row"]]}, units) for row, units in rows]
     needs: Counter[frozenset[str]] = Counter()
     for row, units in rows:
         needs[frozenset(prerequisites(row))] += units
@@ -397,12 +394,26 @@ def _forecast(
                 benefit = chance * benefit + (1 - chance) * negative[3]
             # Value a cheap early failure that can avoid an entire useless
             # suffix. Never exchange a higher projected floor for lower cost.
-            rank = (floor, mean, -costs[page] - expense, benefit, priority.get(page, 0), -costs[page])
+            rank = (
+                floor,
+                mean,
+                -costs[page] - expense,
+                benefit,
+                priority.get(page, 0),
+                -costs[page],
+            )
             order = rank
             if delivery is not None:
                 # Break a tie in projected support and downside with the
                 # expected number of actual changes, before comparing prices.
-                order = (round(mean, 9), floor, round(benefit, 9), round(rank[2], 9), rank[4], rank[5])
+                order = (
+                    round(mean, 9),
+                    floor,
+                    round(benefit, 9),
+                    round(rank[2], 9),
+                    rank[4],
+                    rank[5],
+                )
             if order > best_rank and mean > wins:
                 best_rank, best, selected = order, rank, page
         return best[0], best[1], -best[2], best[3], selected
