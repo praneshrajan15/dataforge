@@ -34,6 +34,7 @@ from dataforge.detectors.base import Schema
 from dataforge.repairers.base import ProposedFix
 from dataforge.stores.base import TableStoreError
 from dataforge.stores.duckdb import DuckDBStore, load_duckdb_transaction
+from dataforge.stores.patch_plan import PatchPlan
 from dataforge.transactions.log import find_transaction_log, load_transaction
 from dataforge.transactions.txn import CellFix
 
@@ -77,6 +78,7 @@ def _store(tmp_path: Path) -> DuckDBStore:
 def _apply(tmp_path: Path, store: DuckDBStore, fix: ProposedFix) -> tuple[Path, str]:
     """Apply one fix and return the journal path and txn id."""
     plan = store.build_patch_plan([fix], schema=_SCHEMA, safety_verdict="allow")
+    store._authorize_verified_plan(plan, store.read_table())
     receipt = store.apply_patch_plan(plan, state_root=tmp_path)
     return find_transaction_log(receipt.txn_id, search_root=tmp_path), receipt.txn_id
 
@@ -94,6 +96,62 @@ def _fix_row_two() -> ProposedFix:
         confidence=1.0,
         provenance="deterministic",
     )
+
+
+@pytest.mark.parametrize(
+    "field", ["preflight_probes", "forward_sql", "verification_queries", "rollback_sql"]
+)
+def test_apply_refuses_inconsistent_statement_metadata(tmp_path: Path, field: str) -> None:
+    store = _store(tmp_path)
+    plan = store.build_patch_plan([_fix()], schema=_SCHEMA, safety_verdict="allow")
+
+    with pytest.raises(TableStoreError, match="statements do not match"):
+        store.apply_patch_plan(plan.model_copy(update={field: ("SELECT 1",)}), state_root=tmp_path)
+
+    assert not (tmp_path / ".dataforge").exists()
+
+
+def test_deserialized_plan_does_not_carry_apply_authority(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    plan = store.build_patch_plan([_fix()], schema=_SCHEMA, safety_verdict="allow")
+    with pytest.raises(TableStoreError, match="verified by the repair pipeline"):
+        store.apply_patch_plan(plan, state_root=tmp_path)
+
+    store._authorize_verified_plan(plan, store.read_table())
+    deserialized = PatchPlan.model_validate_json(plan.canonical_json())
+    with pytest.raises(TableStoreError, match="verified by the repair pipeline"):
+        store.apply_patch_plan(deserialized, state_root=tmp_path)
+
+    assert not (tmp_path / ".dataforge").exists()
+
+
+def test_apply_refuses_plan_for_another_relation(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    plan = store.build_patch_plan([_fix()], schema=_SCHEMA, safety_verdict="allow")
+    other = DuckDBStore(
+        database_path=store.database_path,
+        relation="other_items",
+        row_identity_columns=("id",),
+        target=store.target,
+    )
+
+    with pytest.raises(TableStoreError, match="configured DuckDB store"):
+        other.apply_patch_plan(plan, state_root=tmp_path)
+
+
+def test_apply_refuses_stale_old_value(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    table = store.read_table()
+    plan = store.build_patch_plan([_fix()], schema=_SCHEMA, safety_verdict="allow")
+    store._authorize_verified_plan(plan, table)
+    with store._connect(read_only=False) as connection:
+        connection.execute("UPDATE items SET city = ? WHERE id = ?", ["cambridge", 2])
+
+    with pytest.raises(TableStoreError, match="Preflight probe"):
+        store.apply_patch_plan(plan, state_root=tmp_path)
+
+    with store._connect(read_only=True) as connection:
+        assert [row["city"] for row in store._relation_rows(connection)] == ["boston", "cambridge"]
 
 
 class TestRevertRestoresAndVerifies:
@@ -219,22 +277,18 @@ class TestRollbackRowsChangedIsChecked:
             )
 
     def test_a_tampered_rollback_statement_is_refused(self, tmp_path: Path) -> None:
-        """Editing the journaled plan is refused -- by the snapshot's plan binding.
-
-        Asserting the refusal rather than which message produced it is deliberate: the
-        product's guarantee is "this revert does not proceed", and pinning the specific
-        gate here would make the test fail on any future reordering that is still correct.
-        """
+        """Even agreeing SQL fields must match the inverse generated for the cell."""
         store = _store(tmp_path)
         log_path, _ = _apply(tmp_path, store, _fix_row_two())
         transaction = load_transaction(log_path)
 
         assert transaction.patch_plan is not None
-        plan = dict(transaction.patch_plan)
-        plan["rollback_sql"] = ["UPDATE items SET city='bostonn' WHERE id=999"]
-        tampered = transaction.model_copy(update={"patch_plan": plan})
+        plan = PatchPlan.model_validate(transaction.patch_plan)
+        op = plan.operations[0].model_copy(update={"rollback_sql": "SELECT 1"})
+        changed = plan.model_copy(update={"operations": (op,), "rollback_sql": ("SELECT 1",)})
+        tampered = transaction.model_copy(update={"patch_plan": changed.model_dump(mode="json")})
 
-        with pytest.raises(TableStoreError):
+        with pytest.raises(TableStoreError, match="operation statements do not match"):
             store.revert_transaction(tampered, log_path=log_path)
 
         with store._connect(read_only=True) as connection:

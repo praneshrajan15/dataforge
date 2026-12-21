@@ -26,6 +26,7 @@ from dataforge.safety.disposition import evaluate_batch_disposition
 from dataforge.safety.filter import SafetyContext
 from dataforge.schema_inference import ConstraintReviewArtifact, infer_verification_schema
 from dataforge.stores.base import StoreApplyReceipt, TableStore, TableStoreError
+from dataforge.stores.duckdb import DuckDBStore
 from dataforge.stores.patch_plan import PatchPlan
 from dataforge.table import copy_table, table_to_csv_bytes
 from dataforge.transactions.log import sha256_bytes
@@ -165,6 +166,8 @@ def run_table_store_repair(
     )
     apply_receipt = None
     if mode == "apply":
+        if isinstance(store, DuckDBStore):
+            store._authorize_verified_plan(plan, table)
         apply_receipt = store.apply_patch_plan(
             plan,
             state_root=state_root,
@@ -285,6 +288,8 @@ def run_table_store_verify_and_apply(
     )
 
     if mode == "apply" and disposition.applied:
+        if isinstance(store, DuckDBStore):
+            store._authorize_verified_plan(plan, table)
         effective_state_root = (
             state_root
             if state_root is not None

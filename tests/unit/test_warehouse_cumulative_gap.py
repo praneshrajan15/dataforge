@@ -117,6 +117,7 @@ class TestCumulativeExposureGap:
 
         batch_1 = _fixes(60)
         plan_1 = store.build_patch_plan(batch_1, schema=schema, safety_verdict="allow")
+        store._authorize_verified_plan(plan_1, store.read_table())
         receipt_1 = store.apply_patch_plan(plan_1, state_root=tmp_path)
 
         exposure_after_1 = cumulative_exposure_for(tmp_path / "items")
@@ -139,6 +140,7 @@ class TestCumulativeExposureGap:
             for idx in range(50)
         ]
         plan_2 = store.build_patch_plan(batch_2, schema=schema, safety_verdict="allow")
+        store._authorize_verified_plan(plan_2, store.read_table())
         with pytest.raises(TableStoreError, match="NO_CUMULATIVE_HIGH_VOLUME_AUTO_APPLY"):
             store.apply_patch_plan(
                 plan_2,
