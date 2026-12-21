@@ -10,12 +10,12 @@ The attestation is designed so that **an independent party can verify the repair
 
 | What the verifier holds | Command | Checks executed | Strongest honest reading of `ok: true` |
 | --- | --- | --- | --- |
-| **Attestation + CSV bytes + Ed25519 public key** | `dataforge attest verify attestation.json --data repaired.csv --public-key-hex <64-hex>` | All 13 normative checks (`signature` and `data_identity` active) | The statement was signed by the holder of the key, its subject SHA-256 matches `repaired.csv` byte-for-byte, and every applied write is backed by trusted provenance or an entailed schema premise. |
+| **Attestation + CSV bytes + Ed25519 public key** | `dataforge attest verify attestation.json --data repaired.csv --pubkey trusted-key.pub` | All 13 normative checks (`signature` and `data_identity` active) | The statement was signed by the holder of the key, its subject SHA-256 matches `repaired.csv` byte-for-byte, and every applied write is backed by trusted provenance or an entailed schema premise. |
 | **Attestation + CSV bytes (unsigned)** | `dataforge attest verify attestation.json --data repaired.csv` | 12 active checks (`signature` reported as `skipped`) | The statement is internally coherent and matches `repaired.csv` byte-for-byte, but authorship is unverified because no cryptographic signature was checked. |
 | **Attestation only (no CSV bytes)** | `dataforge attest verify attestation.json` | 11 active checks (`signature` and `data_identity` reported as `skipped`) | **Internal coherence only.** The statement's vocabulary, verdicts, reversibility metadata, entailment witnesses, and authority premise are self-consistent, and it names a SHA-256 digest of a file you have not inspected. |
 
 !!! warning "`skipped` is not `passed`"
-    Both the Python reference verifier (`dataforge/attestation/__init__.py`), the browser TypeScript verifier (`playground/web/src/attestation/verify.ts`), and the clean-room Java 17 verifier (`eval/cleanroom/armD/Verify.java`) report `data_identity` and `signature` in a separate `skipped` list whenever `--data` or a DSSE signature is absent.
+    The Python CLI requires a signed DSSE envelope when `--pubkey` is supplied. Without a key, the CLI reports `signature` as `skipped`; without `--data`, it reports `data_identity` as `skipped`.
     An auditor holding only the attestation JSON must **never** summarize `ok: true` with `data_identity` skipped as "the file was verified." Without `--data`, the verifier has not seen the table bytes; it has verified only that the statement is internally coherent and claims a specific SHA-256 digest (`subject[].digest.sha256`).
 
 ---
@@ -24,7 +24,7 @@ The attestation is designed so that **an independent party can verify the repair
 
 A conforming verifier executes thirteen named checks in order:
 
-1. `signature` — If the document is a DSSE envelope, verifies the Ed25519 signature over `PAE(payloadType, payload)`. Reported as `skipped` on bare `in-toto` Statements. Short-circuits remaining checks on failure.
+1. `signature` — With a public key, the Python verifier requires a DSSE envelope and verifies the Ed25519 signature over `PAE(payloadType, payload)`. A bare Statement fails this check when a key is supplied. Without a key, the check is skipped for a bare Statement or a DSSE envelope with a readable payload. Signature failures short-circuit the remaining checks.
 2. `envelope_recognised` — `_type` equals `https://in-toto.io/Statement/v1` and `predicateType` equals `https://dataforge.dev/RepairAttestation/v1`.
 3. `version_recognised` — `predicate.attestation_version` equals `"1"`.
 4. `schema_complete` — All required top-level `subject` and `predicate` fields (`tool.name`, `tool.version`, `tool.contract_version`, `produced_at`, `mode`, `applied`, `reversible`, `source`, `post`, `authority`, `fixes`, `held`, `verdicts`, `journal`, `revert_command`, `limitations`, `verification`) are present and structurally well-typed.

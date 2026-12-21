@@ -89,6 +89,7 @@ class TestBuildProducesAVerifiableCertificate:
         )
         assert built.exit_code == 0, built.output
         assert attestation.exists()
+        assert "Pass --data" not in built.output
 
         verified = runner.invoke(
             app, ["attest", "verify", str(attestation), "--data", str(data_path), "--json"]
@@ -96,6 +97,33 @@ class TestBuildProducesAVerifiableCertificate:
         assert verified.exit_code == 0, verified.output
         report = json.loads(verified.stdout)
         assert report["ok"] is True
+        signature = next(check for check in report["checks"] if check["name"] == "signature")
+        assert signature["skipped"] is True
+        assert "authenticity was NOT established" in signature["detail"]
+
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        pub_path = tmp_path / "key.pub"
+        pub_path.write_bytes(Ed25519PrivateKey.generate().public_key().public_bytes_raw())
+        rejected = runner.invoke(
+            app,
+            [
+                "attest",
+                "verify",
+                str(attestation),
+                "--data",
+                str(data_path),
+                "--pubkey",
+                str(pub_path),
+                "--json",
+            ],
+        )
+        assert rejected.exit_code == 1, rejected.output
+        report = json.loads(rejected.stdout)
+        assert report["ok"] is False
+        assert [(c["name"], c["ok"], c["skipped"]) for c in report["checks"]] == [
+            ("signature", False, False)
+        ]
 
     def test_built_attestation_is_a_wellformed_statement(
         self, tmp_path: Path, repaired: tuple[Path, Path, Path]
