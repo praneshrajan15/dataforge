@@ -53,12 +53,14 @@ class DuckDBStore(TableStore):
             target or f"warehouse://duckdb?database={self.database_path}&relation={relation}"
         )
 
-    def _connect(self, *, read_only: bool) -> Any:
+    def _connect(self, *, read_only: bool, config: dict[str, str] | None = None) -> Any:
         try:
             import duckdb
         except ImportError as exc:
             raise TableStoreError("DuckDB table-store support requires duckdb.") from exc
-        return duckdb.connect(str(self.database_path), read_only=read_only)
+        return duckdb.connect(
+            str(self.database_path), read_only=read_only, config=dict(config or {})
+        )
 
     def read_table(self) -> TableLike:
         """Read the configured relation into the DataForge table surface."""
@@ -186,20 +188,24 @@ class DuckDBStore(TableStore):
             authoritative_columns=tuple(sorted(covered_columns)),
         )
 
-    def _relation_rows(self, connection: Any) -> list[dict[str, str]]:
+    def _relation_query(self) -> str:
         order_by = ""
         if self.row_identity_columns:
             quoted = ", ".join(quote_identifier(column) for column in self.row_identity_columns)
             order_by = f" ORDER BY {quoted}"
-        cursor = connection.execute(f"SELECT * FROM {self.relation}{order_by}")
+        return f"SELECT * FROM {self.relation}{order_by}"
+
+    @staticmethod
+    def _snapshot_row(columns: list[str], row: tuple[Any, ...]) -> dict[str, str]:
+        return {
+            column: "" if value is None else str(value)
+            for column, value in zip(columns, row, strict=True)
+        }
+
+    def _relation_rows(self, connection: Any) -> list[dict[str, str]]:
+        cursor = connection.execute(self._relation_query())
         columns = [str(item[0]) for item in cursor.description]
-        return [
-            {
-                column: "" if value is None else str(value)
-                for column, value in zip(columns, row, strict=True)
-            }
-            for row in cursor.fetchall()
-        ]
+        return [self._snapshot_row(columns, row) for row in cursor.fetchall()]
 
     def _snapshot_payload_bytes(self, rows: list[dict[str, str]], plan: PatchPlan) -> bytes:
         """Serialize a relation state in the canonical snapshot shape.

@@ -329,3 +329,36 @@ class TestRevertGoesThroughTheHelper:
         report = verify_transaction_log(txn_id, log_path=log_path)
         assert report.verdict == TransactionAuditVerdict.UNREVERTIBLE
         assert any("post-state hash" in err for err in report.errors)
+
+
+def test_audit_refuses_when_the_live_check_times_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    from dataforge.transactions.log import TransactionAuditVerdict, verify_transaction_log
+
+    def timed_out(*args: object, **kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(cmd="DuckDB audit worker", timeout=30)
+
+    store = _store(tmp_path)
+    log_path, txn_id = _apply(tmp_path, store, _fix_row_two())
+    monkeypatch.setattr(subprocess, "run", timed_out)
+
+    report = verify_transaction_log(txn_id, log_path=log_path)
+    assert report.verdict == TransactionAuditVerdict.UNREVERTIBLE
+    assert any("time limit" in err for err in report.errors)
+
+
+@pytest.mark.parametrize(("limit", "value"), [("_MAX_ROWS", 1), ("_MAX_BYTES", 8)])
+def test_audit_digest_refuses_an_incomplete_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: str, value: int
+) -> None:
+    from dataforge.stores import _duckdb_audit
+
+    store = _store(tmp_path)
+    monkeypatch.setattr(_duckdb_audit, limit, value)
+    with pytest.raises(_duckdb_audit._ResultLimitError):
+        _duckdb_audit._relation_digest(
+            store.database_path, store.relation, store.row_identity_columns
+        )

@@ -65,7 +65,6 @@
     "dataforge/stores/base.py",
     "dataforge/stores/cloud.py",
     "dataforge/stores/csv.py",
-    "dataforge/stores/duckdb.py",
     "dataforge/stores/patch_plan.py",
     "dataforge/stores/registry.py",
     "dataforge/stores/repair.py",
@@ -639,8 +638,20 @@
       "tests/regression/test_env.py"
     ]
   },
+  "dataforge/stores/_duckdb_audit.py": {
+    "direct_tests": ["tests/unit/test_duckdb_revert_integrity.py"]
+  },
+  "dataforge/stores/duckdb.py": {
+    "direct_tests": [
+      "tests/unit/test_duckdb_revert_integrity.py",
+      "tests/unit/test_future_ready_architecture.py",
+      "tests/unit/test_table_store_patch_plan.py"
+    ]
+  },
   "dataforge/transactions/log.py": {
     "direct_tests": [
+      "tests/unit/test_transaction_audit.py",
+      "tests/unit/test_duckdb_revert_integrity.py",
       "tests/unit/test_transactions.py",
       "tests/unit/test_cli_repair.py"
     ],

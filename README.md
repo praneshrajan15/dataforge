@@ -713,10 +713,21 @@ transaction journal, and can be reverted through the same `audit` and `revert`
 commands. Snowflake, BigQuery, and Databricks apply are intentionally refused
 until their conformance gates prove reversible transactions.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8e10697169e01e9070d9422f0037b3d65c84f405fbcfeb44b77832181f3a44a7 -->
+
 New transaction logs are local tamper-evident hash chains. `dataforge audit`
 verifies the chain head, event order, replayability, and revert prerequisites;
 legacy v1 logs remain replayable but are reported as unverified because they do
 not contain event hashes.
+
+Live DuckDB journal checks run in a separate read-only process with a 30-second
+timeout and a 1 GiB process memory limit. The check accepts at most 1 million rows
+and 64 MiB of canonical JSON. If it cannot verify the full result within those
+limits, audit reports `unrevertible` and journal-based revert refuses to proceed.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Week 9 SFT Warmup
 
