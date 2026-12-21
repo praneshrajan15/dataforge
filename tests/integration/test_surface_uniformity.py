@@ -296,7 +296,22 @@ _WRITE_PRIMITIVE_REGISTRY: tuple[WritePrimitive, ...] = (
         "dataforge:bench/report.py", "write_text", "metadata", "Benchmark report/README refresh."
     ),
     WritePrimitive(
-        "dataforge:cli/calibrate.py", "write_text", "metadata", "Calibration session artifact."
+        "dataforge:cli/calibrate.py", "write_text", "metadata", "Proposal spend ledger."
+    ),
+    WritePrimitive(
+        "dataforge:cli/calibrate.py",
+        "open_write",
+        "metadata",
+        "Writes a private temporary calibration session in a verified directory.",
+    ),
+    WritePrimitive(
+        "dataforge:cli/calibrate.py",
+        "os_replace",
+        "metadata",
+        "Publishes the calibration session relative to the verified directory descriptor.",
+    ),
+    WritePrimitive(
+        "dataforge:cli/calibrate.py", "unlink", "metadata", "Calibration session temp cleanup."
     ),
     WritePrimitive(
         "dataforge:cli/profile.py", "write_text", "metadata", "Inferred-constraints output."

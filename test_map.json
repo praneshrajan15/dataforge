@@ -25,7 +25,6 @@
     "dataforge/cli/approved_batch.py",
     "dataforge/cli/attest.py",
     "dataforge/cli/audit.py",
-    "dataforge/cli/calibrate.py",
     "dataforge/cli/release.py",
     "dataforge/cli/verify_apply.py",
     "dataforge/cli/watch.py",
@@ -287,6 +286,17 @@
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/cli/calibrate.py": {
+    "direct_tests": [
+      "tests/unit/test_cli_calibrate.py",
+      "tests/unit/test_calibration_session.py",
+      "tests/unit/test_calibration_scope.py",
+      "tests/unit/test_certificate_policy_gap.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_surface_uniformity.py"
     ]
   },
   "dataforge/cli/constraints.py": {

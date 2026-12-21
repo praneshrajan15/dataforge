@@ -10,6 +10,12 @@ number that means something else.
 from __future__ import annotations
 
 import json
+import os
+import secrets
+import stat
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from hashlib import sha256
 from pathlib import Path
 from typing import Annotated
@@ -23,10 +29,8 @@ from dataforge.calibration_session import (
     CalibrationSessionArtifact,
     SessionCertification,
     build_calibration_session,
-    calibration_dir_for,
     dump_calibration_session,
     label_calibration_sample,
-    load_calibration_session,
     summarize_calibration,
 )
 from dataforge.cli.common import load_schema, read_csv, resolve_cli_path
@@ -36,9 +40,82 @@ from dataforge.table import TableLike
 _console = Console(stderr=True)
 
 
-def _session_path(source_path: Path) -> Path:
-    """Return the canonical session location for a source table."""
-    return calibration_dir_for(source_path) / "session.json"
+@contextmanager
+def _open_session_dir(path: Path, *, create: bool = False) -> Iterator[int]:
+    """Walk the session path from the root without following directory links."""
+    if sys.platform != "linux":
+        raise PermissionError("Calibration session storage requires Linux.")
+    uid = os.geteuid()
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parents = path.parent.parts
+    fd = os.open(parents[0], flags)
+    try:
+        for index, name in enumerate(parents[1:], start=1):
+            # A trusted sticky ancestor (e.g. /tmp) can host a trusted child,
+            # but the source directory and both state directories must be protected.
+            allow_sticky = index < len(parents) - 3
+            try:
+                child = os.open(name, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create or index < len(parents) - 2:
+                    raise
+                with suppress(FileExistsError):
+                    os.mkdir(name, 0o700, dir_fd=fd)
+                child = os.open(name, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+            info = os.fstat(fd)
+            protected = not info.st_mode & 0o022
+            if info.st_uid not in (0, uid) or not (
+                protected or (allow_sticky and info.st_mode & stat.S_ISVTX)
+            ):
+                directory = Path(*parents[: index + 1])
+                raise PermissionError(f"Untrusted calibration session directory: {directory}")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _read_session(path: Path, *, reset: bool) -> CalibrationSessionArtifact | None:
+    try:
+        with _open_session_dir(path) as directory:
+            if reset:
+                return None
+            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            with os.fdopen(fd, encoding="utf-8") as handle:
+                info = os.fstat(handle.fileno())
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != os.geteuid()
+                    or info.st_mode & 0o022
+                    or info.st_nlink != 1
+                ):
+                    raise PermissionError(f"Untrusted calibration session file: {path}")
+                return CalibrationSessionArtifact.model_validate(json.load(handle))
+    except FileNotFoundError:
+        return None
+
+
+def _write_session(path: Path, artifact: CalibrationSessionArtifact) -> None:
+    payload = dump_calibration_session(artifact)
+    with _open_session_dir(path, create=True) as directory:
+        temporary = f".session-{secrets.token_hex(12)}.tmp"
+        fd = os.open(
+            temporary,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=directory,
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+            os.fsync(directory)
+        finally:
+            with suppress(FileNotFoundError):
+                os.unlink(temporary, dir_fd=directory)
 
 
 def _parse_labels(labels: list[str], *, flag: str = "--label") -> list[tuple[int, str, str]]:
@@ -163,8 +240,7 @@ def _propose_repairs(
         # money spent and unaccounted. Losing data is annoying; losing the audit trail
         # contradicts the project's own spend-accountability doctrine.
         if session_path is not None and proposed % checkpoint_every == 0:
-            session_path.parent.mkdir(parents=True, exist_ok=True)
-            session_path.write_text(dump_calibration_session(artifact), encoding="utf-8")
+            _write_session(session_path, artifact)
             _write_propose_receipt(client, artifact, proposed)
             _console.print(
                 f"[dim]  {proposed} proposals, ${client.cumulative_usd:.3f} (checkpointed)[/dim]"
@@ -478,6 +554,9 @@ def calibrate(
     table resembles. Labelling a few dozen randomly-sampled flagged cells measures it
     directly -- and because the calibration data *is* your table, the exchangeability
     assumption that defeats benchmark-derived guarantees is satisfied by construction.
+
+    Session storage requires Linux and a local source path with protected directories.
+    If the source is shared, copy it into a directory you control before calibrating.
     """
     resolved_path = resolve_cli_path(path)
     if label_source not in {"human", "oracle"}:
@@ -486,6 +565,18 @@ def calibrate(
             "[/bold red]"
         )
         raise typer.Exit(code=2)
+    try:
+        # A source alias must not redirect the state to another table's directory.
+        physical_path = Path(os.path.abspath(resolved_path))
+        if resolved_path.resolve() != physical_path:
+            raise PermissionError("Use the calibration source's physical path.")
+        session_path = physical_path.parent / ".dataforge" / "calibration" / "session.json"
+        artifact = _read_session(session_path, reset=reset)
+    except (OSError, ValueError, RuntimeError) as exc:
+        _console.print(f"[bold red]Could not open calibration session:[/bold red] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    resolved_path = physical_path
     parsed_schema = load_schema(schema) if schema is not None else None
     df = read_csv(resolved_path)
     issues = run_all_detectors(df, parsed_schema)
@@ -494,25 +585,15 @@ def calibrate(
         queue_counts[issue.issue_type] = queue_counts.get(issue.issue_type, 0) + 1
 
     source_sha256 = sha256(resolved_path.read_bytes()).hexdigest()
-    session_path = _session_path(resolved_path)
-
-    artifact: CalibrationSessionArtifact | None = None
-    if session_path.exists() and not reset:
-        try:
-            existing = load_calibration_session(session_path)
-        except Exception as exc:
-            _console.print(f"[bold red]Existing session is unreadable:[/bold red] {exc}")
-            raise typer.Exit(code=2) from exc
-        # Refuse to credit labels gathered on different bytes. Silently reusing them would
-        # report a measurement of one table as a measurement of another.
-        if existing.source_sha256 != source_sha256:
-            _console.print(
-                "[yellow]The existing calibration session was recorded against different "
-                "bytes of this file, so its labels cannot be applied here. Rerun with "
-                "--reset to start a fresh session.[/yellow]"
-            )
-            raise typer.Exit(code=2)
-        artifact = existing
+    # Refuse to credit labels gathered on different bytes. Silently reusing them would
+    # report a measurement of one table as a measurement of another.
+    if artifact is not None and artifact.source_sha256 != source_sha256:
+        _console.print(
+            "[yellow]The existing calibration session was recorded against different "
+            "bytes of this file, so its labels cannot be applied here. Rerun with "
+            "--reset to start a fresh session.[/yellow]"
+        )
+        raise typer.Exit(code=2)
 
     if artifact is None:
         if not issues:
@@ -572,7 +653,7 @@ def calibrate(
             artifact, proposed, spend, provider, model = _propose_repairs(
                 artifact, df, max_usd=propose_max_usd, session_path=session_path
             )
-        except ValueError as exc:
+        except (OSError, ValueError) as exc:
             _console.print(f"[bold red]Could not propose repairs:[/bold red] {exc}")
             raise typer.Exit(code=2) from exc
         _console.print(
@@ -613,8 +694,11 @@ def calibrate(
             _console.print(f"[bold red]Could not record control verdict:[/bold red] {exc}")
             raise typer.Exit(code=2) from exc
 
-    session_path.parent.mkdir(parents=True, exist_ok=True)
-    session_path.write_text(dump_calibration_session(artifact), encoding="utf-8")
+    try:
+        _write_session(session_path, artifact)
+    except OSError as exc:
+        _console.print(f"[bold red]Could not save calibration session:[/bold red] {exc}")
+        raise typer.Exit(code=2) from exc
 
     certification = None
     certification_error: str | None = None
