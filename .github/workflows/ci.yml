@@ -121,6 +121,22 @@ jobs:
           esac
           exit "$failed"
           OFFLINE
+      - name: Generate reviewable contract changes on staging
+        if: always() && matrix.area == 'contracts' && github.ref == 'refs/heads/codex/session-8-business-understanding'
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i HOME="$RUNNER_TEMP" PATH="$PWD/.venv/bin:$PATH" CI=true LANG=C.UTF-8 HF_HUB_OFFLINE=1 GRADIO_ANALYTICS_ENABLED=False bash -euo pipefail <<'GENERATE'
+          python scripts/ci/gate_population.py --emit
+          python scripts/ci/openapi_contract.py --write
+          ruff format dataforge/evidence dataforge/cli/investigate.py tests/unit/test_dispatch_evidence.py
+          git diff -- eval/results/gate_population.json specs/openapi dataforge/evidence dataforge/cli/investigate.py tests/unit/test_dispatch_evidence.py > "$HOME/contracts.patch"
+          GENERATE
+      - if: always() && matrix.area == 'contracts' && github.ref == 'refs/heads/codex/session-8-business-understanding'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: contracts-review
+          path: ${{ runner.temp }}/contracts.patch
+          retention-days: 7
       - if: always() && matrix.area == 'dependencies'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

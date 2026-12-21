@@ -179,7 +179,9 @@ def test_generate_report_uses_each_packages_checkout_version(
         _check_core_report(tmp_path / version, monkeypatch, version)
     for index in ("testpypi", "pypi"):
         assert pypi_publish_report.trusted_publish_source("dataforge_07", "0.1.7", index) is None
-        assert pypi_publish_report.trusted_publish_source("dataforge_07_mcp", "0.1.6", index) is None
+        assert (
+            pypi_publish_report.trusted_publish_source("dataforge_07_mcp", "0.1.6", index) is None
+        )
 
 
 def _check_core_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str) -> None:

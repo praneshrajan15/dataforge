@@ -87,7 +87,9 @@ def forecast(
             ]
             if matches:
                 weight = 0.5 ** (age / 4)
-                total += weight * 8 * sum(g["verified"] / g["total"] for g in matches) / len(matches)
+                total += (
+                    weight * 8 * sum(g["verified"] / g["total"] for g in matches) / len(matches)
+                )
                 mass += weight
         values.append(max(1, round(total / mass)))
     return {"rules": rules, "delivery": chance, "units": values, "episodes": len(episodes)}
