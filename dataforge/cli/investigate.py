@@ -17,6 +17,18 @@ investigate_app = typer.Typer(
 
 
 @investigate_app.command()
+def fit_pairs(comparisons: Path) -> None:
+    """Fit advisory rules from reviewed, matched synthetic gains over stopping."""
+
+    def fit() -> Record:
+        samples = decode(read(comparisons))
+        require(isinstance(samples, list) and len(samples) <= 512, "Expected up to 512 pairs.")
+        return {"version": 3, "rules": forks.fit(samples)}
+
+    _emit(fit)
+
+
+@investigate_app.command()
 def profile(target: Path, grant: Path, chains: bool = False) -> None:
     """Export a structural strategy from the active predecessor chain."""
     _emit(lambda: inquiry.profile(target, grant, whole=chains))

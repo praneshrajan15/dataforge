@@ -81,7 +81,17 @@ def pair_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
         )
 
     profile = folder / "pairs.json"
-    profile.write_bytes(encode(packet["profile"]))
+    # Parser exercise with illustrative supervisor scores. These examples do not
+    # contribute to the measured acquisition comparison.
+    comparisons = folder / "comparisons.json"
+    comparisons.write_bytes(encode([{"lookup": 2, "register": 1}] * 3))
+    learned = execute("fit", "investigate", "fit-pairs", comparisons)
+    assert learned == packet["profile"]
+    comparisons.write_bytes(encode([{"lookup": 2, "register": 1}] * 2 + [None]))
+    assert execute("censored", "investigate", "fit-pairs", comparisons)["rules"] == []
+    comparisons.write_bytes(encode([{"lookup": 1, "owner": 2}]))
+    execute("invalid", "investigate", "fit-pairs", comparisons, fail=True)
+    profile.write_bytes(encode(learned))
     lookup, register = [digest(encode(p["body"])) for p in packet["replies"]]
     outcomes = {}
     for mode in ("standard", "pairs", "unavailable"):

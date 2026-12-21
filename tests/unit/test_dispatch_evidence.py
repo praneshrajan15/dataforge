@@ -839,6 +839,16 @@ def test_chain_feedback_is_bounded_and_retires_wrong_predictions(tmp_path, monke
 def test_chain_estimates_guide_complete_sets_without_inventing_evidence():
     from dataforge.evidence import forks, strategy
 
+    # A complete register can name a missing page outside the paid inventory.
+    missing = {"needs": ["absent"], "old": "", "citations": []}
+    book = {"files": [], "catalog": {p: {"firm": True, "cost": 1} for p in "ab"}}
+    public = {"charter": {"body": book}, "materials": []}
+    pending = [missing, dict(missing, needs=["a"]), dict(missing, needs=["b"])]
+    assert forks.options(public, {"decisions": pending, "replies": {}}) == {
+        "a": "register",
+        "b": "register",
+    }
+
     assignment = {"lookup": 2, "measured": 0}
     reversal = {"lookup": 0, "measured": 3}
     rule = {"prefer": "lookup", "avoid": "measured"}

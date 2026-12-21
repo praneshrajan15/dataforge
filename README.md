@@ -10,7 +10,7 @@ can satisfy a constraint and still be wrong for the record.
 
 ## Choose a repair workflow
 
-The unpublished source candidate has an [offline operator guide](docs/operator/README.md)
+This source revision has an [offline operator guide](docs/operator/README.md)
 and a [support index](docs/operator/support.json). Check the installed revision
 and the authority for each effect before enabling writes.
 
@@ -18,6 +18,7 @@ and the authority for each effect before enabling writes.
 | --- | --- |
 | Repair a CSV under declared rules or verify a proposed edit | [Preview, apply and read back the result](docs/operator/README.md#one-repair-from-start-to-finish) |
 | Apply one reviewed set of changes through the CLI, DuckDB dispatcher or MCP | [Choose the operator and approval](docs/operator/README.md#authorize-exactly-one-kind-of-effect) |
+| Choose a final evidence request on a synthetic dispatch export | [Compare two requests under a fixed allowance](docs/operator/README.md#compare-two-final-requests) |
 | Investigate an interrupted write | [Preserve the evidence and inspect recovery state](docs/operator/README.md#when-a-write-stops) |
 | Correct a recurring report without overwriting its history | [Experimental reporting](docs/operator/README.md#recurring-reports) |
 

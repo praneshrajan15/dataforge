@@ -84,6 +84,41 @@ Neither supplies proof or permission to act. If the origin is uncertain
 or the source has changed, withhold the profile. See the
 [forecast limits](../../specs/SPEC_dispatch_evidence.md#optional-whole-chain-forecasts).
 
+### Compare two final requests
+
+Install the core wheel with the `standing` extra. Use this experimental option
+only for synthetic dispatch data. The existing planner remains the default.
+
+A steward can supply a private JSON array of reviewed comparisons. Each entry
+gives the extra verified rows over stopping after the same requests. For example,
+`{"lookup": 2, "measured": 0}` means the lookup settled two more rows and the
+measurement settled none. Record an incomplete comparison as `null`.
+
+Use separate authorized practice copies with the same visible evidence, service
+conditions, time and budget. Charge both requests and check both exports and
+their recovery. Keep the receipts separately. The fit command takes summary
+counts on trust and cannot tell whether the copies were matched. An ordinary
+receipt for a single choice cannot establish the other outcome.
+
+```bash
+dataforge investigate fit-pairs "$comparisons" > "$rules"
+dataforge investigate collect "$target" "$grant" "$sources" --pairs --profile "$rules"
+dataforge investigate verify "$target" "$grant" "$sources"
+```
+
+Use absolute paths in an isolated directory. Check that fitting succeeded and
+inspect the rules before collection. The version 3 file contains preferences,
+so keep it private and withdraw it if the underlying practice is invalidated.
+Use a new output file each time. The receiving grant must still be unused.
+You can also pass both flags to `investigate run` under standing authority.
+
+Compare the `baseline` and chosen page in the recorded step, then check which
+rows the recipient can verify. A change in ordering may help, do nothing or
+harm coverage. A late reply cannot refill a sealed allowance. Keep the receipt
+and use the same apply, status, hold and recovery instructions as above.
+See the [advice contract](../../specs/SPEC_dispatch_evidence.md#paired-final-requests)
+and [installed example](investigation.py).
+
 ## Dispatch evidence v1
 
 Use this experimental path only on synthetic files in an isolated, steward-controlled

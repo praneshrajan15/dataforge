@@ -36,7 +36,7 @@
       "id": "dispatch-inquiry-v2",
       "status": "experimental",
       "commands": ["investigate"],
-      "caller": "dataforge.evidence.inquiry with the standing extra and optional chain forecasts",
+      "caller": "dataforge.evidence.inquiry with the standing extra and optional chain forecasts or paired final requests",
       "operator": "dispatch data steward",
       "authority": "version 2 inspection allowance, exact export, signed partitions and explicit effect classes",
       "protectedState": "unresolved rows, protected inputs, inquiry allowance, receipt history and outside edits",

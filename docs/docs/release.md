@@ -18,9 +18,14 @@ separate full-vision gates until their manifests exist.
 Qualify a candidate on hosted CI using the candidate mode of both gates.
 
 ```bash
-python scripts/ci/backend_gate.py --require-optional --candidate
+python scripts/ci/backend_gate.py --require-optional --candidate --synthetic-anchor
 python -m dataforge.release.gate --candidate --json
 ```
+
+The offline candidate uses the same synthetic repair and historical artifact
+check as main CI. It does not refresh the Hospital or Flights scores. A change
+to the historical record fails this check. To remeasure those claims under
+separate data authorization, omit `--synthetic-anchor`.
 
 The optional backend-gate checks become mandatory before release: dependency
 audit, SBOM generation, and package builds must succeed. The repository threat
@@ -43,7 +48,10 @@ strict check in its `published` mode. It has no upload step.
 ## Core PyPI publication
 
 Open a pull request to run installed-wheel qualification against changes
-to the core package or publisher. For production, match the core version
+to the core package or publisher. After qualifying main, dispatch the full backend candidate check and then
+the core TestPyPI workflow with the full main commit and version. Verify
+both downloads, the fresh installation and the trusted publisher before
+promoting the same commit. For production, match the core version
 in `pyproject.toml` to the `v<version>` tag or the workflow's `version`
 input. The publisher uploads the wheel and source archive retained by the
 standard release gate after the installed-wheel verdict passes on Ubuntu

@@ -41,7 +41,10 @@ jobs:
           uv pip install -e ./packages/dataforge-evals -e ./packages/dataforge-agent-patterns -e ./packages/dataforge-dbt
           uv pip check
           python -m pip download --only-binary=:all: --require-hashes -q -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt
+          # Keep DuckDB's file format identical in the fixture compiler and receiver.
           python -m venv "$RUNNER_TEMP/compiler"
+          .venv/bin/python -m pip install --no-index --find-links "$RUNNER_TEMP/house" -q --upgrade duckdb
+          uv pip check
           "$RUNNER_TEMP/compiler/bin/pip" install --no-index --find-links "$RUNNER_TEMP/house" -q pytest duckdb 'dbt-duckdb>=1.12,<2' 'dbt-core>=1.11.17,<1.12' 'sqlparse>=0.6.1'
           sudo apt-get -o Acquire::Retries=2 update -qq
           sudo apt-get install -y -qq --no-install-recommends libreoffice-calc python3-uno >/dev/null
@@ -89,6 +92,9 @@ jobs:
             grep -qx 'status=0' scripts/ci/regression.sh
             source <(sed '/^status=0$/,$d' scripts/ci/regression.sh)
             test -n "$REPORT_TEST_DSN"
+            # Keep standard discovery and include the three independent authority
+            # cases that regression.sh also runs under the disposable database.
+            set -- "$@" -o 'python_files=test_*.py *_test.py authority_cases.py'
           fi
           "$@"
           OFFLINE
@@ -96,7 +102,7 @@ jobs:
           env -i HOME="$HOME" RUNNER_TEMP="$RUNNER_TEMP" LANG=C.UTF-8 CI=true \
             PATH="$RUNNER_TEMP/launch:$PWD/.venv/bin:$PATH" TOOLS="$PWD/.venv/bin:$PATH" \
             DATAFORGE_GATE_PYTHON="$RUNNER_TEMP/launch/probe" \
-            .venv/bin/python -u scripts/ci/backend_gate.py --require-optional --candidate
+            .venv/bin/python -u scripts/ci/backend_gate.py --require-optional --candidate --synthetic-anchor
           git diff --exit-code
           sha256sum dist/*.whl dist/*.tar.gz dist/cyclonedx-env.json > "$RUNNER_TEMP/release.sha256"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
