@@ -607,7 +607,45 @@ _MAX_DETERMINANT_UNIQUE_FRACTION = 0.9
 _MIN_FD_SUPPORT_GROUPS = 2
 
 
-def _fd_candidates(table: TableLike, columns: list[str]) -> list[ConstraintCandidate]:
+# Bound the worst case where every ordered pair produces a candidate. The pair
+# and work ceilings cover the playground's default 128 columns / 200,000 cells.
+_MAX_FD_PAIRS = 128 * 127
+_MAX_FD_PAIR_ROWS = 32_000_000
+_MAX_FD_EVIDENCE_BYTES = 32 * 1024 * 1024
+
+
+class SchemaInferenceLimitError(ValueError):
+    """Raised before mining when complete dependency inference exceeds its budget."""
+
+
+def _check_fd_budget(columns: list[str], total_rows: int) -> None:
+    width = len(columns)
+    if total_rows < 5 or width < 2:
+        return
+
+    pairs = width * (width - 1)
+    if pairs > _MAX_FD_PAIRS:
+        reason = f"{pairs:,} column pairs exceed the {_MAX_FD_PAIRS:,} pair limit"
+    elif pairs * total_rows > _MAX_FD_PAIR_ROWS:
+        reason = f"pair-row work exceeds the {_MAX_FD_PAIR_ROWS:,} limit"
+    else:
+        # The fixed ASCII text and numeric statistics in a candidate fit within
+        # 1 KiB. A name appears once as determinant and three times as dependent
+        # per counterpart. Each character can occupy up to four bytes.
+        name_bytes = 16 * (width - 1) * sum(map(len, columns))
+        if 1024 * pairs + name_bytes <= _MAX_FD_EVIDENCE_BYTES:
+            return
+        reason = f"evidence can exceed the {_MAX_FD_EVIDENCE_BYTES:,} byte limit"
+
+    raise SchemaInferenceLimitError(
+        f"Schema inference refused: {reason}. Use a table with fewer columns, "
+        "fewer rows, or shorter column names."
+    )
+
+
+def _fd_candidates(
+    table: TableLike, columns: list[str], total_rows: int
+) -> list[ConstraintCandidate]:
     """Infer single-column functional dependencies with violation tolerance.
 
     Guards against spurious FDs (constraint circularity): a near-(super)key
@@ -619,8 +657,7 @@ def _fd_candidates(table: TableLike, columns: list[str]) -> list[ConstraintCandi
     repeated evidence). The emitted evidence reports support and informativeness so
     any acceptance decision is informed, not blind. See docs/trust/constraint-circularity.md.
     """
-    total_rows = row_count(table)
-    if total_rows < 5:
+    if total_rows < 5 or len(columns) < 2:
         return []
 
     values_by_column = {column: _non_empty(column_values(table, column)) for column in columns}
@@ -735,8 +772,15 @@ def _fd_candidates(table: TableLike, columns: list[str]) -> list[ConstraintCandi
 
 
 def infer_schema(table: TableLike) -> SchemaInferenceResult:
-    """Infer reviewable schema candidates from a table-like object."""
+    """Infer reviewable schema candidates from a table-like object.
+
+    Raises:
+        SchemaInferenceLimitError: If complete dependency mining exceeds its
+            work or output budget. No partial schema is returned.
+    """
     columns = column_names(table)
+    total_rows = row_count(table)
+    _check_fd_budget(columns, total_rows)
     inferred_columns: dict[str, str] = {}
     candidates: list[ConstraintCandidate] = []
 
@@ -763,11 +807,11 @@ def infer_schema(table: TableLike) -> SchemaInferenceResult:
         if unique_candidate is not None:
             candidates.append(unique_candidate)
 
-    candidates.extend(_fd_candidates(table, columns))
+    candidates.extend(_fd_candidates(table, columns, total_rows))
     return SchemaInferenceResult(
         columns=inferred_columns,
         candidates=candidates,
-        row_count=row_count(table),
+        row_count=total_rows,
     )
 
 

@@ -63,6 +63,7 @@ from dataforge.http.problem import problem_exception_handler, problem_response
 from dataforge.observability import configure_fastapi_observability
 from dataforge.schema_inference import (
     REPAIR_SUPPORTED_CONSTRAINT_KINDS,
+    SchemaInferenceLimitError,
     build_constraint_review_artifact,
     dump_constraint_review_artifact,
     infer_schema,
@@ -2484,6 +2485,12 @@ async def _run_with_timeout(
             asyncio.to_thread(func),
             timeout=float(effective_timeout),
         )
+    except SchemaInferenceLimitError as exc:
+        raise _upload_problem(
+            status_code=413,
+            error="schema_inference_limit",
+            message=str(exc),
+        ) from exc
     except TimeoutError as exc:
         logger.warning("%s timed out after %s seconds", label, effective_timeout)
         raise _upload_problem(

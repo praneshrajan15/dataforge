@@ -20,6 +20,7 @@ from dataforge.cli.common import load_schema, read_csv, resolve_cli_path
 from dataforge.detectors import run_all_detectors
 from dataforge.detectors.base import Issue, Schema, Severity
 from dataforge.schema_inference import (
+    SchemaInferenceLimitError,
     SchemaInferenceResult,
     build_constraint_review_artifact,
     dump_constraint_review_artifact,
@@ -116,7 +117,7 @@ def profile(
     Reads the CSV, runs all detectors (type_mismatch, decimal_shift,
     fd_violation), and renders a rich-formatted table of detected issues.
 
-    Exit code 0 unless ``--fail-on`` is set and matching findings are present.
+    Exit code 1 for matching ``--fail-on`` findings, or 2 if profiling cannot complete.
     """
     resolved_path = resolve_cli_path(path)
     if not resolved_path.exists():
@@ -139,9 +140,13 @@ def profile(
             raise typer.Exit(code=2)
         parsed_schema = load_schema(resolved_schema)
 
-    # Run all detectors.
+    try:
+        schema_inference = infer_schema(df)
+    except SchemaInferenceLimitError as exc:
+        _console.print(str(exc))
+        raise typer.Exit(code=2) from exc
+
     issues = run_all_detectors(df, parsed_schema)
-    schema_inference = infer_schema(df)
     source_sha256 = sha256(resolved_path.read_bytes()).hexdigest()
     if constraints_out is not None:
         try:
