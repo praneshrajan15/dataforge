@@ -195,12 +195,22 @@ The planner looks ahead through alternative clauses and page failures,
 then reconsiders after each answer. The small search allows eight relevant
 pages, 24 groups, 32 joint alternatives and 12,000 visited states. Within
 the joint limit, different rows can reveal different governing clauses
-even when their prerequisites coincide. The projection is labeled
-`shared outcomes` when the remaining budget for search only allows
-one outcome per group. A bounded set search handles larger problems
+even when their prerequisites coincide. Beyond 32 joint alternatives,
+the `balanced clauses` approximation splits the weight of each group
+equally over its possible clauses. It still models page failures and
+requires the primary before acting on contingent register needs. The
+actual split can differ. A bounded set search handles larger problems
 or an inconclusive forecast.
-`firm_sets` and `mean_sets` estimate how many dependencies could be
-covered. Actual support depends on the released records.
+
+The planner revisits the forecast after each reply. Among rows with
+the same remaining pages and clauses, some may already cite a newly
+delivered primary. In that case the forecast gives a quarter of the
+usual weight to peers without any such citation. The projection label
+includes `with citation discount`. Missing citations need not signal a
+problem, especially across unrelated partitions. This heuristic can
+misdirect spending. Both forecasting modes use it. The `firm_sets` and
+`mean_sets` scores can be fractional. Actual support depends on the
+released records.
 
 An inquiry needs at least one affordable path to a complete decision.
 If the governing register is already determined, the planner can probe
@@ -274,8 +284,10 @@ part with one extra successful observation, round to eighths and clamp
 to 1 through 7. Require lower squared prediction error on both slices
 than assuming that every complete chain resolves its row. Pick the rule
 with the highest smaller improvement, remove covered groups and repeat
-up to four times. The challenge slice helps select the list. It is not
-an independent evaluation.
+up to four times. Ties favor shorter predicates, then more affirmative
+tests of the notice type (optional, blank, lookup or measured), then
+lexicographically larger conditions. The challenge slice helps select
+the list and cannot independently validate it.
 
 Use `dataforge investigate profile TARGET GRANT --chains` or
 `profile(target, grant, whole=True)` to export the current local list.

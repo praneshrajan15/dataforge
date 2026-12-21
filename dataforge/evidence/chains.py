@@ -219,13 +219,17 @@ def learn(episodes: list[list[Record]]) -> Record:
                 support.append([len(left), sum(left), len(right), sum(right), gain])
             if len(improvements) != 2:
                 continue
-            rank = min(improvements), -len(condition), condition
+            # When two equally short rules predict equally well, prefer
+            # what the notice requires to a proxy for the shape of storage.
+            modes = {"optional", "blank", "lookup", "measured"}
+            direct = sum(key in modes and value for key, value in condition)
+            rank = min(improvements), -len(condition), direct, condition
             if best is None or rank > best[0]:
                 best = rank, hits, units, support
         if best is None:
             break
         rank, covered, units, support = best
-        report["rules"].append({"when": dict(rank[2]), "units": units})
+        report["rules"].append({"when": dict(rank[-1]), "units": units})
         report["support"].append(support)
         remaining -= covered
     return report

@@ -786,6 +786,11 @@ def test_chain_feedback_is_bounded_and_retires_wrong_predictions(tmp_path, monke
     assert not chains.learn([episode, episode])["rules"]
     rules = chains.learn([episode] * 3)["rules"]
     assert rules == [{"when": {"optional": True}, "units": 3}]
+    proxy = [
+        dict(bad, signals={"optional": True, "register": True}),
+        dict(good, signals={"optional": False, "register": False}),
+    ]
+    assert chains.learn([proxy] * 3)["rules"] == rules
     reversal = [dict(bad, verified=3), dict(good, verified=0)]
     assert chains.learn([episode, episode, reversal])["rules"] == []
     review = chains.adapt([reversal], rules)
@@ -827,6 +832,29 @@ def test_chain_estimates_guide_complete_sets_without_inventing_evidence():
     assert selected in ("a", "b") and reason["firm_eighths"] == 8
     permit["available"] = ["a", "c", "d"]
     assert strategy.next_page(permit, packet, plan, [], 8, estimates=[8, 3, 3])[0] in ("c", "d")
+
+    # A partition can reveal different clauses for different rows. A
+    # speculative register only becomes an option after the primary.
+    permit["available"] = list(terms)
+    terms["c"]["firm"] = False
+    mixed = [{"needs": ["a"], "paths": [["b"], ["c"]]}] * 10
+    plan["decisions"] = mixed + [{"needs": ["d"]}] * 4
+    page, reason = strategy.next_page(permit, packet, plan, [], 8)
+    assert page == "a" and reason["projection"] == "balanced clauses"
+    assert reason["firm_sets"] == 5
+    assert strategy.next_page(permit, packet, plan, [], 8, estimates=[2] * 10 + [8] * 4)[0] == "d"
+
+    # Only one row has a citation to a primary just opened. Spend the
+    # remaining slot elsewhere, unless the alternative is unavailable.
+    terms["c"]["firm"] = True
+    linked = [{"needs": ["c"], "citations": [["a", 2]]}]
+    rows = linked + [{"needs": ["c"]}] * 3 + [{"needs": ["d"]}] * 2
+    plan.update(decisions=rows, replies={"a": "delivered"}, spent=1)
+    page, reason = strategy.next_page(permit, packet, plan, [], 9)
+    assert page == "d" and "citation discount" in reason["projection"]
+    permit["available"] = ["a", "c"]
+    page, reason = strategy.next_page(permit, packet, plan, [], 9)
+    assert page == "c" and reason["firm_sets"] == 1.75
 
 
 def test_inquiry_requires_readback_even_after_a_confirmed_write(tmp_path, monkeypatch):

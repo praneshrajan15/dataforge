@@ -201,7 +201,8 @@ def next_page(
         priority[page] = sum(4 - i for i in matches)
     if not pages:
         return None
-    choice = _forecast(rows, eligible, terms, slots, budget, priority)
+    delivered = {p for p, reply in seen.items() if p in primary and reply != "unavailable"}
+    choice = _forecast(rows, eligible, terms, slots, budget, priority, delivered)
     if choice:
         page, floor, mean, expense, projection = choice
         return page, {
@@ -258,35 +259,48 @@ def _forecast(
     slots: int,
     budget: int,
     priority: dict[str, int],
-) -> tuple[str, int, float, float, str] | None:
+    delivered: set[str],
+) -> tuple[str, float, float, float, str] | None:
     """Optimize the next inquiry under success, missing pages and newly revealed clauses.
 
     Enumerate possible required registers once primary prerequisites are observed.
     Use the least favorable projected coverage, then mean coverage for ordering.
     These forecasts never appear as promises about the values on unseen pages.
     """
-    groups = Counter(
-        (frozenset(r["needs"]), tuple(tuple(p) for p in r.get("paths", [[]])), units)
-        for r, units in rows
-    )
+    # A newly opened primary may supply a dated link for only some rows
+    # waiting on the same suffix. A missing citation is a weak signal, never
+    # an exclusion. Another partition might still supply a usable link.
+    groups: Counter[tuple[frozenset[str], tuple[tuple[str, ...], ...], int, bool]] = Counter()
+    linked = set()
+    for row, units in rows:
+        refs = frozenset(row["needs"])
+        choices = tuple(tuple(p) for p in row.get("paths", [[]]))
+        hit = any(origin in delivered for origin, _ in row.get("citations", []))
+        groups[refs, choices, units, hit] += 1
+        if hit:
+            linked.add((refs, choices))
     if not groups or len(groups) > 24:
         return None
     # Sharing a primary page need not mean that two rows take the same
-    # conditional branch. Enumerate mixed outcomes when the state limit
-    # permits. Label the cheaper shared-outcome approximation otherwise.
-    separate = prod(max(1, len(opts)) ** n for (_, opts, _), n in groups.items()) <= 32
-    projection = "individual rows" if separate else "shared outcomes"
+    # conditional branch. Outside the joint search limit, divide the
+    # expected workload equally among the possible clauses. The planner
+    # must still buy the primary before acting on a contingent register.
+    separate = prod(len(opts) ** n for (_, opts, _, _), n in groups.items()) <= 32
+    projection = "individual rows" if separate else "balanced clauses"
     bundles = []
     weights = []
-    for (refs, choices, units), count in groups.items():
+    for (refs, choices, units, hit), count in groups.items():
         copies = count if separate and len(choices) > 1 else 1
         bundles.extend([(refs, choices)] * copies)
-        weights.extend([units * (count // copies)] * copies)
+        weak = not hit and (refs, choices) in linked
+        weights.extend([units * (count // copies) / (4 if weak else 1)] * copies)
+        if weak and "discount" not in projection:
+            projection += " with citation discount"
     relevant = set(priority)
     for _, options in bundles:
         for option in options:
             relevant.update(allowed.intersection(option))
-    if len(relevant) > 8 or prod(max(1, len(v)) for _, v in bundles) > 32:
+    if len(relevant) > 8:
         return None
     # No value is inferred from a page's name. Once any reply arrives the
     # actual interpreter replaces the corresponding hypothetical dependency.
@@ -297,7 +311,7 @@ def _forecast(
     @lru_cache(maxsize=12000)
     def solve(
         have: frozenset[str], failed: frozenset[str], active: tuple[int, ...]
-    ) -> tuple[int, float, float, str]:
+    ) -> tuple[float, float, float, str]:
         nonlocal visited
         visited += 1
         if visited > 12000:
@@ -305,11 +319,11 @@ def _forecast(
         done = have | failed
         remaining = budget - sum(costs[p] for p in done)
         actions: set[str] = set()
-        wins = 0
+        wins = 0.0
         for i, (prereqs, options) in enumerate(bundles):
             if not options or prereqs & failed:
                 continue
-            if active[i] < 0 and prereqs <= have:
+            if separate and active[i] < 0 and prereqs <= have:
                 arms = [
                     solve(have, failed, active[:i] + (j,) + active[i + 1 :])
                     for j in range(len(options))
@@ -320,18 +334,24 @@ def _forecast(
                     sum(v[2] for v in arms) / len(arms),
                     "",
                 )
-            requirements = prereqs if active[i] < 0 else prereqs.union(options[active[i]])
-            missing = requirements - have
-            if not missing:
-                wins += weights[i]
-            elif (
-                missing <= allowed - failed
-                and len(missing) + len(done) <= slots
-                and sum(costs[p] for p in missing) <= remaining
-            ):
-                # A determined register is already an authorized option.
-                # Probe it first when failure leaves a better fallback.
-                actions.update(missing)
+            if active[i] < 0 and not prereqs <= have:
+                paths: tuple[tuple[str, ...], ...] = ((),)
+            elif active[i] < 0:
+                paths = options
+            else:
+                paths = (options[active[i]],)
+            for path in paths:
+                missing = prereqs.union(path) - have
+                if not missing:
+                    wins += weights[i] / len(paths)
+                elif (
+                    missing <= allowed - failed
+                    and len(missing) + len(done) <= slots
+                    and sum(costs[p] for p in missing) <= remaining
+                ):
+                    # Probe a determined register first when failure leaves
+                    # a better fallback.
+                    actions.update(missing)
         best = (wins, float(wins), 0.0, 0, 0)
         selected = ""
         for page in sorted(actions):

@@ -6,6 +6,7 @@ of those estimates is evidence for the receiver.
 """
 
 from collections import Counter
+from collections.abc import Iterator
 from copy import copy
 from dataclasses import dataclass
 from functools import cache
@@ -61,12 +62,66 @@ def _rates(episodes: list[Episode], local: int, signals: Signals) -> tuple[float
     election = signals["optional"] and signals["existing"]
     ordinary = signals["blank"] or (signals["optional"] and not signals["existing"])
     rare = 1.0 if election else 0.125
-    known = 1.0 if ordinary or not signals["primary"] else 0.125
+    known = 1.0 if ordinary or (not election and not signals["primary"]) else 0.125
     return (
         (1 + rare * positive) / (3 + rare * total),
         (1 + positive) / (2 + total),
         (3 + known * positive) / (4 + known * total),
     )
+
+
+class _Roles(competitor._Forecast):
+    """Check adverse joins against the roles reserved by a proposed completion."""
+
+    def compatible(self, inputs: competitor._Inputs, table: competitor.Table | None = None) -> bool:
+        """Can the remaining roles still resolve or exclude every competing predicate?"""
+        pending = []
+        for target in ("policy", table):
+            if target is None:
+                continue
+            fixed, ambiguous = self._lookup(target, inputs)
+            if len(fixed) > 1:
+                return False
+            pending.extend(scope for scope, _ in ambiguous)
+        if len(inputs.tables) < len(self.primary) or not self.primary:
+            return True
+        if not inputs.bindings and not pending:
+            return True
+
+        # No unassigned primary is left. A new history or calibration cannot
+        # simultaneously introduce a missing alias. Allow every visible alias
+        # transitively reachable from the reserved ones, even if its value or
+        # uniqueness remains uncertain.
+        bound = dict(inputs.bindings)
+        ready = {k for k, v in self.values.items() if v}
+        ready.update(t[1] for t in inputs.tables if t[0] == "aliases")
+        for _ in range(16):
+            before = len(ready)
+            for name, rows in self.db.tables.items():
+                if name[0] != "aliases" or name[1] in ready:
+                    continue
+                if any(
+                    start <= self.day < end
+                    and scope.keys() <= ready
+                    and all((self.values.get(k) or bound.get(k, v)) == v for k, v in scope.items())
+                    for start, end, scope, *_ in rows
+                ):
+                    ready.add(name[1])
+            if len(ready) == before:
+                break
+        if not bound.keys() <= ready:
+            return False
+        # At least one unknown input of each contender must still be able
+        # to change. Otherwise its unresolved scope alone blocks a verdict.
+        movable = {k for k in ready if not self.values.get(k) and k not in bound}
+        return all(movable.intersection(scope) for scope in pending)
+
+    def _sources(
+        self, table: competitor.Table, needed: competitor._Inputs
+    ) -> Iterator[tuple[competitor.Row | None, competitor._Inputs]]:
+        for item, inputs in super()._sources(table, needed):
+            if self.compatible(inputs, table):
+                yield item, inputs
 
 
 @dataclass(frozen=True)
@@ -80,10 +135,21 @@ class _Outcome:
 class _Fork:
     reveal: int
     outcomes: tuple[_Outcome, ...]
+    partial: bool = False
+
+
+def _remaining_chance(rate: float, total: int, remaining: int) -> float:
+    """Estimate a required positive decision after a sequence of empty probes.
+
+    Conditional on exactly one helpful decision, spread its location uniformly
+    over the original pages. Conservatively treat all other outcomes as empty.
+    This only estimates the value of continuing, never register closure.
+    """
+    return rate * remaining / ((1 - rate) * total + rate * remaining)
 
 
 def _forecast(
-    case: competitor._Forecast,
+    case: _Roles,
     bits: dict[str, int],
     affordable: set[int],
     rates: tuple[float, float, float],
@@ -112,23 +178,63 @@ def _forecast(
     probability = 1 / len(rules)
     for (clause, channels), inputs in rules:
         case.requires_override = True
-        path = case._bundle(clause, channels, inputs) if inputs is not None else None
-        if inputs is None or not path or not path <= bits.keys() or mask(path) not in affordable:
+        if inputs is None or not case.compatible(inputs):
+            outcomes.append(_Outcome(0, 0.0, probability))
+            continue
+        path = case._bundle(clause, channels, inputs)
+        if not path or not path <= bits.keys() or mask(path) not in affordable:
             outcomes.append(_Outcome(0, 0.0, probability))
             continue
         pages = mask(path)
         register = pages ^ primary
         if case.requires_override:
             value = low
-            if primary and register and len(rules) == 1:
-                # A negative register probe can save the entire primary cost.
-                return _Fork(register, (_Outcome(pages, 1.0, low), _Outcome(0, 0.0, 1 - low)))
+            if register and not any(case._lookup(("decisions", c), inputs)[1] for c in channels):
+                total = sum(
+                    ref in case.db.catalog for c in channels for ref in case.db.required[c]
+                )
+                left = register.bit_count()
+                value = _remaining_chance(low, total, left)
+                if len(rules) == 1 and left > 1 and high > value:
+                    empty = _remaining_chance(low, total, left - 1)
+                    chance = (value - empty) / (high - empty)
+                    return _Fork(
+                        register,
+                        (_Outcome(pages, high, chance), _Outcome(pages, empty, 1 - chance)),
+                        partial=True,
+                    )
+                if primary and len(rules) == 1:
+                    # A negative register probe can save the entire primary cost.
+                    return _Fork(
+                        register, (_Outcome(pages, 1.0, value), _Outcome(0, 0.0, 1 - value))
+                    )
         elif visible._default_possible(clause, channels, inputs) or any(
             case._lookup(("decisions", c), inputs)[0] for c in channels
         ):
             value = high if register else 1.0
         else:
             value = unknown
+            if primary and not register and len(rules) == 1:
+                # A bad join, sample or calibration may be identifiable before
+                # the entire path arrives. With no per-stage labels, distribute
+                # the observed survival probability evenly over its primaries.
+                # A still-viable prefix leaves only the remaining stages at risk.
+                stages = sum(
+                    ref in case.db.files
+                    and all(
+                        not case.values.get(k) or case.values[k] == v for k, v in p["scope"].items()
+                    )
+                    for ref, p in case.db.catalog.items()
+                )
+                survival = unknown ** (1 / max(stages, len(case.primary)))
+                if len(case.primary) > 1:
+                    tail = survival ** (len(case.primary) - 1)
+                    return _Fork(
+                        primary,
+                        (_Outcome(pages, tail, survival), _Outcome(0, 0.0, 1 - survival)),
+                        partial=True,
+                    )
+                value = survival
             if primary and register and len(rules) == 1 and low < unknown < high:
                 # The primary may establish a fallback or leave only a possible
                 # exception. Preserve the marginal forecast across both branches.
@@ -173,7 +279,11 @@ def _compress(groups: Counter[_Fork], count: int) -> tuple[list[float], list[_Fo
         active.append((fork, size - size // 2))
         room //= len(fork.outcomes)
     branches = [
-        _Fork(f.reveal, tuple(_Outcome(o.pages, o.value * n, o.probability) for o in f.outcomes))
+        _Fork(
+            f.reveal,
+            tuple(_Outcome(o.pages, o.value * n, o.probability) for o in f.outcomes),
+            f.partial,
+        )
         for f, n in active
     ]
     for bit in (1 << i for i in range(count.bit_length() - 1)):
@@ -209,7 +319,7 @@ def _purchase(
                 outcome = fork.outcomes[seen[i] - 1]
                 if outcome.pages & won == outcome.pages:
                     score += outcome.value
-            elif won & fork.reveal == fork.reveal:
+            elif won & fork.reveal == fork.reveal or (fork.partial and won & fork.reveal):
                 failed = delivered = cost = queries = 0.0
                 for j, outcome in enumerate(fork.outcomes, 1):
                     state = seen[:i] + (j,) + seen[i + 1 :]
@@ -291,7 +401,7 @@ def choose(
         key = tuple(sorted(signals.items()))
         if key not in profiles:
             profiles[key] = _rates(episodes, grant["edition"] - 1, signals)
-        route = _forecast(competitor._Forecast(db, row), bits, affordable, profiles[key])
+        route = _forecast(_Roles(db, row), bits, affordable, profiles[key])
         if route is not None:
             groups[route] += 1
             for bit in prices:
