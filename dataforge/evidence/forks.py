@@ -36,7 +36,10 @@ def fit(samples: list[dict[str, int] | None]) -> list[Record]:
     for i, sample in enumerate(samples):
         if sample is None:
             continue
-        require(len(sample) == 2 and set(sample) <= set(KINDS), "Need two different roles.")
+        require(
+            isinstance(sample, dict) and len(sample) == 2 and set(sample) <= set(KINDS),
+            "Need two different roles.",
+        )
         require(all(type(n) is int and 0 <= n <= 512 for n in sample.values()), "Invalid gain.")
         a, b = sorted(sample)
         groups.setdefault((a, b), [[], []])[int(i >= split)].append(sample[a] - sample[b])
@@ -59,7 +62,8 @@ def options(packet: Record, plan: Record) -> dict[str, str]:
         if len(row["needs"]) != 1 or row.get("paths", [[]]) != [[]]:
             continue
         page = row["needs"][0]
-        if page in plan["replies"] or not book["catalog"][page]["firm"]:
+        # The charter may name a register member outside the purchasable inventory.
+        if page in plan["replies"] or not book["catalog"].get(page, {}).get("firm"):
             continue
         if page not in book["files"]:
             kind = "register"
