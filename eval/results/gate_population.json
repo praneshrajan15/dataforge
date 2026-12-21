@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3564,
-    "node_ids_sha256": "054279782efa5bab239e85cafc49524ad14eb301d6ed72f1ddacceae9aa2d061",
+    "node_id_count": 3566,
+    "node_ids_sha256": "e39bb374cfa1600ffe03efdfb8513952640adf6bb266372c4891b16a466f0993",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1683,6 +1683,8 @@
       "tests/unit/test_dbt_integration.py::test_authoritative_schema_from_dbt_manifest_withholds_weak_kinds",
       "tests/unit/test_dbt_integration.py::test_schema_from_dbt_artifacts_loads_manifest_file",
       "tests/unit/test_dbt_integration.py::test_schema_from_dbt_manifest_maps_supported_generic_tests",
+      "tests/unit/test_dbt_integration.py::test_schema_from_dbt_manifest_rejects_empty_reference_domain[blank-rows]",
+      "tests/unit/test_dbt_integration.py::test_schema_from_dbt_manifest_rejects_empty_reference_domain[empty-table]",
       "tests/unit/test_decimal_shift.py::TestDecimalShiftEdgeCases::test_01x_shift",
       "tests/unit/test_decimal_shift.py::TestDecimalShiftEdgeCases::test_100x_shift",
       "tests/unit/test_decimal_shift.py::TestDecimalShiftEdgeCases::test_all_same_values",
