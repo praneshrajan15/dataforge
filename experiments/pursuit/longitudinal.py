@@ -10,7 +10,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from dataforge.evidence import forks
+from dataforge.evidence import forks, routes as policy
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -18,9 +18,12 @@ import contrast
 import fourth
 import judge
 import series
+import routes
 
 MODES = ("pairs", "plain", "transfer_pairs", "full", "local", "transfer", "off", "native",
          "rival", "steward", "fixed")
+CHALLENGE = ("routes", "base", "prior_only", "no_learning", "plain", "off", "defer",
+             "pairs", "full", "native", "rival", "steward", "advocate", "fixed")
 SCHEDULES = ("delivered", "outage")
 
 
@@ -62,7 +65,8 @@ def lesson(record):
     return search["lessons"], search["chains"]["observed"]
 
 
-def run(family, output, revision, number):
+def run(family, output, revision, number, compare=False):
+    modes = CHALLENGE if compare else MODES
     from review_answers import check
 
     cases = family["editions"]
@@ -75,6 +79,10 @@ def run(family, output, revision, number):
         challenge_reader(case, check)
     print("REVIEW", number, len(cases), flush=True)
     train, paired = series.practice(), contrast.practice()
+    extra = routes.practice() if compare else None
+    if extra:
+        extra["rules"] = policy.fit(extra["samples"])
+        print("ROUTES", extra["rules"], extra["spend"], flush=True)
     print("TRAIN", paired["rules"], flush=True)
     root, desk = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
     envs = [judge.render(c,i+1,root,desk) for i,c in enumerate(cases)]
@@ -91,7 +99,7 @@ def run(family, output, revision, number):
         replay.append(dict(case=case,env=env,runs=runs))
     nodes = []
     report = dict(revision=revision, number=number, family=family, envs=envs,
-                  modes=MODES, paired=paired, training=train, replay=replay,
+                  modes=modes, extra=extra, paired=paired, training=train, replay=replay,
                   files={p.name:judge.sha(p.read_bytes()) for p in
                          [*HERE.glob("*.py"),HERE.parent/"field_trial"/"native.py"]},
                   bounds=[judge.ceiling(c) for c in cases], observations=nodes)
@@ -104,7 +112,7 @@ def run(family, output, revision, number):
             for schedule in SCHEDULES:
                 ok = schedule=="delivered"
                 bound = report["bounds"][i]["delivered_bound" if ok else "failure_bound"]
-                for mode in (MODES if (number+i+int(ok))%2 else MODES[::-1]):
+                for mode in (modes if (number+i+int(ok))%2 else modes[::-1]):
                     report["current"] = [i,schedule,mode]
                     # Withhold every fifth receipt for two extra exports. Never use
                     # another entrant's feedback, even for the same acquisition.
@@ -115,6 +123,14 @@ def run(family, output, revision, number):
                     cfg = dict(mode=mode, profile=[], history=train["traces"], local=prior[-96:],
                                episodes=train["episodes"], recent=recent, pairs=paired["rules"],
                                retired=sorted(forks.retired(prior)))
+                    if extra:
+                        cfg.update(extra=extra["samples"], route_rules=extra["rules"])
+                        if mode in ("base","prior_only","no_learning"):
+                            cfg["mode"] = "routes"
+                            if mode != "prior_only":
+                                cfg["route_rules"] = []
+                            if mode != "base":
+                                cfg.update(local=[],recent=[],retired=[])
                     if mode=="transfer_pairs":
                         cfg.update(mode="pairs",local=[],recent=[],retired=[])
                     record = judge.execute(case,env,ok,cfg)
@@ -130,9 +146,9 @@ def run(family, output, revision, number):
                                 result=record, cost=cost(record))
                     nodes.append(node)
                     history.append(lesson(record))
-                    if mode=="pairs":
+                    if mode==("routes" if compare else "pairs"):
                         # An independent copy starts with exactly the same released history.
-                        removal = judge.execute(case,env,ok,dict(cfg,pairs=[]))
+                        removal = judge.execute(case,env,ok,dict(cfg,route_rules=[]) if compare else dict(cfg,pairs=[]))
                         node.update(removal=removal, removal_cost=cost(removal))
             print("EXPORT", number, i+1, len(nodes),flush=True)
         del report["current"]
@@ -144,5 +160,5 @@ def run(family, output, revision, number):
 
 
 if __name__=="__main__":
-    source,number,output,revision=sys.argv[1:]
-    run(json.loads(Path(source).read_bytes())[int(number)],Path(output),revision,int(number))
+    source,number,output,revision,*variant=sys.argv[1:]
+    run(json.loads(Path(source).read_bytes())[int(number)],Path(output),revision,int(number),variant==["routes"])

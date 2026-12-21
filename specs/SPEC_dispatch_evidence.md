@@ -358,3 +358,92 @@ across the full eligible receipt history, even after the shorter forecasting
 window turns over. Undo or supersession removes its influence. This is a
 conservative veto. A miss cannot establish what an unrequested alternative
 would have delivered. Rechecking a sealed record never buys a second request.
+
+## Experimental route forecasts
+
+On an unused partial grant, `--routes` searches affordable evidence sets
+again after each observed reply. It orders by estimated completed rows,
+then downside, then estimated edits and cost within the bounded search.
+An unread assignment can determine which register to buy. Conditional
+branches are hypothetical. The search can group large populations, divide
+mass among alternatives or fall back to bounded sets. It can miss an
+opportunity or lose to the default. Only the signed originals, current
+grant, verifier and actual reader determine what was achieved.
+
+`investigate fit-routes` takes an ordered JSON array of at most 512
+matched comparisons. Use null for a missing comparison. Each scored
+object names two distinct roles from `conditional`, `election`, `lookup`
+and `measured`. For each role give a five-integer array of additional
+verified rows, exposed rows, additional repairs, final additional verified
+rows and final additional repairs. Measure the same original obligations
+against stopping, on independent paid copies with the same continuation.
+For example, `[3,4,2,3,2]` describes three additional verified rows
+among four exposed, including two repairs at both readings. Counts are
+bounded by 512. Simple two-count arrays of verified and exposed rows are
+also accepted for single-outcome exercises. Never mix formats. Only the
+five-count mode checks agreement on both measures at both readings.
+
+The first two thirds supply the estimate. The remaining third checks the
+direction. A persistent deficit can yield a discount in eighths. A
+version 4 profile contains only `version` and `rules`. Each role occurs
+at most once, with keys `role` and `units` from 1 to 7. Use
+`--routes --profile FILE` or pass the rules as `route_rules` in Python.
+An empty list uses the experimental search without a practice discount.
+Combine neither option with other profile versions. Advice never authorizes
+inspection or a write. A sealed record replays without another purchase.
+
+The latest 96 eligible events inform delivery, separately from the latest
+16 eligible episodes of completed paths. Similar completed groups inform
+verification and changes. Censored groups do not supply negative labels.
+Check `search.routes` for the estimates and `search.steps` for actual
+charges and the alternative without learning. Record a missed release
+even if another question later succeeds.
+
+## Standing enrollment
+
+For trusted, exclusively controlled local workspaces only. The steward
+can add one `stream` object to a version 2 grant. The example below uses
+an illustrative absolute path on Ubuntu.
+
+```json
+{"policy":"/private/dispatch.json","business":"North","workflow":"Delivery",
+ "revision":1,"event":"Week01","release":15}
+```
+
+The steward supplies the policy separately, beside a durable
+`dispatch.receipts` initialized to `[]` exactly once. Use the original
+unredirected paths. Replace the illustrative root with the authorized
+issuer's trust pin. Protect both records, all snapshots, clocks and
+journals against substitution, rollback, deletion or concurrent editing.
+
+```json
+{"business":"North","workflow":"Delivery","revision":1,
+ "root":"<trusted root public key in hex>","reader":"Dispatch",
+ "columns":["bay"],"learn":true,"inspect":true,"effects":["fill","replace"],
+ "expires":120,"retain":32}
+```
+
+Business, workflow, revision, reader and root must agree. The field must
+be allowed, the grant must expire by the ceiling, and every requested
+effect must be within policy. The ordinary exact target, source, clock,
+price, inspection and per-write checks still apply. Use an increasing
+edition number and a unique event for each signed delivery. The steward
+identifies duplicates. A different filename does not renew an event.
+A new decision with its own budget needs its own event. The ledger holds
+up to 256 reservations, including interrupted, held and reversed work.
+A local lock coordinates cooperating clients only. Never replace the
+ledger to recover allowance. Escalate unexpected state to the steward.
+
+An observation is eligible only at or after its release tick, which cannot
+precede the event's as-of tick. `retain` limits the lookback in reservations
+from 0 to 256. Confirmed active edits can supply structural observations
+to a subsequent grant in the same scope. A later edit overlapping any
+edited field excludes the earlier batch as a whole. Undo removes that
+receipt from learning without refunding inspection. Withdrawal of learning
+disables reuse. Work collected with learning disabled cannot teach later
+editions. Increment the scope revision to exclude older history permanently.
+Changes to policy invalidate pending writes against the earlier policy.
+Retain records for recovery even when they fall outside the learning window.
+The profile export command refuses enrolled history. The trust boundary
+includes the operator, local filesystem and broker. This feature does not
+provide authentication of local policy files or secure erasure.

@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3564,
-    "node_ids_sha256": "054279782efa5bab239e85cafc49524ad14eb301d6ed72f1ddacceae9aa2d061",
+    "node_id_count": 3565,
+    "node_ids_sha256": "f36e6f377bc420d6aeed12226655fef499cea1c46cceeb3b67281b215f4dc3e1",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1770,6 +1770,7 @@
       "tests/unit/test_dispatch_evidence.py::test_rename_rechecks_grant_and_generic_caller_cannot_bypass",
       "tests/unit/test_dispatch_evidence.py::test_reservation_survives_restart_without_second_charge",
       "tests/unit/test_dispatch_evidence.py::test_second_derivation_and_explicit_erasure",
+      "tests/unit/test_dispatch_evidence.py::test_terminal_yield_and_revelation",
       "tests/unit/test_dispatch_evidence.py::test_unread_partition_substitution_and_disjoint_progress",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_artifact_drift_is_detected",
       "tests/unit/test_docs_truth.py::TestCheckerDetectsDivergence::test_missing_artifact_field_is_detected",

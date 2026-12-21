@@ -7,8 +7,8 @@ To check an integrated revision, open [Installed safety qualification](https://g
 ## Investigate partial dispatch evidence
 
 Install the `standing` extra on a disposable hosted Ubuntu 24.04 runner
-with Python 3.11 or 3.12. For the published core, use
-`python -m pip install "dataforge-07[standing]==0.1.5"` in a fresh environment. The [example](investigation.py) creates signed synthetic
+with Python 3.11 or 3.12. Use the matching core 0.1.6 wheel in a fresh
+environment. The new route and enrollment options require this version. The [example](investigation.py) creates signed synthetic
 materials, uses the installed CLI and checks the CSV from a separate reader.
 
 ```bash
@@ -55,6 +55,49 @@ returns reusable structural preferences from the active receipt chain.
 Supply its saved JSON with `--profile` to collect or run. A short or
 contradictory history can yield no rules. Check the profile's origin and
 withdraw stale copies. It conveys no permissions or business answers.
+
+### Carry experience to a fresh export
+
+The [installed example](investigation.py) includes two synthetic deliveries.
+On Monday the three proposed assignments yield no current decisions. On
+Tuesday the same allowance opens a map and the register it identifies. Read
+the protected serial numbers and the assigned bays from the saved file.
+A later correction switches the office. The example tests a refused duplicate,
+an intervening withdrawal of write rights and undo in reverse order.
+
+Use an unused version 2 grant and the [enrollment contract](../../specs/SPEC_dispatch_evidence.md#standing-enrollment).
+The steward prepares one private policy, its empty ledger and the signed
+materials. Issue a new event, target binding and allowance for each delivery.
+The CLI reconstructs eligible observations automatically. No exported profile
+is required. Keep a matching prior receipt and head when correcting a file.
+
+```bash
+dataforge investigate collect "$target" "$grant" "$sources" --routes
+dataforge investigate verify "$target" "$grant" "$sources"
+dataforge investigate apply "$target" "$grant" "$sources" "$digest"
+```
+
+For a delegated write under the same authority, use
+`dataforge investigate run "$target" "$grant" "$sources" --routes`.
+A sealed edition cannot be retried with a different planner. Compare
+`search.routes.episodes`, the step's `reason.without_learning`, the paid
+requests and the actual CSV. A higher forecast can still lead to fewer repairs.
+Use the default by omitting `--routes` on a new grant. Keep the enrollment
+if you still want to enforce its ceilings and track event identity.
+
+To try a separate practice profile, fit it from authorized synthetic comparisons
+and add `--profile "$rules"` alongside `--routes`. Use a new output path.
+
+```bash
+dataforge investigate fit-routes "$comparisons" > "$rules"
+```
+
+Pause the workflow before changing the policy. Disable `learn` to suppress
+automatic use of enrolled observations. Set `inspect` to false to suspend
+new inquiries and pending writes. Keep the ledger, original grants, signed
+sources, clocks and local evidence directories. Use the current transaction
+and head for separately authorized recovery. An interrupted, inconsistent or
+full ledger needs steward reconciliation before further work.
 
 ### Learn across complete investigations
 
