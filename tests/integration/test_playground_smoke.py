@@ -881,6 +881,25 @@ def test_upload_row_and_column_limits_are_enforced(client: TestClient) -> None:
     assert column_response.json()["error"] == "too_many_columns"
 
 
+@pytest.mark.integration
+def test_upload_cell_limit_is_enforced_before_dataframe_allocation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(playground_api, "MAX_UPLOAD_CELLS", 3)
+
+    def unexpected_parse(*args: object, **kwargs: object) -> None:
+        pytest.fail("pandas must not parse a CSV above the hosted cell limit")
+
+    monkeypatch.setattr(playground_api.pd, "read_csv", unexpected_parse)
+    response = client.post(
+        "/api/profile",
+        files={"file": ("short.csv", b"a,b\n001\n002\n", "text/csv")},
+    )
+    body = _assert_problem_response(response, status=413, error="too_many_cells")
+    assert body["observed_cells"] == 4
+    assert body["max_cells"] == 3
+
+
 # ---------------------------------------------------------------------------
 # Case A.4: Missing file rejected
 # ---------------------------------------------------------------------------
@@ -1231,6 +1250,15 @@ def test_repair_dry_run(client: TestClient) -> None:
     assert journal["events"] == [{"event_type": "created"}]
     for fix in body["fixes"]:
         assert "verifier_reason" in fix
+
+
+@pytest.mark.integration
+def test_repair_uses_csv_even_when_the_upload_name_has_another_suffix(client: TestClient) -> None:
+    response = client.post(
+        "/api/repair",
+        files={"file": ("hospital.jsonl", _hospital_csv_bytes(), "text/csv")},
+    )
+    assert response.status_code == 200, response.text
 
 
 @pytest.mark.integration

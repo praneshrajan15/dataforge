@@ -195,14 +195,71 @@ class TestTheCliBoundaryEnforcesIt:
         with pytest.raises(InputTooLargeError):
             read_csv(path)
 
-    def test_library_read_csv_is_deliberately_unguarded(self, tmp_path: Path) -> None:
-        """The limit is a CLI-boundary policy, not a library primitive restriction.
+    def test_internal_tables_are_not_subject_to_the_read_limit(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from dataforge.table import Table
 
-        Pinned because the distinction is a design decision rather than an oversight: the
-        engine builds frames for itself, and a hard cap inside the primitive would fire on
-        internal work the user never asked about.
-        """
-        from dataforge.table import read_csv as library_read_csv
+        monkeypatch.setenv(MAX_CELLS_ENV, "1")
+        assert Table(["a", "b"], [{"a": "1"}]).to_dict() == [{"a": "1", "b": ""}]
 
-        path = _write_csv(tmp_path / "t.csv", rows=10, columns=3)
-        assert library_read_csv(path) is not None
+
+@pytest.mark.parametrize(
+    ("filename", "payload", "expected"),
+    [
+        ("input.jsonl", '{"a":"001"}\n{"b":null}\n', {"a": "", "b": ""}),
+        ("input.csv", "a,b\r001\r002\r", {"a": "002", "b": ""}),
+    ],
+    ids=["sparse-jsonl", "short-csv-records"],
+)
+def test_public_reader_caps_padded_cells_and_preserves_missing_values(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    payload: str,
+    expected: dict[str, str],
+) -> None:
+    from dataforge.table import read_table
+
+    path = tmp_path / filename
+    path.write_bytes(payload.encode())
+    monkeypatch.setenv(MAX_CELLS_ENV, "3")
+    with pytest.raises(InputTooLargeError, match="INPUT_TOO_LARGE"):
+        read_table(path)
+    monkeypatch.setenv(MAX_CELLS_ENV, "4")
+    assert read_table(path).to_dict() == [{"a": "001", "b": ""}, expected]
+
+
+def test_jsonl_checks_the_bound_before_reading_later_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataforge.table import read_table
+
+    path = tmp_path / "input.ndjson"
+    path.write_text("{}\n{}\nnot-json\n", encoding="utf-8")
+    monkeypatch.setenv(MAX_CELLS_ENV, "1")
+    with pytest.raises(InputTooLargeError, match="INPUT_TOO_LARGE"):
+        read_table(path)
+
+
+def test_public_csv_reader_rejects_surplus_fields(tmp_path: Path) -> None:
+    from dataforge.table import read_table
+
+    path = tmp_path / "input.csv"
+    path.write_text("a,b\n001,002,003\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="more fields than the header"):
+        read_table(path)
+
+
+def test_public_reader_applies_memory_budget_without_a_cell_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataforge import limits
+    from dataforge.table import read_table
+
+    monkeypatch.delenv(MAX_CELLS_ENV, raising=False)
+    monkeypatch.setenv(MEMORY_FRACTION_ENV, "0.5")
+    monkeypatch.setattr(limits, "_available_bytes", lambda: 6 * MEASURED_BYTES_PER_CELL)
+    path = _write_csv(tmp_path / "t.csv", rows=2, columns=2)
+    with pytest.raises(InputTooLargeError, match="limit of 3 cell slots"):
+        read_table(path)

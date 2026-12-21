@@ -14,6 +14,8 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast, overload
 
+from dataforge.limits import MAX_CELLS_ENV, InputTooLargeError, dense_read_cell_limit
+
 SUPPORTED_TABLE_EXTENSIONS: tuple[str, ...] = (".csv", ".parquet", ".jsonl", ".ndjson")
 
 
@@ -219,14 +221,25 @@ class Table:
             writer.writerow({column: row.get(column, "") for column in self._columns})
 
 
+def _check_dense_shape(rows: int, columns: int, limit: int) -> None:
+    # Empty JSON objects still need one row object each; a header also takes space.
+    if max(1, rows) * max(1, columns) > limit:
+        raise InputTooLargeError(
+            f"INPUT_TOO_LARGE: reading {rows:,} row(s) x {columns:,} column(s) "
+            f"exceeds the in-memory table limit of {limit:,} cell slots. "
+            f"Split the input or adjust {MAX_CELLS_ENV} deliberately."
+        )
+
+
 def read_parquet(path: Path) -> Table:
     """Read a Parquet file as a string-preserving ``Table``."""
     import pyarrow.parquet as pq
 
     arrow_table = pq.read_table(path)  # type: ignore[no-untyped-call]
     columns = [str(name) for name in arrow_table.column_names]
-    pydict = arrow_table.to_pydict()
     num_rows = arrow_table.num_rows
+    _check_dense_shape(num_rows, len(columns), dense_read_cell_limit())
+    pydict = arrow_table.to_pydict()
     rows = (
         {col: "" if pydict[col][row_idx] is None else str(pydict[col][row_idx]) for col in columns}
         for row_idx in range(num_rows)
@@ -253,6 +266,7 @@ def read_jsonl(path: Path) -> Table:
     """Read a UTF-8 JSON Lines (``.jsonl`` / ``.ndjson``) file as a string-preserving ``Table``."""
     columns: list[str] = []
     seen_columns: set[str] = set()
+    limit = dense_read_cell_limit()
     records: list[dict[str, object]] = []
     with path.open("r", encoding="utf-8-sig") as handle:
         for line_no, raw_line in enumerate(handle, start=1):
@@ -260,18 +274,16 @@ def read_jsonl(path: Path) -> Table:
             if not stripped:
                 continue
             parsed = json.loads(stripped)
-            if not isinstance(parsed, Mapping):
+            if not isinstance(parsed, dict):
                 raise ValueError(
                     f"JSONL line {line_no} in '{path}' must be a JSON object, got {type(parsed).__name__}."
                 )
-            row_dict: dict[str, object] = {}
-            for key, val in parsed.items():
-                col_name = str(key)
+            for col_name in parsed:
                 if col_name not in seen_columns:
                     seen_columns.add(col_name)
                     columns.append(col_name)
-                row_dict[col_name] = "" if val is None else str(val)
-            records.append(row_dict)
+            _check_dense_shape(len(records) + 1, len(columns), limit)
+            records.append(parsed)
     return Table(columns, records)
 
 
@@ -298,10 +310,29 @@ def read_table(path: Path) -> Table:
         return read_parquet(Path(path))
     if suffix in {".jsonl", ".ndjson"}:
         return read_jsonl(Path(path))
+    limit = dense_read_cell_limit()
+    records: list[list[str]] = []
     with Path(path).open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        columns = list(reader.fieldnames or [])
-        return Table(columns, reader)
+        reader = csv.reader(handle)
+        columns = next(reader, [])
+        width = len(columns)
+        if width:
+            _check_dense_shape(0, width, limit)
+        for values in reader:
+            if not values:
+                continue
+            if len(values) > width:
+                raise ValueError(
+                    f"CSV record ending on line {reader.line_num} has more fields than the header."
+                )
+            _check_dense_shape(len(records) + 1, width, limit)
+            records.append(values)
+    # Preserve DictReader's empty padding and last-field wins for duplicate headers.
+    rows = (
+        {column: values[i] if i < len(values) else "" for i, column in enumerate(columns)}
+        for values in records
+    )
+    return Table(columns, rows)
 
 
 def read_csv(path: Path) -> Table:
