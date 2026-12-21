@@ -46,9 +46,22 @@ dataforge-mcp serve --transport streamable-http --host 127.0.0.1 --port 8000
 
 In the general server, select `dry_run` explicitly for previews. To allow
 their apply mode, configure an explicit allowed root and enable apply.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4d29d2617b37e4909a838476b54495797073ef0bc35f71108d700f2d61650b24 -->
+
 Review every client's tool permissions first. Even with apply disabled,
 profiling can stage files, revert can restore data and both ranking and
 agent repair can contact a model provider.
+
+General file inspections, CSV dry runs, and profile staging require POSIX
+directory descriptors and fail if secure access is unavailable. The server
+captures configured allowed roots at startup. Profile staging requires a
+staging directory writable only by the server user and publishes files with
+owner-only access. Use operator-controlled workspaces and parent directories
+for the general repair apply and journal recovery tools.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```bash
 dataforge-mcp serve --allowed-root /path/to/csv/workspace --enable-apply
