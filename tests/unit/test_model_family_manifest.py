@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+import yaml
 
 from archive.training.gigpo_advantage import (
     EpisodeRollout,
@@ -14,8 +18,10 @@ from dataforge.release.model_family import (
     FAMILY_REPORT_SCHEMA_VERSION,
     MODEL_FAMILY_SIZES,
     MODEL_FAMILY_STAGES,
+    ModelFamilyError,
     ModelFamilyManifest,
     build_hub_upload_manifest,
+    default_manifest_path,
     license_matches,
     load_model_family_manifest,
     render_stage_config,
@@ -56,6 +62,51 @@ def test_model_family_manifest_expands_complete_matrix_and_3b_license() -> None:
     assert row.hub_license == "other"
     assert row.license_name == "qwen-research"
     assert license_matches("other", "qwen-research", license_name="qwen-research")
+
+
+def _manifest_with_eval_gate(tmp_path: Path, override: object) -> Path:
+    payload = yaml.safe_load(default_manifest_path().read_text(encoding="utf-8"))
+    payload["models"][0]["eval_gate"] = override
+    path = tmp_path / "model_family.yaml"
+    path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"parse_success_min": {"target": 0.98}},
+        {"predecessor_metric": ["base_f1"]},
+        {"schema_case_error_max": True},
+        {"extra_metric": "f1"},
+    ],
+)
+def test_model_family_manifest_rejects_invalid_row_gate_before_hashing(
+    tmp_path: Path, override: object
+) -> None:
+    path = _manifest_with_eval_gate(tmp_path, override)
+
+    with pytest.raises(ModelFamilyError, match="eval_gate"):
+        load_model_family_manifest(path)
+
+
+def test_model_family_manifest_preserves_valid_row_gate_overrides(tmp_path: Path) -> None:
+    path = _manifest_with_eval_gate(
+        tmp_path,
+        {"parse_success_min": 0.98, "schema_case_error_max": 1, "predecessor_metric": None},
+    )
+
+    manifest = load_model_family_manifest(path)
+    row = manifest.entry_for(size="0.5B", stage="SFT")
+    assert row.eval_gate == {
+        "metric": "sft_f1",
+        "predecessor_metric": None,
+        "min_absolute_f1_gain": 0.0,
+        "parse_success_min": 0.98,
+        "schema_case_error_max": 1,
+    }
+    assert render_stage_config(row)["evaluation"]["parse_success_min"] == 0.98
+    assert manifest.manifest_hash != load_model_family_manifest().manifest_hash
 
 
 def test_model_family_manifest_refuses_verified_child_before_parent() -> None:
