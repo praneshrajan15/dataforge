@@ -74,6 +74,17 @@ class TestProviderErrors:
         assert fixes[0].column == "Score"
         assert fixes[0].new_value == "4.5"
 
+    @pytest.mark.parametrize("wrapper", ["{}", "```\n{}\n```", "```json\n{}\n```"])
+    def test_parse_preserves_literal_backticks(self, wrapper: str) -> None:
+        value = "Document the literal ```sample``` marker."
+        text = json.dumps([{"row": 0, "column": "Score", "new_value": value}])
+        agent = ExampleProvider(api_key="test", model="example-model")
+
+        fixes = agent._parse_fixes(wrapper.format(text))
+
+        assert len(fixes) == 1
+        assert fixes[0].new_value == value
+
     def test_post_with_backoff_wraps_http_timeout(self) -> None:
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client

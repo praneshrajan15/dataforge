@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import time
 from abc import ABC, abstractmethod
 from typing import Any, cast
@@ -18,9 +17,6 @@ import httpx
 from dataforge_evals.agents.base import AgentRunResult, AgentTask, AgentTaskInput, Fix, Usage
 
 logger = logging.getLogger(__name__)
-
-# Pattern to extract JSON from markdown code fences (common LLM output format)
-_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?\s*```", re.DOTALL)
 
 
 class ProviderError(RuntimeError):
@@ -236,7 +232,7 @@ class ChatProviderAgent(ABC):
         return text, usage
 
     def _extract_json_text(self, text: str) -> str:
-        """Extract JSON from LLM output, stripping markdown code fences if present.
+        """Strip a single outer Markdown code fence from an LLM response.
 
         Args:
             text: Raw completion text from the provider.
@@ -245,9 +241,8 @@ class ChatProviderAgent(ABC):
             Clean JSON string ready for parsing.
         """
         stripped = text.strip()
-        match = _JSON_FENCE_RE.search(stripped)
-        if match:
-            return match.group(1).strip()
+        if len(stripped) >= 6 and stripped.startswith("```") and stripped.endswith("```"):
+            return stripped[3:-3].removeprefix("json").strip()
         return stripped
 
     def _parse_fixes(self, text: str) -> list[Fix]:

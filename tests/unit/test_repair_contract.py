@@ -92,6 +92,22 @@ def test_parse_repair_action_accepts_objects_arrays_and_fences() -> None:
     assert fenced_result.action.action == "finish"
 
 
+def test_strict_repair_preserves_backticks_in_replacement_value() -> None:
+    value = "Keep the literal example ```sample``` as text."
+    payload = {
+        "action": "submit_repairs",
+        "repairs": [{"row": 0, "column": "Score", "new_value": value}],
+    }
+
+    parsed = validate_repair_action_json_schema_payload(
+        payload, allowed_columns=["Score"], valid_rows=[0]
+    )
+
+    assert parsed.ok
+    assert parsed.action is not None
+    assert parsed.action.repairs[0].new_value == value
+
+
 def test_parse_repair_action_v2_enforces_columns_rows_and_explicit_action() -> None:
     missing_action = parse_repair_action(
         '{"repairs":[{"row":0,"column":"Score","new_value":"4.5"}]}',

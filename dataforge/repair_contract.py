@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal, Protocol
@@ -39,8 +38,6 @@ SYSTEM_PROMPT_V3 = (
     "wrappers, or extra keys."
 )
 SYSTEM_PROMPT = SYSTEM_PROMPT_V2
-
-_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?\s*```", re.DOTALL)
 
 
 class RepairLike(Protocol):
@@ -404,24 +401,17 @@ def render_repair_messages(
     return messages
 
 
-def _strip_fence(text: str) -> str:
-    """Strip a single markdown JSON fence if the model returned one."""
-    stripped = text.strip()
-    match = _JSON_FENCE_RE.search(stripped)
-    return match.group(1).strip() if match else stripped
-
-
 def extract_json_payload(text: str) -> object:
     """Extract the first complete JSON object or array from model text."""
-    clean_text = _strip_fence(text)
+    # Scan for JSON starts directly so fence markers inside strings remain data.
     decoder = json.JSONDecoder()
     saw_start = False
-    for offset, char in enumerate(clean_text):
+    for offset, char in enumerate(text):
         if char not in "[{":
             continue
         saw_start = True
         try:
-            payload, _end = decoder.raw_decode(clean_text[offset:])
+            payload, _end = decoder.raw_decode(text, idx=offset)
         except json.JSONDecodeError:
             continue
         if isinstance(payload, dict | list):
