@@ -238,7 +238,8 @@ def reverify_certificate(
 
     Beyond the hash/structural checks of ``verify_certificate``, this reconstructs
     the applied fixes from the certificate and re-runs the REAL verifier on the
-    repaired data -- per fix, mirroring the engine's guard selection (an LLM value
+    repaired data after binding every replacement to its delivered cell. The
+    re-check mirrors the engine's guard selection per fix (an LLM value
     with no authoritative schema is re-checked by the advisory inferred guard;
     deterministic and authoritative-schema fixes are checked against the schema).
     It also confirms the recorded ``verification_strength`` labels are truthful.
@@ -281,14 +282,21 @@ def reverify_certificate(
         c for c in base.checks if c.name != "auto_apply_is_proven_deterministic"
     ]
 
-    applied_raw = receipt.get("applied_fixes")
-    applied: list[Mapping[str, object]] = (
-        [f for f in applied_raw if isinstance(f, Mapping)]
-        if isinstance(applied_raw, Sequence) and not isinstance(applied_raw, str | bytes)
-        else []
-    )
-    if not applied:
-        checks.append(_check("reverify_applied_fixes", True, "no applied fixes to re-verify"))
+    applied_raw = receipt.get("applied_fixes", ())
+    if not isinstance(applied_raw, Sequence) or isinstance(applied_raw, str | bytes):
+        checks.append(_check("reverify_applied_fixes", False, "applied_fixes must be a sequence"))
+        return CertificateVerification(ok=False, checks=checks)
+    if not applied_raw:
+        applied = bool(receipt.get("applied"))
+        checks.append(
+            _check(
+                "reverify_applied_fixes",
+                not applied,
+                "applied receipt has no recorded fixes"
+                if applied
+                else "no applied fixes to re-verify",
+            )
+        )
         return CertificateVerification(ok=all(c.ok for c in checks), checks=checks)
 
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -304,6 +312,43 @@ def reverify_certificate(
             )
         )
 
+        # Proposal verifiers stage the replacement. Bind every replacement first
+        # so staging cannot change the delivered table, even for duplicate targets.
+        bound_fixes: list[tuple[Mapping[str, object], int, str, str]] = []
+        columns = set(post_df.columns)
+        for index, fix in enumerate(applied_raw):
+            if not isinstance(fix, Mapping):
+                detail = f"applied fix {index} must be an object"
+                break
+            row, column, replacement = fix.get("row"), fix.get("column"), fix.get("new_value")
+            if (
+                not isinstance(row, int)
+                or isinstance(row, bool)
+                or row not in post_df.index
+                or not isinstance(column, str)
+                or column not in columns
+                or not isinstance(replacement, str)
+            ):
+                detail = f"applied fix {index} has an invalid target or replacement"
+                break
+            delivered = post_df.cell(row, column)
+            if replacement != delivered:
+                detail = f"applied fix {index} replacement does not match the delivered cell"
+                break
+            bound_fixes.append((fix, row, column, delivered))
+        else:
+            detail = ""
+
+        checks.append(
+            _check(
+                "reverify_applied_fixes",
+                not detail,
+                detail or "all replacements match delivered cells",
+            )
+        )
+        if detail:
+            return CertificateVerification(ok=False, checks=checks)
+
         verification_schema = infer_verification_schema(post_df) if schema is None else None
         verifier = SMTVerifier()
         constraints_ok = True
@@ -312,10 +357,7 @@ def reverify_certificate(
         cross_checked = schema is not None
         detail_parts: list[str] = []
         agreement_details: list[str] = []
-        for fix in applied:
-            row = int(fix["row"])  # type: ignore[call-overload]
-            column = str(fix["column"])
-            new_value = str(fix["new_value"])
+        for fix, row, column, new_value in bound_fixes:
             old_value = str(fix.get("old_value", ""))
             provenance = str(fix.get("provenance", "deterministic"))
             strength = fix.get("verification_strength")
