@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import typer
 
-from dataforge.cli.common import load_schema, schema_from_mapping
+from dataforge.cli.common import load_schema, load_schema_mapping, schema_from_mapping
 
 
 class TestLoadSchema:
@@ -34,6 +34,35 @@ class TestLoadSchema:
 
         with pytest.raises(typer.BadParameter, match="Could not read schema file"):
             load_schema(missing_path)
+
+    @pytest.mark.parametrize(
+        ("source", "feature"),
+        [
+            ("kind: &kind str\ncolumns: {code: *kind}\n", "aliases"),
+            ("columns: {<<: {code: str}}\n", "merge keys"),
+            ("columns: {!!merge inherit: {code: str}}\n", "merge keys"),
+        ],
+    )
+    def test_schema_readers_reject_aliases_and_merges(
+        self, tmp_path: Path, source: str, feature: str
+    ) -> None:
+        schema_path = tmp_path / "schema.yaml"
+        schema_path.write_text(source, encoding="utf-8")
+
+        with pytest.raises(typer.BadParameter, match=feature):
+            load_schema(schema_path)
+        assert load_schema_mapping(schema_path) is None
+
+    @pytest.mark.parametrize(
+        "source",
+        ['columns: {"<<": str}\n', '{"columns": {"<<": "str"}}'],
+    )
+    def test_schema_readers_accept_literal_merge_key(self, tmp_path: Path, source: str) -> None:
+        schema_path = tmp_path / "schema.yaml"
+        schema_path.write_text(source, encoding="utf-8")
+
+        assert load_schema(schema_path).columns == {"<<": "str"}
+        assert load_schema_mapping(schema_path) == {"columns": {"<<": "str"}}
 
     def test_non_mapping_fd_entries_are_skipped(self, tmp_path: Path) -> None:
         schema_path = tmp_path / "schema.yaml"
