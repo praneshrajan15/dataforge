@@ -78,8 +78,19 @@ snapshots, and the changelog in the same change.
 
 ## PyPI And TestPyPI Evidence
 
-The release report records core, MCP and dbt at `0.1.2`, and evals
-and agent patterns at `0.1.0`.
+The publication report records [core 0.1.5](https://pypi.org/project/dataforge-07/0.1.5/).
+Its companion evidence covers the prior MCP and dbt 0.1.2 and evals and
+agent patterns 0.1.0 releases. Only the core package shipped in this release.
+The source tree includes a newer MCP candidate, so the all-package
+`published` check remains distinct from core verification.
+
+To collect a core-only update, run **Release smoke** with
+`collect-core-report`. Supply the successful TestPyPI and PyPI run numbers
+in that order, separated by a comma. The job requires both on the tag's
+commit, repeats installed approval and CLI checks in separate environments,
+and regenerates the report using the previously recorded companion editions.
+Inspect all three files in the resulting `core-publication` artifact before
+updating `docs/evidence/pypi/`. Preserve the prior report under its version.
 
 `docs/evidence/pypi/publish_report.json` records the generated
 `dataforge_pypi_publish_report_v2` for `dataforge_07`,
@@ -88,6 +99,7 @@ and agent patterns at `0.1.0`.
 
 The archived `publish_report-0.1.0.json` records the original full-vision
 release. `publish_report-0.1.1.json` records the write-safety release.
+`publish_report-0.1.2.json` preserves the previous multi-package report.
 
 Required evidence for each package:
 
@@ -146,6 +158,9 @@ Verify each edition against its pinned GitHub repository, workflow and ref.
 The 0.1.0 attestations identify `Aegis15/dataforge`. Core, MCP and dbt 0.1.1
 and core, MCP and dbt 0.1.2 identify `praneshrajan15/dataforge`.
 The dbt 0.1.2 attestations identify the main branch.
+Core 0.1.5 requires the [TestPyPI workflow](https://github.com/praneshrajan15/dataforge/actions/runs/50768602391)
+on main and the [production publisher](https://github.com/praneshrajan15/dataforge/actions/runs/50769452507)
+on the v0.1.5 tag. Compare each download to the digest from its own build.
 
 Design-partner manifests must point at sanitized evidence notes and separate
 consent JSON records. The evidence note records task outcome, timing, trust
