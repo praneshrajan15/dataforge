@@ -235,7 +235,10 @@ def build(
             exists=True,
             dir_okay=False,
             readable=True,
-            help="Schema JSON to embed in full. Required for any fix proven only by schema.",
+            help=(
+                "Schema JSON or YAML to embed in full. YAML aliases and merge keys are "
+                "not supported. Required for any fix proven only by schema."
+            ),
         ),
     ] = None,
     journal_head: Annotated[
@@ -284,10 +287,7 @@ def build(
     constraint_payload: Mapping[str, Any] | None = None
     authority_schema: Schema | None = None
     if constraints is not None:
-        # Loaded through the same reviewed loaders `--schema` uses, rather than `json.loads`. YAML is
-        # a superset of JSON, so every file that worked before still works, and a plain `.yaml`
-        # schema now works too -- which matters because the premise this must publish is the one the
-        # repair actually ran against, and that file is YAML on every documented path.
+        # Use the same schema loader as repair so both commands accept the same file syntax.
         loaded = load_schema_mapping(constraints)
         if loaded is None:
             raise typer.BadParameter(f"{constraints} does not contain a schema object")
