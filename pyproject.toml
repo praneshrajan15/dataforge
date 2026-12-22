@@ -225,7 +225,7 @@ dataforge = [
 [tool.uv]
 constraint-dependencies = [
     "filelock>=4.3", "dnspython>=2.9.2", "opentelemetry-api>=1.45.2",
-    "pillow>=13", "joserfc>=1.7.6", "certifi>=2026.10.18", "setuptools>=84.1",
+    "docutils>=0.23.2", "pillow>=13", "joserfc>=1.7.6", "certifi>=2026.10.18", "setuptools>=84.1",
     "fastmcp>=3.4.10", "brotli>=1.2.1", "werkzeug>=3.1.9",
     "multidict>=6.9.1", "fsspec>=2026.6", "anyio>=4.14.2",
 ]
@@ -345,3 +345,6 @@ exclude_lines = [
     "raise NotImplementedError",
     "if TYPE_CHECKING:",
 ]
+
+[tool.uv.sources]
+pillow = { url = "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz" }

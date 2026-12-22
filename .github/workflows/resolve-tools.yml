@@ -27,14 +27,11 @@ jobs:
           curl --fail --location --silent --show-error "$url" -o "$RUNNER_TEMP/upstream.tar.gz"
           sha256sum "$RUNNER_TEMP/upstream.tar.gz"
           tar -xOf "$RUNNER_TEMP/upstream.tar.gz" Pillow-f1d7ae17507a9131ee5f7599dd045a6ef4d40e08/src/_imagingmath.c | sha256sum
-          sed -i 's/"pillow>=13",/"docutils>=0.23.2", "pillow>=13",/' pyproject.toml
-          printf '\n[tool.uv.sources]\npillow = { url = "%s" }\n' "$url" >> pyproject.toml
-          uv lock --upgrade-package docutils
-          grep -A3 '^name = "pillow"$' uv.lock
-          grep -q "source = { url = \"$url\"" uv.lock
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libjpeg-dev zlib1g-dev
           uv lock --check
           uv venv
-          uv pip install "pillow @ $url"
+          uv pip install "pillow @ $url#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05"
           .venv/bin/python -I - <<'PY'
           import json
           from importlib.metadata import distribution
@@ -42,6 +39,8 @@ jobs:
           dist = distribution('pillow')
           print(dist.version, json.loads(dist.read_text("direct_url.json")))
           PY
+          python -m pip install "pillow @ $url#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05"
+          python -I -c 'from PIL import ImageMath;from importlib.metadata import distribution;print(distribution("pillow").read_text("direct_url.json"))'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
