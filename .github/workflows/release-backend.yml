@@ -38,10 +38,13 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends libjpeg-dev zlib1g-dev
           python -m pip install uv==0.14.0
           uv lock --check
+          python -I scripts/ci/dependency_inventory.py --requirement
           uv sync --locked --extra dev --extra reports --extra standing --extra playground
           uv pip install -e "./dataforge-mcp[dev]" -e ./packages/reporting-engine -r docs/requirements.txt -r playground/api/requirements.txt
           uv pip install -e ./packages/dataforge-evals -e ./packages/dataforge-agent-patterns -e ./packages/dataforge-dbt
           uv pip check
+          .venv/bin/python -I scripts/ci/dependency_inventory.py --check-locked
+          .venv/bin/python -I scripts/ci/dependency_inventory.py --audit-source
           python -m pip download --only-binary=:all: --require-hashes -q -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt
           # Keep DuckDB's file format identical in the fixture compiler and receiver.
           python -m venv "$RUNNER_TEMP/compiler"
