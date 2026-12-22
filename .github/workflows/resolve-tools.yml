@@ -1,0 +1,53 @@
+name: Check patched optional tooling
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths: [.github/workflows/resolve-tools.yml]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check the upstream source archive and scoped resolver
+        run: |
+          python -m pip install uv==0.14.0
+          url='https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz'
+          curl --fail --location --silent --show-error "$url" -o "$RUNNER_TEMP/upstream.tar.gz"
+          sha256sum "$RUNNER_TEMP/upstream.tar.gz"
+          tar -xOf "$RUNNER_TEMP/upstream.tar.gz" Pillow-f1d7ae17507a9131ee5f7599dd045a6ef4d40e08/src/_imagingmath.c | sha256sum
+          sed -i 's/"pillow>=13",/"docutils>=0.23.2", "pillow>=13",/' pyproject.toml
+          printf '\n[tool.uv.sources]\npillow = { url = "%s" }\n' "$url" >> pyproject.toml
+          uv lock --upgrade-package docutils
+          grep -A3 '^name = "pillow"$' uv.lock
+          grep -q "source = { url = \"$url\"" uv.lock
+          uv lock --check
+          uv venv
+          uv pip install "pillow @ $url"
+          .venv/bin/python -I - <<'PY'
+          import json
+          from importlib.metadata import distribution
+          from PIL import ImageMath
+          dist = distribution('pillow')
+          print(dist.version, json.loads(dist.read_text("direct_url.json")))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tool-resolution-${{ matrix.python }}
+          path: |
+            uv.lock
+            pyproject.toml
+          if-no-files-found: error
+          retention-days: 7
