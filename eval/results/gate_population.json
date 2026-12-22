@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3565,
-    "node_ids_sha256": "f36e6f377bc420d6aeed12226655fef499cea1c46cceeb3b67281b215f4dc3e1",
+    "node_id_count": 3567,
+    "node_ids_sha256": "22476b819031b5528d100934d4c793f48cfa0ba4dd645baa19a70b516e9967da",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -3161,6 +3161,8 @@
       "tests/unit/test_snapshot_recoverable_gate.py::TestSnapshotRecoverableGate::test_a_snapshot_of_different_content_is_refused",
       "tests/unit/test_snapshot_recoverable_gate.py::TestSnapshotRecoverableGate::test_a_truncated_snapshot_is_refused",
       "tests/unit/test_snapshot_recoverable_gate.py::TestSnapshotRecoverableGate::test_an_unrecorded_snapshot_path_is_refused",
+      "tests/unit/test_source_inventory.py::test_exact_archive_and_install",
+      "tests/unit/test_source_inventory.py::test_source_findings_are_never_filtered",
       "tests/unit/test_spec_correspondence.py::TestItCatchesTheDefectsThatWereReal::test_a_check_implemented_but_not_specified",
       "tests/unit/test_spec_correspondence.py::TestItCatchesTheDefectsThatWereReal::test_a_check_specified_but_never_implemented",
       "tests/unit/test_spec_correspondence.py::TestItCatchesTheDefectsThatWereReal::test_a_check_with_no_failure_vector",
