@@ -58,6 +58,19 @@ def _schema_text(value: object, field: str) -> str:
     return value
 
 
+def _schema_column_type(value: object) -> str:
+    """Read a declared column type from a string or a nested `{type: ...}` mapping.
+
+    Existing decision-table fixtures declare `age: {type: integer}`. Lists and other
+    containers remain rejected so a schema cannot smuggle a non-scalar type payload.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict) and set(value) <= {"type"} and isinstance(value.get("type"), str):
+        return value["type"]
+    raise typer.BadParameter("Schema column type must be a string.")
+
+
 def _accepted_value_text(value: object) -> str:
     # YAML resolves unquoted values such as numbers, booleans and dates. Keep
     # their existing text representation, but never stringify containers.
@@ -89,7 +102,7 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
     raw_columns = mapping.get("columns", {})
     if isinstance(raw_columns, dict):
         columns = {
-            _schema_text(key, "column name"): _schema_text(value, "column type")
+            _schema_text(key, "column name"): _schema_column_type(value)
             for key, value in raw_columns.items()
         }
 

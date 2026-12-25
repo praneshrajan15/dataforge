@@ -44,6 +44,11 @@ def test_schema_file_readers_reject_unsupported_yaml(
     assert load_schema_mapping(path) is None
 
 
+def test_schema_accepts_nested_column_type_mapping() -> None:
+    schema = schema_from_mapping({"columns": {"id": "string", "age": {"type": "integer"}}})
+    assert schema.columns == {"id": "string", "age": "integer"}
+
+
 def test_schema_file_readers_accept_json_and_scalar_accepted_values(tmp_path: Path) -> None:
     path = tmp_path / "schema.json"
     raw = '{"columns":{"status":"str"},"accepted_values":{"status":["active",1,true]}}'
