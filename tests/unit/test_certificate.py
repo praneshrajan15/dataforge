@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 from dataforge.calibration import AbstentionPolicy
 from dataforge.certificate import reverify_certificate, verify_certificate
@@ -384,40 +387,63 @@ def test_reverify_catches_a_lying_strength_label() -> None:
     )
 
 
-def test_reverify_cross_checks_with_diverse_verifier_on_authoritative_schema() -> None:
+@pytest.mark.parametrize(
+    ("fix_entries", "expected_ok"),
+    [
+        pytest.param([{}], True, id="exact-match"),
+        pytest.param([{"new_value": "51"}], False, id="different-cell-text"),
+        pytest.param([{}, {"new_value": "51"}], False, id="conflicting-duplicate"),
+        pytest.param([{"row": True}], False, id="boolean-row"),
+        pytest.param([{"row": -1}], False, id="negative-row"),
+        pytest.param([{"column": "missing"}], False, id="unknown-column"),
+        pytest.param([{"new_value": 50}], False, id="non-string-replacement"),
+        pytest.param([{}, None], False, id="malformed-entry"),
+        pytest.param([], False, id="empty-applied-list"),
+    ],
+)
+def test_reverify_cross_checks_with_diverse_verifier_on_authoritative_schema(
+    fix_entries: list[dict[str, object] | None], expected_ok: bool
+) -> None:
     # With an authoritative schema, reverify re-derives ACCEPT using TWO
     # independently-written checkers (SMT + Direct) and records their agreement.
     from dataforge.verifier.schema import DomainBound, Schema
 
+    data = b"amount\n50\n20\n30\n"
+    fix: dict[str, object] = {
+        "row": 0,
+        "column": "amount",
+        "old_value": "500",
+        "new_value": "50",
+        "detector_id": "decimal_shift",
+        "provenance": "deterministic",
+        "verification_strength": "proven",
+    }
     receipt = {
         "schema_version": "repair_receipt_v1",
         "applied": True,
         "reversible": True,
         "source_path": "x.csv",
         "source_sha256": "a" * 64,
-        "post_sha256": "b" * 64,
+        "post_sha256": sha256(data).hexdigest(),
+        "revert_command": "dataforge revert txn-x",
         "txn_id": "txn-x",
         "verifier_verdict": "accept",
         "safety_verdict": "allow",
         "candidate_provenance": ["deterministic"],
-        "applied_fixes": [
-            {
-                "row": 0,
-                "column": "amount",
-                "old_value": "500",
-                "new_value": "50",
-                "detector_id": "decimal_shift",
-                "provenance": "deterministic",
-                "verification_strength": "proven",
-            }
-        ],
+        "applied_fixes": [fix | entry if entry is not None else None for entry in fix_entries],
     }
     schema = Schema(
         columns={"amount": "int"},
         domain_bounds=(DomainBound(column="amount", min_value=0.0, max_value=100.0),),
     )
-    verification = reverify_certificate(receipt, data_bytes=b"amount\n50\n20\n30\n", schema=schema)
+    verification = reverify_certificate(receipt, data_bytes=data, schema=schema)
     names = {c.name: c.ok for c in verification.checks}
+    assert names["data_identity"] is True
+    assert verification.ok is expected_ok, [c for c in verification.checks if not c.ok]
+    if not expected_ok:
+        assert names["reverify_applied_fixes"] is False
+        assert "reverify_constraints_accept" not in names
+        return
     assert names["reverify_constraints_accept"] is True
     assert names["reverify_independent_agreement"] is True
 
