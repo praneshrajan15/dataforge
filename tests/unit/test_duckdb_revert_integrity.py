@@ -404,9 +404,7 @@ def test_audit_worker_entry_point_prints_the_relation_digest(
         _duckdb_audit.sys,
         "stdin",
         io.StringIO(
-            json.dumps(
-                [str(store.database_path), store.relation, list(store.row_identity_columns)]
-            )
+            json.dumps([str(store.database_path), store.relation, list(store.row_identity_columns)])
         ),
     )
     assert _duckdb_audit._main() == 0
@@ -426,9 +424,7 @@ def test_audit_worker_entry_point_reports_a_result_limit(
         _duckdb_audit.sys,
         "stdin",
         io.StringIO(
-            json.dumps(
-                [str(store.database_path), store.relation, list(store.row_identity_columns)]
-            )
+            json.dumps([str(store.database_path), store.relation, list(store.row_identity_columns)])
         ),
     )
     assert _duckdb_audit._main() == 2
