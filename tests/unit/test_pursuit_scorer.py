@@ -141,7 +141,9 @@ def test_altered_answer_and_protected_change_fail_the_reader():
         )
     with pytest.raises(AssertionError):
         _inspect(
-            REPAIRED, b"k,v,p\nA,y,008\n", {"key": "A", "old": "y", "new": "y", "action": "preserve"}
+            REPAIRED,
+            b"k,v,p\nA,y,008\n",
+            {"key": "A", "old": "y", "new": "y", "action": "preserve"},
         )
 
 
