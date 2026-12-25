@@ -121,8 +121,12 @@ def schema_from_dbt_manifest(
     - ``not_null`` -> ``Schema.not_null_columns``   -- enforced
     - ``unique`` -> ``Schema.unique_columns``       -- enforced
     - ``accepted_values`` -> ``Schema.accepted_values`` -- enforced
-    - ``relationships`` -> ``Schema.relationships`` -- **mapped but NOT enforceable**, and
-      therefore conferring no write authority. See the module docstring.
+    - ``relationships`` -> ``Schema.relationships`` -- confers no write authority on its own.
+      Supplying a matching reference table adds an enforced ``AcceptedValues`` rule.
+
+    Raises:
+        ValueError: The authority mode is unsupported or a supplied relationship reference
+            lacks the referenced column or has no usable keys.
     """
     target_model = _resolve_target_model(manifest, model_name, model_unique_id)
     nodes = _mapping(manifest.get("nodes"))

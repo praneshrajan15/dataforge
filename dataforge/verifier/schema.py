@@ -179,6 +179,9 @@ def resolve_schema_relationships(
     relationship is compiled into an enforceable :class:`AcceptedValues` domain over the
     referenced column's distinct values, checked by both ``SMTVerifier`` and
     ``DirectVerifier`` and projected into ``dataforge.premise/v1``.
+
+    Raises:
+        ValueError: A supplied reference lacks the referenced column or has no usable keys.
     """
     if not reference_tables or not schema.relationships:
         return schema
@@ -189,7 +192,12 @@ def resolve_schema_relationships(
         if ref_source is None:
             continue
         allowed = _extract_reference_column_domain(ref_source, rel.reference_column)
-        if allowed and (rel.column, allowed) not in existing_pairs:
+        if not allowed:
+            raise ValueError(
+                f"Reference {rel.reference!r} column {rel.reference_column!r} "
+                f"has no usable keys for relationship on {rel.column!r}."
+            )
+        if (rel.column, allowed) not in existing_pairs:
             accepted.append(AcceptedValues(column=rel.column, values=allowed))
             existing_pairs.add((rel.column, allowed))
     if len(accepted) == len(schema.accepted_values):

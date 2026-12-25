@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from dataforge import schema_from_dbt_artifacts, schema_from_dbt_manifest
+from dataforge.table import Table
 
 
 def _manifest() -> dict[str, object]:
@@ -80,6 +83,20 @@ def test_schema_from_dbt_manifest_maps_supported_generic_tests() -> None:
     assert schema.relationships[0].column == "customer_id"
     assert schema.relationships[0].reference == "ref('customers')"
     assert schema.relationships[0].reference_column == "id"
+
+
+@pytest.mark.parametrize(
+    "customers",
+    [Table(["id"], []), [{"id": "  "}, {"id": ""}]],
+    ids=["empty-table", "blank-rows"],
+)
+def test_schema_from_dbt_manifest_rejects_empty_reference_domain(
+    customers: Table | list[dict[str, str]],
+) -> None:
+    with pytest.raises(ValueError, match=r"ref\('customers'\).*'id'.*no usable keys"):
+        schema_from_dbt_manifest(
+            _manifest(), model_name="orders", reference_tables={"customers": customers}
+        )
 
 
 def test_schema_from_dbt_artifacts_loads_manifest_file(tmp_path: Path) -> None:
