@@ -1,6 +1,26 @@
 # Changelog
 
-## Source candidate — unreleased
+## Core 0.1.6
+
+- Add optional terminal-yield planning for partial dispatch evidence. Opt in
+  with `--routes`. Standing enrollment can carry eligible receipts to a later
+  export. The default selector, signed-input checks and recovery stay in force.
+- Keep `--routes` experimental. A higher forecast can still leave more rows
+  unresolved. This release makes no comparative superiority claim.
+- Check the installed CLI against signed originals, reopen the recipient CSV
+  and verify recovery. Synthetic action counts do not establish labor minutes.
+
+## Core 0.1.5
+
+- Add experimental paired advice for the last affordable request in a synthetic
+  dispatch investigation. Fit reviewed comparisons with `investigate fit-pairs`
+  and opt in with `--pairs --profile`. Current defaults and grants stay in force.
+  [Scope and limitations](docs/operator/README.md#compare-two-final-requests)
+- Check the installed CLI against signed originals, reopen the recipient CSV,
+  charge missing replies and verify recovery. Check both registry downloads
+  against the qualified distributions.
+
+## Earlier source changes
 
 - Check CSV structure and every protected field before journaled file replacement.
   Reject duplicate JSON fields, invalid selectors and unrecognized preconditions.
