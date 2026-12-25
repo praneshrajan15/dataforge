@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3578,
-    "node_ids_sha256": "9334eaaa8275d56d457d72630ed075cc33dbac5cc24ae743585e6afa65861d9d",
+    "node_id_count": 3583,
+    "node_ids_sha256": "92fa88070dd09ab41baddbd48093407e1518a2a66a81995a464fbb4b80025585",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -2477,7 +2477,12 @@
       "tests/unit/test_model_family_manifest.py::test_gigpo_advantages_group_by_canonical_observation",
       "tests/unit/test_model_family_manifest.py::test_hub_upload_manifest_uses_v2_evidence_fields",
       "tests/unit/test_model_family_manifest.py::test_model_family_manifest_expands_complete_matrix_and_3b_license",
+      "tests/unit/test_model_family_manifest.py::test_model_family_manifest_preserves_valid_row_gate_overrides",
       "tests/unit/test_model_family_manifest.py::test_model_family_manifest_refuses_verified_child_before_parent",
+      "tests/unit/test_model_family_manifest.py::test_model_family_manifest_rejects_invalid_row_gate_before_hashing[override0]",
+      "tests/unit/test_model_family_manifest.py::test_model_family_manifest_rejects_invalid_row_gate_before_hashing[override1]",
+      "tests/unit/test_model_family_manifest.py::test_model_family_manifest_rejects_invalid_row_gate_before_hashing[override2]",
+      "tests/unit/test_model_family_manifest.py::test_model_family_manifest_rejects_invalid_row_gate_before_hashing[override3]",
       "tests/unit/test_model_family_manifest.py::test_qwen_research_license_resolution_from_hub_card",
       "tests/unit/test_model_family_manifest.py::test_rendered_configs_encode_backends_and_predecessors",
       "tests/unit/test_model_family_verifier.py::test_model_card_repair_adds_dataset_base_license_and_model_index",
