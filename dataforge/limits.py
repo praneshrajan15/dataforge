@@ -145,6 +145,27 @@ def _memory_fraction(explicit: float | None) -> float:
     return DEFAULT_MEMORY_FRACTION
 
 
+def _configured_max_cells() -> int | None:
+    try:
+        cap = int(os.environ.get(MAX_CELLS_ENV, "0"))
+    except ValueError:
+        return None
+    return cap if cap > 0 else None
+
+
+def dense_read_cell_limit() -> int:
+    """Return the file readers' slot budget, including when memory is unknown.
+
+    The default stops at the measured range even if system memory looks large
+    (for example, when it describes the host rather than a container).
+    """
+    cap = _configured_max_cells()
+    if cap is not None:
+        return cap
+    memory_slots = int(_available_bytes() * _memory_fraction(None)) // MEASURED_BYTES_PER_CELL
+    return min(memory_slots, LARGEST_MEASURED_CELLS)
+
+
 def estimate_csv_shape(path: Path) -> tuple[int, int]:
     """Return ``(data_rows, columns)`` for a CSV without materialising it.
 
@@ -180,16 +201,10 @@ def estimate_read_cost(
     fraction = _memory_fraction(memory_fraction)
     limit = int(available * fraction)
 
-    max_cells_raw = os.environ.get(MAX_CELLS_ENV)
-    if max_cells_raw:
-        try:
-            max_cells = int(max_cells_raw)
-        except ValueError:
-            max_cells = 0
-        if max_cells > 0:
-            # An explicit cell cap is an operator statement about their host and overrides the
-            # memory-derived limit in both directions.
-            limit = max_cells * bytes_per_cell
+    max_cells = _configured_max_cells()
+    if max_cells is not None:
+        # The operator may override the memory-derived limit in either direction.
+        limit = max_cells * bytes_per_cell
 
     return ReadCostEstimate(
         rows=rows,

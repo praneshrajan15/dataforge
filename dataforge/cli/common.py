@@ -305,10 +305,9 @@ def read_csv(path: Path) -> Table:
     """Read a CSV using conservative string-preserving defaults.
 
     Refuses, rather than being OOM-killed, when the frame is estimated not to fit in available
-    memory -- see :mod:`dataforge.limits`. The check lives at this CLI boundary rather than in
-    :func:`dataforge.table.read_csv` on purpose: this is where user-supplied input enters, so a
-    refusal here becomes a named reason and an exit code, while a hard limit inside the library
-    primitive would also fire on frames the engine builds for itself.
+    memory -- see :mod:`dataforge.limits`. This early estimate lets the CLI
+    refuse before parsing; the shared file reader also checks the actual shape
+    before materializing a table.
 
     Args:
         path: CSV path.

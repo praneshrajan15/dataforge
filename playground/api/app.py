@@ -168,6 +168,9 @@ def _positive_int_env(name: str, default: int) -> int:
 
 
 MAX_UPLOAD_BYTES = _positive_int_env("DATAFORGE_PLAYGROUND_MAX_UPLOAD_BYTES", 1_048_576)
+# The hosted body limit already bounds the largest field. Allow that same field
+# size in the CSV preflight and the stdlib reader used by the repair engine.
+csv.field_size_limit(max(csv.field_size_limit(), MAX_UPLOAD_BYTES))
 MAX_MULTIPART_OVERHEAD_BYTES = 16_384
 MAX_UPLOAD_ROWS = _positive_int_env("DATAFORGE_PLAYGROUND_MAX_ROWS", 10_000)
 MAX_UPLOAD_COLUMNS = _positive_int_env("DATAFORGE_PLAYGROUND_MAX_COLUMNS", 128)
@@ -1260,8 +1263,32 @@ async def _read_upload(file: UploadFile) -> bytes:
     return data
 
 
+def _preflight_csv(data: bytes) -> None:
+    """Check parsed CSV dimensions before pandas or the repair engine allocates a table."""
+    try:
+        reader = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
+        columns = next((record for record in reader if record), [])
+        width = len(columns)
+        _enforce_csv_dimensions(0, width)
+        rows = 0
+        for values in reader:
+            if not values:
+                continue
+            if len(values) > width:
+                raise csv.Error("record has more fields than the header")
+            rows += 1
+            _enforce_csv_dimensions(rows, width)
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise _upload_problem(
+            status_code=400,
+            error="invalid_csv",
+            message="CSV could not be parsed. Check quoting, delimiters, and row structure.",
+        ) from exc
+
+
 def _csv_to_df(data: bytes) -> pd.DataFrame:
     """Parse CSV bytes into a string-preserving DataFrame."""
+    _preflight_csv(data)
     try:
         df = pd.read_csv(
             io.BytesIO(data),
@@ -1288,14 +1315,12 @@ def _csv_to_df(data: bytes) -> pd.DataFrame:
             error="empty_csv",
             message="CSV must include a header row and at least one data row.",
         )
-    _enforce_dataframe_limits(df)
+    _enforce_csv_dimensions(len(df), len(df.columns))
     return df
 
 
-def _enforce_dataframe_limits(df: pd.DataFrame) -> None:
-    """Apply hosted playground row, column, and cell limits after parsing."""
-    row_total = len(df)
-    column_total = len(df.columns)
+def _enforce_csv_dimensions(row_total: int, column_total: int) -> None:
+    """Apply hosted playground row, column, and cell limits."""
     cell_total = row_total * column_total
     if row_total > MAX_UPLOAD_ROWS:
         raise _upload_problem(
@@ -1983,7 +2008,7 @@ def _analyze_upload(
     source_sha256 = hashlib.sha256(source_bytes).hexdigest()
     with tempfile.TemporaryDirectory() as tmpdir:
         temp_root = Path(tmpdir)
-        upload_path = temp_root / upload_name
+        upload_path = temp_root / "upload.csv"
         upload_path.write_bytes(source_bytes)
 
         inference = infer_schema(df)
@@ -2090,7 +2115,7 @@ def _agent_analyze_upload(
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        upload_path = Path(tmpdir) / upload_name
+        upload_path = Path(tmpdir) / "upload.csv"
         upload_path.write_bytes(source_bytes)
         policy_kind, policy_provider = _resolve_agent_policy()
         try:
@@ -2223,7 +2248,7 @@ def _verify_fixes_upload(
     df = _csv_to_df(source_bytes)
     source_sha256 = hashlib.sha256(source_bytes).hexdigest()
     with tempfile.TemporaryDirectory() as tmpdir:
-        upload_path = Path(tmpdir) / upload_name
+        upload_path = Path(tmpdir) / "upload.csv"
         upload_path.write_bytes(source_bytes)
 
         inference = infer_schema(df)
