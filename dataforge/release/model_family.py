@@ -22,6 +22,13 @@ PUBLIC_ARTIFACT_STATUSES = frozenset({"public", "public_verified"})
 _STAGE_PREDECESSOR = {"SFT": None, "GRPO": "SFT", "GiGPO": "GRPO"}
 _SIZE_CONFIG_SLUGS = {"0.5B": "05b", "1.5B": "15b", "3B": "3b", "7B": "7b"}
 _SIZE_PATH_SLUGS = {"0.5B": "0.5b", "1.5B": "1.5b", "3B": "3b", "7B": "7b"}
+_GATE_OVERRIDE_TYPES: dict[str, tuple[type, ...]] = {
+    "metric": (str,),
+    "predecessor_metric": (str, type(None)),
+    "min_absolute_f1_gain": (int, float),
+    "parse_success_min": (int, float),
+    "schema_case_error_max": (int,),
+}
 
 
 class ModelFamilyError(RuntimeError):
@@ -310,7 +317,7 @@ def load_model_family_manifest(path: Path | None = None) -> ModelFamilyManifest:
         if predecessor is None and predecessor_stage is not None:
             predecessor = repo_id_for(hf_owner, size, predecessor_stage)
         gate = dict(stage_gates[stage])
-        gate.update(_optional_mapping(row_mapping.get("eval_gate"), name="eval_gate"))
+        gate.update(_eval_gate_overrides(row_mapping.get("eval_gate")))
         entries.append(
             ModelFamilyEntry(
                 size=size,
@@ -738,10 +745,19 @@ def _mapping(value: object, *, name: str) -> dict[str, Any]:
     return cast(dict[str, Any], value)
 
 
-def _optional_mapping(value: object, *, name: str) -> dict[str, Any]:
+def _eval_gate_overrides(value: object) -> dict[str, Any]:
     if value is None:
         return {}
-    return _mapping(value, name=name)
+    overrides = _mapping(value, name="eval_gate")
+    # Keep YAML collections out of the entries traversed by manifest_hash.
+    for field, override in overrides.items():
+        expected_types = _GATE_OVERRIDE_TYPES.get(field)
+        if expected_types is None:
+            raise ModelFamilyError("eval_gate contains an unsupported field.")
+        if type(override) not in expected_types:
+            expected = " or ".join(kind.__name__ for kind in expected_types)
+            raise ModelFamilyError(f"eval_gate.{field} must be {expected}.")
+    return overrides
 
 
 def _required_list(payload: dict[str, Any], key: str) -> list[Any]:
