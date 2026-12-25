@@ -6,7 +6,8 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
+from weakref import WeakValueDictionary
 
 from dataforge.detectors.base import Schema
 from dataforge.domain.premise import authoritative_columns
@@ -33,6 +34,13 @@ from dataforge.transactions.log import (
 from dataforge.transactions.txn import CellFix, RepairTransaction, generate_txn_id
 
 
+class _CellStatements(NamedTuple):
+    preflight: str
+    forward: str
+    verify: str
+    rollback: str
+
+
 class DuckDBStore(TableStore):
     """Local DuckDB relation adapter with real apply and rollback."""
 
@@ -46,6 +54,7 @@ class DuckDBStore(TableStore):
         row_identity_columns: tuple[str, ...] = (),
         target: str | None = None,
     ) -> None:
+        self._verified_plans: WeakValueDictionary[str, PatchPlan] = WeakValueDictionary()
         self.database_path = database_path.resolve()
         self.relation = ensure_safe_relation(relation)
         self.row_identity_columns = row_identity_columns
@@ -108,6 +117,84 @@ class DuckDBStore(TableStore):
             clauses.append(f"{quote_identifier(column)} = {sql_literal(value)}")
         return " AND ".join(clauses)
 
+    def _cell_statements(
+        self, identity: RowIdentity, column: str, old_value: str, new_value: str
+    ) -> _CellStatements:
+        old_where = self._where_sql(identity, column=column, value=old_value)
+        new_where = self._where_sql(identity, column=column, value=new_value)
+        quoted = quote_identifier(column)
+        return _CellStatements(
+            preflight=f"SELECT COUNT(*) FROM {self.relation} WHERE {old_where}",
+            forward=f"UPDATE {self.relation} SET {quoted} = {sql_literal(new_value)} WHERE {old_where}",
+            verify=f"SELECT COUNT(*) FROM {self.relation} WHERE {new_where}",
+            rollback=f"UPDATE {self.relation} SET {quoted} = {sql_literal(old_value)} WHERE {new_where}",
+        )
+
+    def _bound_statements(self, plan: PatchPlan) -> tuple[_CellStatements, ...]:
+        """Check serialized SQL against the configured store; execute only the fresh rendering."""
+        if plan.backend != self.backend:
+            raise TableStoreError(f"Patch plan backend {plan.backend!r} does not match DuckDB.")
+        if (
+            plan.target != self.target
+            or plan.relation != self.relation
+            or plan.audit_metadata.get("database") != str(self.database_path)
+            or plan.row_identity_columns != self.row_identity_columns
+        ):
+            raise TableStoreError("Patch plan does not match the configured DuckDB store.")
+        if not (plan.operations and self.row_identity_columns and plan.stable_row_identity):
+            raise TableStoreError(
+                "DuckDB requires operations with configured stable row identities."
+            )
+
+        statements = []
+        key_columns = {column.lower() for column in self.row_identity_columns}
+        for op in plan.operations:
+            identity = op.row_identity
+            if (
+                op.operation != "update"
+                or op.relation != self.relation
+                or identity.kind != "column_values"
+                or not identity.stable
+                or identity.columns != self.row_identity_columns
+                or identity.values.keys() != set(self.row_identity_columns)
+                or op.column.lower() in key_columns
+            ):
+                raise TableStoreError("Invalid DuckDB cell operation or row identity.")
+            try:
+                sql = self._cell_statements(identity, op.column, op.old_value, op.new_value)
+            except ValueError as exc:
+                raise TableStoreError("Invalid DuckDB cell identifier.") from exc
+            if (op.precondition_sql, op.forward_sql, op.verification_sql, op.rollback_sql) != (
+                sql.preflight,
+                sql.forward,
+                (sql.verify,),
+                sql.rollback,
+            ):
+                raise TableStoreError("DuckDB operation statements do not match the cell update.")
+            statements.append(sql)
+        if (
+            plan.preflight_probes,
+            plan.forward_sql,
+            plan.verification_queries,
+            plan.rollback_sql,
+        ) != (
+            tuple(sql.preflight for sql in statements),
+            tuple(sql.forward for sql in statements),
+            tuple(sql.verify for sql in statements),
+            tuple(sql.rollback for sql in statements),
+        ):
+            raise TableStoreError("DuckDB plan statements do not match its operations.")
+        return tuple(statements)
+
+    def _authorize_verified_plan(self, plan: PatchPlan, table: TableLike) -> None:
+        """Called by the repair pipeline after verification, never by plan deserialization."""
+        for op in plan.operations:
+            # Planning reads the relation again. Refuse a changed row locator rather than
+            # applying a verified ordinal to a different row in the later read.
+            if op.row_identity != self._identity_for_row(table, op.row):
+                raise TableStoreError("DuckDB row identity changed since verification.")
+        self._verified_plans[plan.sha256()] = plan
+
     def build_patch_plan(
         self,
         fixes: list[ProposedFix],
@@ -117,7 +204,7 @@ class DuckDBStore(TableStore):
         touched_constraints: tuple[str, ...] = (),
         smt_obligations: tuple[str, ...] = (),
     ) -> PatchPlan:
-        """Build SQL patch and rollback statements for verified fixes."""
+        """Build a reviewable plan; only the repair pipeline grants apply authority."""
         authoritative_schema_present = schema is not None
         covered_columns = authoritative_columns(schema)
         table = self.read_table()
@@ -128,18 +215,13 @@ class DuckDBStore(TableStore):
             precondition_sql = forward_sql = rollback_sql = None
             verification_sql: tuple[str, ...] = ()
             if identity.stable:
-                old_where = self._where_sql(identity, column=fix.column, value=fix.old_value)
-                new_where = self._where_sql(identity, column=fix.column, value=fix.new_value)
-                precondition_sql = f"SELECT COUNT(*) FROM {self.relation} WHERE {old_where}"
-                forward_sql = (
-                    f"UPDATE {self.relation} SET {quote_identifier(fix.column)} = "
-                    f"{sql_literal(fix.new_value)} WHERE {old_where}"
+                sql = self._cell_statements(identity, fix.column, fix.old_value, fix.new_value)
+                precondition_sql, forward_sql, rollback_sql = (
+                    sql.preflight,
+                    sql.forward,
+                    sql.rollback,
                 )
-                rollback_sql = (
-                    f"UPDATE {self.relation} SET {quote_identifier(fix.column)} = "
-                    f"{sql_literal(fix.old_value)} WHERE {new_where}"
-                )
-                verification_sql = (f"SELECT COUNT(*) FROM {self.relation} WHERE {new_where}",)
+                verification_sql = (sql.verify,)
             operations.append(
                 PatchOperation.from_cell_fix(
                     fix,
@@ -273,15 +355,16 @@ class DuckDBStore(TableStore):
         allow_unproven_autoapply: bool = False,
         batch_context: SafetyContext | None = None,
     ) -> StoreApplyReceipt:
-        """Apply a verified DuckDB patch plan inside a transaction."""
+        """Apply a plan authorized by the in-process repair pipeline."""
         # Both volume budgets now hold on the DuckDB backend:
         # 1. Single-batch disposition (`evaluate_batch_disposition` in `stores/repair.py`).
         # 2. Cross-run cumulative exposure (`table_store_write_permitted` below), backed by
         #    recording per-cell `fixes` on `RepairTransaction` and reading `patch_plan` in
         #    `safety/cumulative.py`.
-        if plan.backend != self.backend:
-            raise TableStoreError(f"Patch plan backend {plan.backend!r} does not match DuckDB.")
         enforce_plan_write_gates(plan, allow_unproven_autoapply=allow_unproven_autoapply)
+        statements = self._bound_statements(plan)
+        if self._verified_plans.get(plan.sha256()) is not plan:
+            raise TableStoreError("DuckDB apply requires a plan verified by the repair pipeline.")
         state_dir = (state_root or Path.cwd()).resolve()
         cells_now = len({(op.row, op.column) for op in plan.operations})
         with source_path_lock(self.database_path):
@@ -331,16 +414,17 @@ class DuckDBStore(TableStore):
             with self._connect(read_only=False) as connection:
                 try:
                     connection.execute("BEGIN TRANSACTION")
-                    for sql in plan.preflight_probes:
-                        if self._execute_scalar_int(connection, sql) != 1:
+                    for sql in statements:
+                        if self._execute_scalar_int(connection, sql.preflight) != 1:
                             raise TableStoreError(
-                                f"Preflight probe did not match exactly one row: {sql}"
+                                f"Preflight probe did not match exactly one row: {sql.preflight}"
                             )
-                    for sql in plan.forward_sql:
-                        connection.execute(sql)
-                    for sql in plan.verification_queries:
-                        if self._execute_scalar_int(connection, sql) != 1:
-                            raise TableStoreError(f"Verification query failed: {sql}")
+                    for sql in statements:
+                        if self._execute_dml_rows_changed(connection, sql.forward) != 1:
+                            raise TableStoreError("DuckDB update did not change exactly one row.")
+                    for sql in statements:
+                        if self._execute_scalar_int(connection, sql.verify) != 1:
+                            raise TableStoreError(f"Verification query failed: {sql.verify}")
                     post_rows = self._relation_rows(connection)
                     if len(post_rows) != len(pre_rows) or (
                         pre_rows and list(post_rows[0].keys()) != list(pre_rows[0].keys())
@@ -397,8 +481,16 @@ class DuckDBStore(TableStore):
         if transaction.patch_plan is None:
             raise TableStoreError("Table-store transaction is missing its patch plan.")
         plan = PatchPlan.model_validate(transaction.patch_plan)
-        if plan.backend != self.backend:
-            raise TableStoreError(f"Patch plan backend {plan.backend!r} does not match DuckDB.")
+        statements = self._bound_statements(plan)
+        if (
+            transaction.backend != self.backend
+            or transaction.source_kind != "table_store"
+            or transaction.source_path != self.target
+            or not transaction.applied
+            or transaction.post_sha256 is None
+            or transaction.reverted_at is not None
+        ):
+            raise TableStoreError("DuckDB revert requires a matching, applied transaction.")
 
         expected_rows = self._snapshot_rows(transaction, plan)
 
@@ -406,21 +498,20 @@ class DuckDBStore(TableStore):
             try:
                 connection.execute("BEGIN TRANSACTION")
 
-                if transaction.post_sha256 is not None:
-                    current = self._post_state_sha256(self._relation_rows(connection))
-                    if current != transaction.post_sha256:
-                        raise TableStoreError(
-                            "Refusing to revert because the relation no longer matches the "
-                            "recorded post-state hash. The table may have been modified after "
-                            "apply, so the recorded rollback statements no longer describe it."
-                        )
+                current = self._post_state_sha256(self._relation_rows(connection))
+                if current != transaction.post_sha256:
+                    raise TableStoreError(
+                        "Refusing to revert because the relation no longer matches the "
+                        "recorded post-state hash. The table may have been modified after "
+                        "apply, so the recorded rollback statements no longer describe it."
+                    )
 
-                for sql in reversed(plan.rollback_sql):
-                    changed = self._execute_dml_rows_changed(connection, sql)
+                for sql in reversed(statements):
+                    changed = self._execute_dml_rows_changed(connection, sql.rollback)
                     if changed != 1:
                         raise TableStoreError(
                             f"Rollback statement changed {changed} row(s) instead of exactly "
-                            f"one, so the revert is not the inverse of the apply: {sql}"
+                            f"one, so the revert is not the inverse of the apply: {sql.rollback}"
                         )
 
                 restored_rows = self._relation_rows(connection)
