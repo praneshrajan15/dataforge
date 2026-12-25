@@ -25,7 +25,9 @@ done
 fi
 cd "$HOME/dist"
 test "$(ls -1 *.whl | wc -l)" = 6
-test -f dataforge_07-0.1.5.tar.gz
+archives=(*.tar.gz)
+test "${#archives[@]}" = 1
+test -f "${archives[0]}"
 sha256sum *.whl *.tar.gz | tee "$HOME/out/sums"
 cp "$HOME/out/sums" manifest.sha256
 export PIP_FIND_LINKS="$PIP_FIND_LINKS $HOME/dist"
@@ -140,6 +142,7 @@ if [[ -d "$HOME/saved" ]]; then
     investigation+=("$HOME/saved/out/investigation.json")
 fi
 python -I "$src/docs/operator/investigation.py" "${investigation[@]}"
+python -IB "$src/experiments/pursuit/turnover.py" "$HOME/out/turnover.json"
 python -I "$src/docs/operator/evidence.py" "${captures[@]}" | tee "$HOME/out/evidence.json"
 pip install -q pytest
 python -I -m pytest --noconftest -q -c /dev/null --import-mode=importlib \

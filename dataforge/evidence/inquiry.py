@@ -7,7 +7,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from dataforge.evidence import chains
+from dataforge.evidence import chains, forks, routes, streams
 from dataforge.evidence.authority import Record, digest, mandate, read, require, tick, wire
 from dataforge.evidence.discovery import reconstruct
 from dataforge.evidence.effect import _bound_record, _commit
@@ -56,8 +56,10 @@ def _load(path: Path) -> Record:
     return record
 
 
-def _history(target: Path, permit: Record) -> tuple[list[Record], list[list[Record]]]:
+def _history(target: Path, permit: Record) -> tuple[list[Record], list[list[Record]], set[str]]:
     """Only confirmed, active local receipts may teach. Rebuild after any undo."""
+    if "stream" in permit:
+        return streams.history(permit)
     previous = permit["previous"]
     history = []
     episodes: list[list[Record]] = []
@@ -75,23 +77,24 @@ def _history(target: Path, permit: Record) -> tuple[list[Record], list[list[Reco
         if not isinstance(auth, dict):
             raise ValueError("Invalid authority.")
         proof = decode(auth["decisions_json"])
-        if proof["version"] == 2 and not changes & newer:
+        if proof["version"] == 2 and "stream" not in proof["search"] and not changes & newer:
             history.append(proof["search"]["lessons"])
             if "chains" in proof["search"] and len(episodes) < 16:
                 episodes.append(proof["search"]["chains"]["observed"])
         newer.update(changes)
         previous = proof["previous"]
-    lessons = [e for batch_lessons in reversed(history) for e in batch_lessons][-96:]
-    return lessons, list(reversed(episodes))
+    lessons = [e for batch_lessons in reversed(history) for e in batch_lessons]
+    return lessons[-96:], list(reversed(episodes)), forks.retired(lessons)
 
 
 def profile(target: Path, grant: Path, *, whole: bool = False) -> Record:
     """Export only current structural preferences under the next edition's grant."""
     policy = read(grant)
     permit = mandate(policy, target, read(target), partial=True)
+    require("stream" not in permit, "Standing history is local and revocable.")
     _clock(grant, permit)
     ancestry(target, permit["previous"], grant=permit)
-    lessons, episodes = _history(target, permit)
+    lessons, episodes, _ = _history(target, permit)
     rules = chains.learn(episodes)["rules"] if whole else discover(lessons)
     require(policy == read(grant), "Changed export mandate.")
     mandate(policy, target, read(target), partial=True)
@@ -110,6 +113,9 @@ def _validate(
         "Changed investigation inputs.",
     )
     current = _clock(grant, permit)
+    if "stream" in permit:
+        rights = streams.active(permit)
+        require(record["standing"] == digest(wire(rights)), "Standing policy changed.")
     require(current >= record["clock"], "Clock moved backwards.")
     return plan
 
@@ -150,13 +156,15 @@ def _acquire(
     *,
     profile: list[Record] | None = None,
     chain_rules: list[Record] | None = None,
+    pair_rules: list[Record] | None = None,
+    route_rules: list[Record] | None = None,
     select: Selector = next_page,
     release: Callable[[Path, str], Record | None] = _release,
 ) -> Record:
     policy = read(grant)
     permit = mandate(policy, target, read(target), partial=True)
     path = _location(target, permit)
-    with source_path_lock(path):
+    with streams.guard(permit), source_path_lock(path):
         if path.exists() or path.with_suffix(".head").exists():
             return replay(target, grant, sources)
         raw = read(sources)
@@ -172,11 +180,20 @@ def _acquire(
             "attempts": attempts,
             "search": search,
         }
+        if "stream" in permit:
+            rights = streams.active(permit)
+            record["standing"] = digest(wire(rights))
+            search.update(
+                stream=streams.scope(permit),
+                release=permit["stream"]["release"],
+                grant=digest(wire(permit)),
+                learn=rights["learn"],
+            )
         plan = _validate(target, grant, sources, record)
         catalog = packet["charter"]["body"]["catalog"]
         initial = plan
         tests = chains.describe(packet, initial)
-        lessons, episodes = _history(target, permit)
+        lessons, episodes, retired = _history(target, permit)
         review = evaluate(lessons)
         learned = validate(review["rules"])
         imported = validate([] if profile is None else profile)
@@ -186,18 +203,61 @@ def _acquire(
             rules=rules, origin="local" if learned else "transfer" if rules else "fallback"
         )
         estimates = None
+        repairs = None
+        untrained = None
+        delivery = None
+        if route_rules is not None:
+            require(
+                profile is None and chain_rules is None and pair_rules is None,
+                "Choose only one profile version.",
+            )
+            review = routes.forecast(tests, lessons, episodes, route_rules)
+            search.update(routes=review, rules=[], origin="routes")
+            estimates, delivery = review["units"], review["delivery"]
+            repairs = review["repairs"]
+            untrained = routes.forecast(tests, [], [], [])
+            rules = []
+        advice = []
+        if pair_rules is not None:
+            require(profile is None and chain_rules is None, "Choose only one profile version.")
+            advice = [r for r in forks.validate(pair_rules) if r["prefer"] not in retired]
+            search["pairs"] = {"active": advice, "retired": sorted(retired)}
         if chain_rules is not None:
             require(profile is None, "Choose only one profile version.")
             adaptation = chains.adapt(episodes, chain_rules)
             estimates = chains.weights(tests, adaptation["active"])
             search["chain_review"] = adaptation
+        streams.reserve(permit)
         _save(path, record)
         while True:
             now = max(clock, record["clock"])
-            if estimates is None:
+            if advice:
+                proposal = forks.choose(permit, packet, plan, rules, now, advice)
+            elif estimates is None:
                 proposal = select(permit, packet, plan, rules, now)
             else:
-                proposal = next_page(permit, packet, plan, rules, now, estimates=estimates)
+                proposal = next_page(
+                    permit,
+                    packet,
+                    plan,
+                    rules,
+                    now,
+                    estimates=estimates,
+                    delivery=delivery,
+                    repairs=repairs,
+                )
+                if untrained is not None and proposal is not None:
+                    neutral = next_page(
+                        permit,
+                        packet,
+                        plan,
+                        [],
+                        now,
+                        delivery=untrained["delivery"],
+                        estimates=untrained["units"],
+                        repairs=untrained["repairs"],
+                    )
+                    proposal[1]["without_learning"] = neutral[0] if neutral else None
             if proposal is None:
                 break
             page, features = proposal
@@ -225,6 +285,11 @@ def _acquire(
                 for a, b in zip(plan["decisions"], future["decisions"], strict=True)
             )
             event = {**features, "success": attempt["reply"] is not None, "gain": gain}
+            event.pop("without_learning", None)
+            if "pair_role" in event and event["success"] and not gain:
+                outcomes = chains.observe(plan, future, chains.describe(packet, plan))
+                # Even a zero gain cannot veto advice if every outcome was censored.
+                event["pair_miss"] = bool(outcomes["observed"])
             search["lessons"].append(event)
             search["steps"].append(
                 {
@@ -250,16 +315,39 @@ def collect(
     *,
     profile: list[Record] | None = None,
     chain_rules: list[Record] | None = None,
+    pair_rules: list[Record] | None = None,
+    route_rules: list[Record] | None = None,
 ) -> Record:
     """Spend an inspection grant once, returning the same sealed result on restart."""
-    return _acquire(target, grant, sources, profile=profile, chain_rules=chain_rules)
+    return _acquire(
+        target,
+        grant,
+        sources,
+        profile=profile,
+        chain_rules=chain_rules,
+        pair_rules=pair_rules,
+        route_rules=route_rules,
+    )
 
 
 def apply(target: Path, grant: Path, sources: Path, expected: str) -> Record:
     """Commit only an unchanged, independently reconstructed sealed preview."""
-    return _commit(
-        target, expected, lambda pending: replay(target, grant, sources, pending=pending)
-    )
+    original = read(grant)
+    permit = mandate(original, target, read(target), partial=True)
+
+    def rebuild(pending: str | None) -> Record:
+        require(read(grant) == original, "Changed write grant.")
+        return replay(target, grant, sources, pending=pending)
+
+    with streams.guard(permit):
+        streams.confirm(permit)
+        result = _commit(target, expected, rebuild)
+        if result["status"] == "applied" and "stream" in permit:
+            try:
+                streams.confirm(permit, result)
+            except (OSError, ValueError):
+                result.update(status="unresolved", reason="Reconcile the stream receipt.")
+        return result
 
 
 def process(
@@ -269,9 +357,19 @@ def process(
     *,
     profile: list[Record] | None = None,
     chain_rules: list[Record] | None = None,
+    pair_rules: list[Record] | None = None,
+    route_rules: list[Record] | None = None,
 ) -> Record:
     """Run one authorized investigation and any separately authorized changes."""
-    plan = collect(target, grant, sources, profile=profile, chain_rules=chain_rules)
+    plan = collect(
+        target,
+        grant,
+        sources,
+        profile=profile,
+        chain_rules=chain_rules,
+        pair_rules=pair_rules,
+        route_rules=route_rules,
+    )
     if not plan["write"]:
         held = any(d["action"] == "hold" for d in plan["decisions"])
         return {"status": "held" if held else "preserved", "plan": plan}
