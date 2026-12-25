@@ -643,14 +643,16 @@ def verify_transaction_log(
             and transaction.post_sha256 is not None
         ):
             try:
+                from dataforge.stores._duckdb_audit import post_state_sha256
                 from dataforge.stores.duckdb import load_duckdb_transaction
 
                 store, _ = load_duckdb_transaction(resolved_log_path)
                 if not store.database_path.exists():
                     revert_errors.append(f"Source database not found: {store.database_path}")
                 else:
-                    with store._connect(read_only=True) as connection:
-                        current_sha = store._post_state_sha256(store._relation_rows(connection))
+                    current_sha = post_state_sha256(
+                        store.database_path, store.relation, store.row_identity_columns
+                    )
                     if current_sha != transaction.post_sha256:
                         revert_errors.append(
                             "Relation no longer matches the recorded post-state hash."
