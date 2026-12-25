@@ -9,6 +9,9 @@ from typing import Any, cast
 
 import typer
 import yaml
+from yaml.composer import ComposerError
+from yaml.events import AliasEvent
+from yaml.nodes import Node
 
 from dataforge.limits import enforce_read_within_limits
 from dataforge.table import Table
@@ -253,8 +256,27 @@ def schema_to_mapping(schema: Schema) -> dict[str, Any]:
     return mapping
 
 
+class _SchemaLoader(yaml.SafeLoader):
+    """Compose schema documents without aliases or merge keys."""
+
+    def compose_node(self, parent: Node | None, index: Node | int | None) -> Node | None:
+        # Reject shared nodes and merge tags before PyYAML can flatten any mappings.
+        event = self.peek_event()  # type: ignore[no-untyped-call]
+        if isinstance(event, AliasEvent):
+            raise ComposerError(
+                None, None, "YAML aliases are not supported in schemas", event.start_mark
+            )
+        # PyYAML also passes None and mapping key nodes; the stubs only allow int.
+        node = super().compose_node(parent, index)  # type: ignore[arg-type]
+        if node is not None and node.tag == "tag:yaml.org,2002:merge":
+            raise ComposerError(
+                None, None, "YAML merge keys are not supported in schemas", node.start_mark
+            )
+        return node
+
+
 def load_schema(schema_path: Path) -> Schema:
-    """Load a Schema from a YAML file.
+    """Load a Schema from YAML or JSON. YAML aliases and merge keys are unsupported.
 
     Args:
         schema_path: Path to the YAML schema file.
@@ -266,9 +288,11 @@ def load_schema(schema_path: Path) -> Schema:
         typer.BadParameter: If the schema file is malformed or unreadable.
     """
     try:
-        raw = yaml.safe_load(schema_path.read_text(encoding="utf-8"))
+        raw = yaml.load(schema_path.read_text(encoding="utf-8"), Loader=_SchemaLoader)
     except OSError as exc:
         raise typer.BadParameter(f"Could not read schema file '{schema_path}': {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise typer.BadParameter(f"Could not parse schema file '{schema_path}': {exc}") from exc
 
     if raw is not None and not isinstance(raw, dict):
         raise typer.BadParameter(f"Schema file '{schema_path}' must be a YAML mapping.")
@@ -289,13 +313,12 @@ def load_schema_mapping(schema_path: Path) -> dict[str, Any] | None:
     holding the attestation must be able to read the constraints a fix was proven against
     without fetching anything, which is what makes verification work offline with no schema.
 
-    ``yaml.safe_load`` accepts JSON as well, since JSON is a YAML subset -- so this covers
-    the CLI's ``--schema`` YAML files and the MCP server's JSON ones with one reader.
+    Like :func:`load_schema`, this accepts JSON and YAML without aliases or merge keys.
     Returns ``None`` for anything that is not a mapping rather than raising: the caller is
     attaching optional evidence to a completed repair, not validating input.
     """
     try:
-        raw = yaml.safe_load(schema_path.read_text(encoding="utf-8"))
+        raw = yaml.load(schema_path.read_text(encoding="utf-8"), Loader=_SchemaLoader)
     except (OSError, yaml.YAMLError):
         return None
     return raw if isinstance(raw, dict) else None
