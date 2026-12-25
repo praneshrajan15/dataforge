@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3578,
-    "node_ids_sha256": "9334eaaa8275d56d457d72630ed075cc33dbac5cc24ae743585e6afa65861d9d",
+    "node_id_count": 3583,
+    "node_ids_sha256": "cbf565eae30593ea0cb78c0bb3cc42dc7cd2e42600ace5dd1158e0fac8c3f8c3",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1308,6 +1308,11 @@
       "tests/unit/test_cli_bench.py::TestBenchCommand::test_bench_help_registered",
       "tests/unit/test_cli_bench.py::TestBenchCommand::test_bench_json_output",
       "tests/unit/test_cli_bench.py::TestBenchCommand::test_bench_uses_expected_defaults",
+      "tests/unit/test_cli_calibrate.py::test_calibration_refuses_a_linked_state_directory",
+      "tests/unit/test_cli_calibrate.py::test_calibration_requires_a_protected_source_directory",
+      "tests/unit/test_cli_calibrate.py::test_calibration_session_resume_and_reset",
+      "tests/unit/test_cli_calibrate.py::test_proposal_checkpoint_survives_interruption",
+      "tests/unit/test_cli_calibrate.py::test_reset_replaces_only_the_session_entry",
       "tests/unit/test_cli_common.py::TestLoadSchema::test_empty_yaml_returns_empty_schema",
       "tests/unit/test_cli_common.py::TestLoadSchema::test_missing_schema_file_is_rejected",
       "tests/unit/test_cli_common.py::TestLoadSchema::test_non_mapping_fd_entries_are_skipped",
