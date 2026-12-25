@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -77,7 +78,7 @@ def _provenance_payload(package: str, index: str, filename: str, version: str) -
         if index == "pypi"
         else pypi_publish_report.TESTPYPI_WORKFLOWS[package]
     )
-    source = pypi_publish_report.trusted_publish_source(package, version)
+    source = pypi_publish_report.trusted_publish_source(package, version, index)
     assert source is not None
     repository, ref = source
     sha256 = _hash(index, package, kind)
@@ -174,9 +175,20 @@ def test_generate_publish_report_uses_public_metadata_and_smoke_logs(
 def test_generate_report_uses_each_packages_checkout_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    for version in ("0.1.5", "0.1.6"):
+        _check_core_report(tmp_path / version, monkeypatch, version)
+    for index in ("testpypi", "pypi"):
+        assert pypi_publish_report.trusted_publish_source("dataforge_07", "0.1.7", index) is None
+        assert (
+            pypi_publish_report.trusted_publish_source("dataforge_07_mcp", "0.1.6", index) is None
+        )
+
+
+def _check_core_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str) -> None:
     expected_versions = dict.fromkeys(pypi_publish_report.PACKAGES, "0.1.0")
     for package in ("dataforge_07", "dataforge_07_mcp", "dataforge_07_dbt"):
         expected_versions[package] = "0.1.1"
+    expected_versions["dataforge_07"] = version
     evidence_root = tmp_path / "evidence"
     smoke_dir = evidence_root / "pypi"
     smoke_dir.mkdir(parents=True)
@@ -219,6 +231,52 @@ def test_generate_report_uses_each_packages_checkout_version(
     )
 
     assert versions == expected_versions
+    core = next(entry for entry in report.packages if entry.name == "dataforge_07")
+    previous = asdict(report)
+    refreshed = pypi_publish_report.refresh_core(
+        previous=previous,
+        version=core.version,
+        workflow_run_url="https://github.com/praneshrajan15/dataforge/actions/runs/15",
+        evidence_root=evidence_root,
+    )
+    for old, new in zip(previous["packages"], refreshed["packages"], strict=True):
+        if old["name"] == core.name:
+            assert new["workflow_run_url"].endswith("/15")
+            assert old["workflow_run_url"].endswith("/1")
+        else:
+            assert old == new
+    with pytest.raises(RuntimeError, match="Incomplete"):
+        pypi_publish_report.refresh_core(
+            previous={**previous, "packages": previous["packages"][:-1]},
+            version=core.version,
+            workflow_run_url=core.workflow_run_url,
+            evidence_root=evidence_root,
+        )
+    for file in (core.testpypi.wheel, core.testpypi.sdist):
+        assert file.trusted_publisher.ref == "refs/heads/main"
+    for file in (core.pypi.wheel, core.pypi.sdist):
+        assert file.trusted_publisher.ref == f"refs/tags/v{version}"
+    assert pypi_publish_report.trusted_publish_source(core.name, core.version, "other") is None
+    for observed, wrong in (
+        (core.testpypi.wheel, f"refs/tags/v{version}"),
+        (core.pypi.sdist, "refs/heads/main"),
+        (core.pypi.wheel, "refs/tags/v0.1.5" if version == "0.1.6" else "refs/tags/v0.1.6"),
+    ):
+        publisher = observed.trusted_publisher
+        altered = pypi_publish_report.PublisherEvidence(
+            repository=publisher.repository,
+            workflow=publisher.workflow,
+            ref=wrong,
+            identity=publisher.identity.replace(publisher.ref, wrong),
+            oidc_issuer=publisher.oidc_issuer,
+        )
+        with pytest.raises(RuntimeError, match="Trusted Publisher identity"):
+            pypi_publish_report._validate_publisher(
+                altered,
+                package=core.name,
+                version=core.version,
+                expected_workflow=publisher.workflow,
+            )
     assert {entry.name: entry.version for entry in report.packages} == expected_versions
     for entry in report.packages:
         expected_version = expected_versions[entry.name]

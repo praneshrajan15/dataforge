@@ -41,10 +41,14 @@ for file in dist.glob("*.whl"):
             )
             assert set(parser["console_scripts"]) == set(scripts)
         wheels[name] = sums[file.name]
-with tarfile.open(dist / "dataforge_07-0.1.5.tar.gz") as source:
+core_version = matrix["editions"]["dataforge-07"][0]
+stem = f"dataforge_07-{core_version}"
+assert {p.name for p in dist.glob("*.tar.gz")} == {f"{stem}.tar.gz"}
+with tarfile.open(dist / f"{stem}.tar.gz") as source:
     assert not any("knowledge base" in name.lower() for name in source.getnames())
-    metadata = BytesParser().parsebytes(source.extractfile("dataforge_07-0.1.5/PKG-INFO").read())
-    assert metadata["Name"].replace("_", "-") == "dataforge-07" and metadata["Version"] == "0.1.5"
+    metadata = BytesParser().parsebytes(source.extractfile(f"{stem}/PKG-INFO").read())
+    assert metadata["Name"].replace("_", "-") == "dataforge-07"
+    assert metadata["Version"] == core_version
 assert wheels.keys() == matrix["editions"].keys()
 editions = {}
 notices = json.loads((home / "out/advisories.json").read_text())
