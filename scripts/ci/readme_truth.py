@@ -397,7 +397,7 @@ def _check_trusted_publisher(
             f"{display_path} package {package_name} {index_name} {artifact_name} "
             "is missing trusted_publisher."
         ]
-    source = trusted_publish_source(package_name, package_version)
+    source = trusted_publish_source(package_name, package_version, index_name)
     if source is None:
         return [f"{display_path} has no authorized publisher for {package_name} {package_version}."]
     repository, ref = source
