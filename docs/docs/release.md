@@ -18,9 +18,14 @@ separate full-vision gates until their manifests exist.
 Qualify a candidate on hosted CI using the candidate mode of both gates.
 
 ```bash
-python scripts/ci/backend_gate.py --require-optional --candidate
+python scripts/ci/backend_gate.py --require-optional --candidate --synthetic-anchor
 python -m dataforge.release.gate --candidate --json
 ```
+
+The offline candidate uses the same synthetic repair and historical artifact
+check as main CI. It does not refresh the Hospital or Flights scores. A change
+to the historical record fails this check. To remeasure those claims under
+separate data authorization, omit `--synthetic-anchor`.
 
 The optional backend-gate checks become mandatory before release: dependency
 audit, SBOM generation, and package builds must succeed. The repository threat
@@ -43,9 +48,14 @@ strict check in its `published` mode. It has no upload step.
 ## Core PyPI publication
 
 Open a pull request to run installed-wheel qualification against changes
-to the core package or publisher. For production, match the core version
-in `pyproject.toml` to the `v<version>` tag or the workflow's `version`
-input. The publisher uploads the wheel and source archive retained by the
+to the core package or publisher. After qualifying main, dispatch the full backend candidate check and then
+the core TestPyPI workflow with the full main commit and version. Verify
+both downloads, the fresh installation and the trusted publisher before
+promoting the same commit. For production, push one new `v<version>` tag
+matching the core version in `pyproject.toml` on the rehearsed main commit.
+That push can publish immediately. If the outcome is uncertain, check the
+publisher run and both registry files before taking further action. Preserve
+the tag. The publisher uploads the wheel and source archive retained by the
 standard release gate after the installed-wheel verdict passes on Ubuntu
 and Windows with Python 3.11 and 3.12. It checks both digests before upload.
 A separate fresh install from PyPI verifies the wheel digest, CLI output,
@@ -70,8 +80,22 @@ snapshots, and the changelog in the same change.
 
 ## PyPI And TestPyPI Evidence
 
-The release report records core, MCP and dbt at `0.1.2`, and evals
-and agent patterns at `0.1.0`.
+The publication report records [core 0.1.6](https://pypi.org/project/dataforge-07/0.1.6/).
+`--routes` and standing enrollment stay optional. The default selector is
+unchanged. This release makes no comparative superiority claim. Synthetic
+action counts do not establish labor minutes.
+Its companion evidence covers the prior MCP and dbt 0.1.2 and evals and
+agent patterns 0.1.0 releases. Only the core package shipped in this release.
+The source tree includes a newer MCP candidate, so the all-package
+`published` check remains distinct from core verification.
+
+To collect a core-only update, run **Release smoke** with
+`collect-core-report`. Supply the successful TestPyPI and PyPI run numbers
+in that order, separated by a comma. The job requires both on the tag's
+commit, repeats installed approval and CLI checks in separate environments,
+and regenerates the report using the previously recorded companion editions.
+Inspect all three files in the resulting `core-publication` artifact before
+updating `docs/evidence/pypi/`. Preserve the prior report under its version.
 
 `docs/evidence/pypi/publish_report.json` records the generated
 `dataforge_pypi_publish_report_v2` for `dataforge_07`,
@@ -80,6 +104,8 @@ and agent patterns at `0.1.0`.
 
 The archived `publish_report-0.1.0.json` records the original full-vision
 release. `publish_report-0.1.1.json` records the write-safety release.
+`publish_report-0.1.2.json` preserves the previous multi-package report.
+`publish_report-0.1.5.json` preserves the previous core report.
 
 Required evidence for each package:
 
@@ -138,6 +164,12 @@ Verify each edition against its pinned GitHub repository, workflow and ref.
 The 0.1.0 attestations identify `Aegis15/dataforge`. Core, MCP and dbt 0.1.1
 and core, MCP and dbt 0.1.2 identify `praneshrajan15/dataforge`.
 The dbt 0.1.2 attestations identify the main branch.
+Core 0.1.6 requires the [TestPyPI workflow](https://github.com/praneshrajan15/dataforge/actions/runs/51808861799)
+on main and the [production publisher](https://github.com/praneshrajan15/dataforge/actions/runs/51809724733)
+on the v0.1.6 tag. Compare each download to the digest from its own build.
+Core 0.1.5 used the [TestPyPI workflow](https://github.com/praneshrajan15/dataforge/actions/runs/50768602391)
+on main and the [production publisher](https://github.com/praneshrajan15/dataforge/actions/runs/50769452507)
+on the v0.1.5 tag.
 
 Design-partner manifests must point at sanitized evidence notes and separate
 consent JSON records. The evidence note records task outcome, timing, trust

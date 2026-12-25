@@ -1,0 +1,114 @@
+name: Enrolled dispatch trials
+on:
+  push:
+    branches: [codex/session-8-business-understanding]
+    paths: [experiments/pursuit/cycle]
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check all keys and reject damaged answers before running a planner
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 PATH=/usr/bin:/bin python3 -IB experiments/pursuit/sealed.py "$RUNNER_TEMP/checked.json"
+  judge:
+    needs: review
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        business: [0, 1, 2, 3, 4, 5, 6, 7]
+        workflow: [fresh, chain]
+        service: [delivered, outage]
+        kind: [blind]
+    env:
+      NUMBER: ${{ matrix.business }}
+      TRACK: ${{ matrix.workflow }}
+      SERVICE: ${{ matrix.service }}
+      KIND: ${{ matrix.kind }}
+      STEM: ${{ matrix.workflow }}-${{ matrix.business }}-${{ matrix.service }}-${{ matrix.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Pin source and acquire declared dependencies
+        run: |
+          git ls-tree HEAD dataforge/evidence experiments/pursuit experiments/field_trial/native.py
+          python -m pip download -q --only-binary=:all: --require-hashes -d "$RUNNER_TEMP/house" -r scripts/ci/qualification/3.12.txt
+      - name: Build and install without network access
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$PATH" SOURCE_DATE_EPOCH=1700000000 PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/house" \
+            bash -euo pipefail <<'BUILD'
+          python -m venv /tmp/pursuit
+          /tmp/pursuit/bin/pip wheel -q --no-deps -w "$HOME/dist" .
+          echo "613bac463a6be6693e8502ed2672d7201d6c3d7099ab9c40b90254eae62f112a  $HOME/dist/dataforge_07-0.1.6-py3-none-any.whl" | sha256sum -c -
+          /tmp/pursuit/bin/pip install -q "$HOME/dist"/*.whl cryptography
+          /tmp/pursuit/bin/pip check
+          BUILD
+      - name: Check signed deliveries and recover the files
+        run: |
+          set -euo pipefail
+          cd experiments/pursuit
+          module=fresh
+          if [[ "$KIND" = blind ]]; then module=sealed; fi
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH=/tmp/pursuit/bin:/usr/bin:/bin \
+            python -IB "$module.py" "$RUNNER_TEMP/cases.json"
+          chmod 600 "$RUNNER_TEMP/cases.json"
+          umask 077
+          sudo unshare --net -- setpriv --no-new-privs env -i LANG=C.UTF-8 PATH=/tmp/pursuit/bin:/usr/bin:/bin \
+            python -IBu cycle.py "$RUNNER_TEMP/cases.json" "$NUMBER" "$TRACK" "$SERVICE" \
+            "$RUNNER_TEMP/$STEM.json" "$GITHUB_SHA" "$KIND"
+      - if: always()
+        run: |
+          file="$RUNNER_TEMP/$STEM.json"
+          if [[ -f "$file" ]]; then sudo chown "$(id -u):$(id -g)" "$file"; fi
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stream-${{ env.STEM }}
+          path: ${{ runner.temp }}/${{ env.STEM }}.json
+          retention-days: 7
+          if-no-files-found: error
+  paired:
+    needs: judge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: stream-*
+          path: ${{ runner.temp }}/trials
+          merge-multiple: true
+      - name: Compare complete runs by business
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 PATH=/usr/bin:/bin python3 -IB experiments/pursuit/account.py \
+            "$RUNNER_TEMP/trials" "$RUNNER_TEMP/paired.json" "$GITHUB_SHA" 8 49
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: paired
+          path: |
+            ${{ runner.temp }}/paired.json
+            ${{ runner.temp }}/paired.csv
+            ${{ runner.temp }}/effects.csv
+            ${{ runner.temp }}/digest.json
+          if-no-files-found: error
+          retention-days: 7

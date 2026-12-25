@@ -115,6 +115,7 @@ jobs:
             ${{ runner.temp }}/out/evidence.json
             ${{ runner.temp }}/out/dispatch-inputs.json
             ${{ runner.temp }}/out/investigation.json
+            ${{ runner.temp }}/out/turnover.json
             ${{ runner.temp }}/out/signed.txt
             ${{ runner.temp }}/out/manifest.json
             ${{ runner.temp }}/out/*.xml
@@ -168,7 +169,7 @@ jobs:
             bash scripts/ci/qualification/incident.sh
           cmp "$RUNNER_TEMP/saved/out/observed" /tmp/report-lab/observed
           cmp "$RUNNER_TEMP/saved/out/walkthrough" "$RUNNER_TEMP/out/walkthrough"
-          for record in blank transfer numeric authority replay transfer_replay numeric_replay evidence dispatch-inputs investigation; do
+          for record in blank transfer numeric authority replay transfer_replay numeric_replay evidence dispatch-inputs investigation turnover; do
             cmp "$RUNNER_TEMP/saved/out/$record.json" "$RUNNER_TEMP/out/$record.json"
           done
           echo "RESTORED all observed claims match"
