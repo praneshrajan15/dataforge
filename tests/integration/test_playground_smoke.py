@@ -1315,7 +1315,9 @@ def test_analyze_and_verify_fixes_emit_normative_13_check_attestation(client: Te
     assert analyze_body["certificate"]["ok"] is True
     att = analyze_body["attestation"]
     assert att["ok"] is True
-    assert {c["name"] for c in att["checks"]} == set(NORMATIVE_CHECKS) - {"signature"}
+    assert {c["name"] for c in att["checks"]} == set(NORMATIVE_CHECKS)
+    signature_check = next(c for c in att["checks"] if c["name"] == "signature")
+    assert signature_check["skipped"] is True
     assert att["statement"]["predicate"]["verification"]["checks_available"] == list(
         NORMATIVE_CHECKS
     )
@@ -1337,7 +1339,9 @@ def test_analyze_and_verify_fixes_emit_normative_13_check_attestation(client: Te
     verify_body = verify_resp.json()
     v_att = verify_body["attestation"]
     assert v_att["ok"] is True
-    assert {c["name"] for c in v_att["checks"]} == set(NORMATIVE_CHECKS) - {"signature"}
+    assert {c["name"] for c in v_att["checks"]} == set(NORMATIVE_CHECKS)
+    verify_signature = next(c for c in v_att["checks"] if c["name"] == "signature")
+    assert verify_signature["skipped"] is True
     auth_check = next(c for c in v_att["checks"] if c["name"] == "authority_is_entailed")
     assert auth_check["ok"] is True
     assert "conferred by" in auth_check["detail"]
