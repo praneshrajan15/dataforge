@@ -14,7 +14,7 @@ from rich.console import Console
 from rich.panel import Panel
 
 from dataforge.cli.common import read_csv, resolve_cli_path
-from dataforge.schema_inference import infer_schema
+from dataforge.schema_inference import SchemaInferenceLimitError, infer_schema
 from dataforge.schema_scaffold import INERT_TYPE, build_schema_draft
 from dataforge.transactions.files import atomic_write_bytes
 
@@ -66,7 +66,11 @@ def init(
         )
         raise typer.Exit(code=2)
 
-    inference = infer_schema(read_csv(resolved))
+    try:
+        inference = infer_schema(read_csv(resolved))
+    except SchemaInferenceLimitError as exc:
+        _console.print(str(exc))
+        raise typer.Exit(code=2) from exc
     # Atomic, and for the same reason `write_constraint_review_artifact_atomic` is: this file
     # is premise-bearing. With --force it can replace a premise the operator authored, and a
     # torn write would leave a half-file that either fails to parse or -- worse -- parses into

@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 
+import dataforge.schema_inference as schema_inference
 from dataforge.schema_inference import (
     ConstraintCandidate,
     ConstraintReviewError,
+    SchemaInferenceLimitError,
     build_constraint_review_artifact,
     constraint_candidate_id,
     dump_constraint_review_artifact,
@@ -48,6 +50,29 @@ def test_infer_schema_reports_types_bounds_and_reviewable_fds() -> None:
     )
     assert schema.column_type("amount") == "float"
     assert schema.functional_dependencies
+
+
+@pytest.mark.parametrize(
+    ("limit", "message"),
+    [
+        ("_MAX_FD_PAIRS", "column pairs"),
+        ("_MAX_FD_PAIR_ROWS", "pair-row"),
+        ("_MAX_FD_EVIDENCE_BYTES", "evidence"),
+    ],
+)
+def test_inference_refuses_before_reading_values(
+    monkeypatch: pytest.MonkeyPatch, limit: str, message: str
+) -> None:
+    """Oversized inference must not start reading values or return partial constraints."""
+    table = Table(["city", "state"], [{"city": "Boston", "state": "MA"}] * 5)
+
+    def unexpected_values(*args: object) -> list[str]:
+        pytest.fail("Inference inspected values before checking its budget")
+
+    monkeypatch.setattr(schema_inference, limit, 1)
+    monkeypatch.setattr(schema_inference, "column_values", unexpected_values)
+    with pytest.raises(SchemaInferenceLimitError, match=message):
+        infer_schema(table)
 
 
 def test_infer_schema_default_schema_excludes_constraints_until_reviewed() -> None:

@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import dataforge.schema_inference as schema_inference
 import playground.api.app as playground_api
 from playground.api.app import (
     MAX_UPLOAD_BYTES,
@@ -422,6 +423,27 @@ def test_profile_hospital(client: TestClient) -> None:
         assert "issue_type" in issue
         assert "severity" in issue
         assert "row_indices" in issue
+
+
+@pytest.mark.integration
+def test_analyze_reports_inference_refusal(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(schema_inference, "_MAX_FD_PAIRS", 1)
+    upload = {"file": ("hospital_10rows.csv", _hospital_csv_bytes(), "text/csv")}
+
+    response = client.post("/api/analyze", files=upload)
+    body = _assert_problem_response(response, status=413, error="schema_inference_limit")
+    assert "column pairs" in str(body["detail"])
+
+    stream = client.post("/api/analyze/stream", files=upload)
+    assert stream.status_code == 200
+    failed = _ndjson_events(stream.text)[-1]
+    assert failed["status"] == "failed"
+    problem = failed["problem"]
+    assert isinstance(problem, dict)
+    for key in ("status", "error", "detail"):
+        assert problem[key] == body[key]
 
 
 @pytest.mark.integration

@@ -39,6 +39,21 @@ class TestProfileCommand:
         assert "decimal_shift" in output
         assert "4 issues found" in output or "4" in output
 
+    def test_profile_refuses_wide_schema_without_writing_artifact(self, tmp_path: Path) -> None:
+        source = tmp_path / "wide.csv"
+        artifact = tmp_path / "constraints.json"
+        columns = [f"field_{i}" for i in range(129)]
+        source.write_text(",".join(columns) + "\n" + ("x," * 128 + "x\n") * 5, encoding="utf-8")
+
+        result = runner.invoke(
+            app, ["profile", str(source), "--json", "--constraints-out", str(artifact)]
+        )
+
+        assert result.exit_code == 2
+        assert "column pairs" in result.stderr
+        assert result.stdout == ""
+        assert not artifact.exists()
+
     def test_profile_fail_on_unsafe(self) -> None:
         """Profile can act as a CI gate when explicitly requested."""
         result = runner.invoke(
