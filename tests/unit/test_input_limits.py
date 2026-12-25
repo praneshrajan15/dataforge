@@ -181,6 +181,21 @@ class TestTheGuardRefusesAndSaysWhy:
         assert reason is not None
         assert "extrapolation" not in reason.lower()
 
+    def test_jsonl_expansion_is_bounded_when_memory_is_unknown(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from dataforge import limits
+
+        monkeypatch.delenv(MAX_CELLS_ENV, raising=False)
+        monkeypatch.setattr(limits, "_available_bytes", limits.sys_maxsize_fallback)
+        guard = limits.jsonl_shape_guard()
+        guard(LARGEST_MEASURED_CELLS, 1)
+        with pytest.raises(InputTooLargeError, match="INPUT_TOO_LARGE"):
+            guard(LARGEST_MEASURED_CELLS, 2)
+
+        monkeypatch.setenv(MAX_CELLS_ENV, str(LARGEST_MEASURED_CELLS * 2))
+        limits.jsonl_shape_guard()(LARGEST_MEASURED_CELLS, 2)
+
 
 class TestTheCliBoundaryEnforcesIt:
     """The guard must be on the path user input actually takes."""
@@ -193,6 +208,50 @@ class TestTheCliBoundaryEnforcesIt:
         monkeypatch.setenv(MAX_CELLS_ENV, "10")
         path = _write_csv(tmp_path / "t.csv", rows=100, columns=5)
         with pytest.raises(InputTooLargeError):
+            read_csv(path)
+
+    @pytest.mark.parametrize("suffix", [".jsonl", ".NDJSON"])
+    def test_cli_refuses_jsonl_before_building_the_dense_table(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str
+    ) -> None:
+        from typer.testing import CliRunner
+
+        from dataforge import table
+        from dataforge.cli import app
+
+        path = tmp_path / f"records{suffix}"
+        path.write_text('{"a":"001"}\n{"b":null}\n{"c":"003"}', encoding="utf-8")
+        monkeypatch.setenv(MAX_CELLS_ENV, "4")
+
+        def unexpected_table(*args: object) -> None:
+            pytest.fail("The input limit must be enforced before constructing a Table")
+
+        monkeypatch.setattr(table, "Table", unexpected_table)
+        result = CliRunner().invoke(app, ["profile", str(path)])
+        assert result.exit_code == 2
+        assert "INPUT_TOO_LARGE" in result.output
+        assert "3 row(s) x 3 column(s) = 9 cells" in result.output
+
+    def test_cli_jsonl_at_the_memory_limit_preserves_sparse_records(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from dataforge import limits
+        from dataforge.cli.common import read_csv
+
+        path = tmp_path / "records.jsonl"
+        path.write_text('\ufeff{"b":"001"}\r\n\r\n{}\r\n{"a":null}', encoding="utf-8")
+        monkeypatch.delenv(MAX_CELLS_ENV, raising=False)
+        monkeypatch.setenv(MEMORY_FRACTION_ENV, "0.5")
+        monkeypatch.setattr(limits, "_available_bytes", lambda: 12 * MEASURED_BYTES_PER_CELL)
+
+        table = read_csv(path)
+        assert table.columns == ["b", "a"]
+        assert len(table) == 3
+        assert table.cell(0, "b") == "001"
+        assert table.cell(1, "b") == table.cell(2, "b") == table.cell(2, "a") == ""
+
+        monkeypatch.setenv(MEMORY_FRACTION_ENV, "0.4")
+        with pytest.raises(InputTooLargeError, match="3 row\\(s\\) x 2 column\\(s\\) = 6 cells"):
             read_csv(path)
 
     def test_library_read_csv_is_deliberately_unguarded(self, tmp_path: Path) -> None:

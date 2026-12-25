@@ -10,8 +10,8 @@ from typing import Any, cast
 import typer
 import yaml
 
-from dataforge.limits import enforce_read_within_limits
-from dataforge.table import Table
+from dataforge.limits import enforce_read_within_limits, jsonl_shape_guard
+from dataforge.table import JSONL_EXTENSIONS, Table, read_jsonl
 from dataforge.table import read_csv as read_table_csv
 from dataforge.verifier.schema import (
     AcceptedValues,
@@ -302,7 +302,7 @@ def load_schema_mapping(schema_path: Path) -> dict[str, Any] | None:
 
 
 def read_csv(path: Path) -> Table:
-    """Read a CSV using conservative string-preserving defaults.
+    """Read a tabular file using conservative string-preserving defaults.
 
     Refuses, rather than being OOM-killed, when the frame is estimated not to fit in available
     memory -- see :mod:`dataforge.limits`. The check lives at this CLI boundary rather than in
@@ -311,7 +311,7 @@ def read_csv(path: Path) -> Table:
     primitive would also fire on frames the engine builds for itself.
 
     Args:
-        path: CSV path.
+        path: Input table path.
 
     Returns:
         A string-preserving DataForge table.
@@ -319,5 +319,7 @@ def read_csv(path: Path) -> Table:
     Raises:
         InputTooLargeError: When the estimated frame exceeds the memory limit.
     """
+    if path.suffix.lower() in JSONL_EXTENSIONS:
+        return read_jsonl(path, check_shape=jsonl_shape_guard())
     enforce_read_within_limits(path)
     return read_table_csv(path)
