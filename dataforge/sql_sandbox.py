@@ -30,7 +30,6 @@ from typing import Any, cast
 __all__ = ["run_readonly_select", "validate_readonly_sql_query"]
 
 _SQL_TIMEOUT_SECONDS = 5
-_SQL_WORKER_MEMORY_BYTES = 1024**3
 _MAX_RESPONSE_BYTES = 8 * 1024**2
 _QueryResult = tuple[list[str], list[tuple[Any, ...]]]
 
@@ -185,10 +184,9 @@ def _worker_main() -> None:
     if sys.platform == "linux":
         import resource
 
-        for kind, budget in (
-            (resource.RLIMIT_CPU, _SQL_TIMEOUT_SECONDS),
-            (resource.RLIMIT_AS, _SQL_WORKER_MEMORY_BYTES),
-        ):
+        # RLIMIT_AS caps virtual address space, which a normal CPython+DuckDB worker
+        # exceeds at import time. Keep the CPU deadline and DuckDB's own memory_limit.
+        for kind, budget in ((resource.RLIMIT_CPU, _SQL_TIMEOUT_SECONDS),):
             inherited = resource.getrlimit(kind)
             limit = min(
                 (budget, *(value for value in inherited if value != resource.RLIM_INFINITY))
