@@ -147,11 +147,9 @@ if sys.platform == "win32":
 else:
 
     def _limit_memory() -> None:
-        import resource
-
-        _, hard = resource.getrlimit(resource.RLIMIT_AS)
-        limit = _MEMORY_BYTES if hard == resource.RLIM_INFINITY else min(hard, _MEMORY_BYTES)
-        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+        # RLIMIT_AS caps virtual address space, which a normal CPython+DuckDB worker
+        # exceeds at import time. Keep the process timeout and DuckDB's memory_limit.
+        return
 
 
 def _main() -> int:

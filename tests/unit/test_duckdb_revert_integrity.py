@@ -362,3 +362,15 @@ def test_audit_digest_refuses_an_incomplete_result(
         _duckdb_audit._relation_digest(
             store.database_path, store.relation, store.row_identity_columns
         )
+
+
+def test_audit_worker_digest_matches_the_store_post_state(tmp_path: Path) -> None:
+    from dataforge.stores._duckdb_audit import post_state_sha256
+
+    store = _store(tmp_path)
+    with store._connect(read_only=True) as connection:
+        expected = store._post_state_sha256(store._relation_rows(connection))
+    assert (
+        post_state_sha256(store.database_path, store.relation, store.row_identity_columns)
+        == expected
+    )
