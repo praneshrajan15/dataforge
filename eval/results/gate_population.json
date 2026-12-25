@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3578,
-    "node_ids_sha256": "9334eaaa8275d56d457d72630ed075cc33dbac5cc24ae743585e6afa65861d9d",
+    "node_id_count": 3579,
+    "node_ids_sha256": "646f45971b3ca82bbdf583c9692287f241a5f3f3a369a71514013049cd48cbbb",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -2806,6 +2806,7 @@
       "tests/unit/test_repair_contract.py::test_repair_action_json_schema_models_v3_action_latch",
       "tests/unit/test_repair_contract.py::test_score_and_taxonomy_keep_exact_scoring_strict",
       "tests/unit/test_repair_contract.py::test_strict_repair_action_schema_validator_rejects_invalid_envelopes",
+      "tests/unit/test_repair_contract.py::test_strict_repair_preserves_backticks_in_replacement_value",
       "tests/unit/test_repair_score_breakdown.py::TestDegenerateCases::test_a_perfect_corrector_has_zero_damage",
       "tests/unit/test_repair_score_breakdown.py::TestDegenerateCases::test_an_empty_corpus_makes_every_write_damage",
       "tests/unit/test_repair_score_breakdown.py::TestDegenerateCases::test_nothing_at_all_reconciles",
