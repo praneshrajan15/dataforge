@@ -41,6 +41,13 @@ at the source and retain the original advisory IDs. Review the repository's
 dependency alerts separately after integration. Do not dismiss a finding to
 make an inventory appear clean.
 
+The [temporary Pillow source build](docs/operator/dependencies.md#temporary-source-build-for-development-tools)
+is pinned by upstream commit and archive digest in the development lock.
+It has no PyPI version record. The inventory requires live OSV checks on
+the commit and version and reproduces the advisory on the prior release.
+It rejects changed source identity and new findings. No advisory ID is
+passed to pip-audit as an exclusion.
+
 Training is isolated from the standard profiles. Keep checkpoint loading
 disabled even for cached files and even when an upstream version falls outside
 a published advisory range. Reopening requires independent evidence covering

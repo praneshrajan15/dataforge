@@ -105,4 +105,6 @@ def test_the_gate_is_wired_into_the_backend_gate() -> None:
         Path(__file__).resolve().parents[2] / "scripts" / "ci" / "backend_gate.py"
     ).read_text(encoding="utf-8")
     assert "anchor_truth.py" in backend
+    assert "--synthetic-anchor" in backend
+    assert "scripts/ci/synthetic_anchor.py" in backend
     assert '"anchor truth"' in backend
