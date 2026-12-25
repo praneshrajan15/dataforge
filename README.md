@@ -10,7 +10,7 @@ can satisfy a constraint and still be wrong for the record.
 
 ## Choose a repair workflow
 
-The unpublished source candidate has an [offline operator guide](docs/operator/README.md)
+This source revision has an [offline operator guide](docs/operator/README.md)
 and a [support index](docs/operator/support.json). Check the installed revision
 and the authority for each effect before enabling writes.
 
@@ -18,6 +18,8 @@ and the authority for each effect before enabling writes.
 | --- | --- |
 | Repair a CSV under declared rules or verify a proposed edit | [Preview, apply and read back the result](docs/operator/README.md#one-repair-from-start-to-finish) |
 | Apply one reviewed set of changes through the CLI, DuckDB dispatcher or MCP | [Choose the operator and approval](docs/operator/README.md#authorize-exactly-one-kind-of-effect) |
+| Choose a final evidence request on a synthetic dispatch export | [Compare two requests under a fixed allowance](docs/operator/README.md#compare-two-final-requests) |
+| Carry eligible dispatch receipts to a later export | [Optional `--routes` enrollment](docs/operator/README.md#carry-experience-to-a-fresh-export) |
 | Investigate an interrupted write | [Preserve the evidence and inspect recovery state](docs/operator/README.md#when-a-write-stops) |
 | Correct a recurring report without overwriting its history | [Experimental reporting](docs/operator/README.md#recurring-reports) |
 
@@ -25,6 +27,16 @@ Deploy DataForge services only in the project's existing Azure account and
 subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
 
 ## Identifying an installed core release
+
+[Core 0.1.6](https://pypi.org/project/dataforge-07/0.1.6/) includes
+optional `--routes` planning and standing dispatch enrollment. The default
+selector is unchanged. Install the `standing` extra for the signed synthetic
+dispatch example. Check the
+[production installation](https://github.com/praneshrajan15/dataforge/actions/runs/51809724733)
+and [distribution hashes](docs/evidence/pypi/publish_report.json).
+
+[Core 0.1.5](https://pypi.org/project/dataforge-07/0.1.5/) includes
+experimental paired evidence selection.
 
 Core 0.1.4 reports its installed version in `dataforge --version` and in newly
 emitted attestations. The public 0.1.3 wheel can report 0.1.2 on both surfaces.
