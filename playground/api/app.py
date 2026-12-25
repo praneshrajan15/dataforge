@@ -182,6 +182,8 @@ SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
 SLOWAPI_CONFIG = Path(__file__).resolve().parent / "slowapi.env"
 ALLOWED_SAMPLES = {"hospital_10rows", "flights_10rows", "beers_10rows"}
 ACCEPTED_UPLOAD_TYPES = {"", "text/csv", "text/plain", "application/vnd.ms-excel"}
+# Keep the parser on CSV when the engine reopens the validated upload by suffix.
+_STAGED_UPLOAD_NAME = "upload.csv"
 OTEL_ENABLED_VALUES = {"1", "true", "yes", "on"}
 PLAYGROUND_REPAIR_MODES = {"deterministic", "agent"}
 
@@ -1983,7 +1985,7 @@ def _analyze_upload(
     source_sha256 = hashlib.sha256(source_bytes).hexdigest()
     with tempfile.TemporaryDirectory() as tmpdir:
         temp_root = Path(tmpdir)
-        upload_path = temp_root / upload_name
+        upload_path = temp_root / _STAGED_UPLOAD_NAME
         upload_path.write_bytes(source_bytes)
 
         inference = infer_schema(df)
@@ -2090,7 +2092,7 @@ def _agent_analyze_upload(
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        upload_path = Path(tmpdir) / upload_name
+        upload_path = Path(tmpdir) / _STAGED_UPLOAD_NAME
         upload_path.write_bytes(source_bytes)
         policy_kind, policy_provider = _resolve_agent_policy()
         try:
@@ -2223,7 +2225,7 @@ def _verify_fixes_upload(
     df = _csv_to_df(source_bytes)
     source_sha256 = hashlib.sha256(source_bytes).hexdigest()
     with tempfile.TemporaryDirectory() as tmpdir:
-        upload_path = Path(tmpdir) / upload_name
+        upload_path = Path(tmpdir) / _STAGED_UPLOAD_NAME
         upload_path.write_bytes(source_bytes)
 
         inference = infer_schema(df)
