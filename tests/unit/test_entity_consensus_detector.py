@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-import pandas as pd
+from unittest.mock import patch
 
+import pandas as pd
+import pytest
+
+from dataforge.detectors import entity_consensus
 from dataforge.detectors.entity_consensus import EntityConsensusDetector
 
 
@@ -74,3 +78,22 @@ class TestEntityConsensusDetector:
         df.loc[0, "val"] = "WRONG"  # 1 of A's 5 rows wrong -> consensus support 0.8
         issues = {(i.row, i.column): i for i in _detect(df)}
         assert issues[(0, "val")].confidence == 0.8
+
+    def test_scan_budget_is_checked_before_any_pair_is_scanned(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        df = _multi_entity({c: f"v_{c}" for c in "ABCDEF"})
+        df.loc[0, "val"] = "WRONG"
+        # Both columns qualify as keys. Their groups cover 24 and 23 rows,
+        # respectively, and each key has one target.
+        monkeypatch.setattr(entity_consensus, "_MAX_GROUPED_TARGET_ROWS", 47)
+        assert [(i.row, i.column, i.expected) for i in _detect(df)] == [(0, "val", "v_A")]
+
+        monkeypatch.setattr(entity_consensus, "_MAX_GROUPED_TARGET_ROWS", 46)
+        detector = EntityConsensusDetector()
+        with patch.object(
+            detector, "_flag_governed_target", wraps=detector._flag_governed_target
+        ) as scan:
+            assert detector.detect(df) == []
+            scan.assert_not_called()
+        assert "grouped scan budget" in caplog.text
