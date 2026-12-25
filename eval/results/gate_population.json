@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3578,
-    "node_ids_sha256": "9334eaaa8275d56d457d72630ed075cc33dbac5cc24ae743585e6afa65861d9d",
+    "node_id_count": 3580,
+    "node_ids_sha256": "8deb0ce640fed2c26898b20fa62f30b43e14edc8cd20fb308bb90926a3dcb370",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1813,6 +1813,8 @@
       "tests/unit/test_duckdb_revert_integrity.py::TestRevertRestoresAndVerifies::test_the_journal_records_the_revert",
       "tests/unit/test_duckdb_revert_integrity.py::TestRollbackRowsChangedIsChecked::test_a_tampered_rollback_statement_is_refused",
       "tests/unit/test_duckdb_revert_integrity.py::TestRollbackRowsChangedIsChecked::test_dml_rows_changed_reports_zero_one_and_many",
+      "tests/unit/test_duckdb_revert_integrity.py::test_store_connections_lock_down_external_access[False]",
+      "tests/unit/test_duckdb_revert_integrity.py::test_store_connections_lock_down_external_access[True]",
       "tests/unit/test_engine_repair.py::test_apply_failure_preserves_pending_evidence",
       "tests/unit/test_engine_repair.py::test_apply_transaction_rejects_stale_source",
       "tests/unit/test_engine_repair.py::test_apply_transaction_reverts_byte_for_byte",

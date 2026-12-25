@@ -58,7 +58,12 @@ class DuckDBStore(TableStore):
             import duckdb
         except ImportError as exc:
             raise TableStoreError("DuckDB table-store support requires duckdb.") from exc
-        return duckdb.connect(str(self.database_path), read_only=read_only)
+        # A persisted view can access external files even on a read-only connection.
+        return duckdb.connect(
+            str(self.database_path),
+            read_only=read_only,
+            config={"enable_external_access": "false", "lock_configuration": "true"},
+        )
 
     def read_table(self) -> TableLike:
         """Read the configured relation into the DataForge table surface."""

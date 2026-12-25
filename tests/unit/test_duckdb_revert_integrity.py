@@ -34,6 +34,7 @@ from dataforge.detectors.base import Schema
 from dataforge.repairers.base import ProposedFix
 from dataforge.stores.base import TableStoreError
 from dataforge.stores.duckdb import DuckDBStore, load_duckdb_transaction
+from dataforge.table import cell_value
 from dataforge.transactions.log import find_transaction_log, load_transaction
 from dataforge.transactions.txn import CellFix
 
@@ -94,6 +95,27 @@ def _fix_row_two() -> ProposedFix:
         confidence=1.0,
         provenance="deterministic",
     )
+
+
+@pytest.mark.parametrize("read_only", [True, False])
+def test_store_connections_lock_down_external_access(tmp_path: Path, read_only: bool) -> None:
+    import duckdb
+
+    database = tmp_path / "warehouse.duckdb"
+    with duckdb.connect(str(database)) as connection:
+        connection.execute("CREATE TABLE items AS SELECT 1 AS id")
+        connection.execute("CREATE VIEW local_items AS SELECT id FROM items")
+
+    store = DuckDBStore(database_path=database, relation="local_items")
+    with store._connect(read_only=read_only) as connection:
+        assert connection.execute(
+            "SELECT current_setting('enable_external_access')"
+        ).fetchone() == (False,)
+        assert connection.execute("SELECT current_setting('lock_configuration')").fetchone() == (
+            True,
+        )
+
+    assert cell_value(store.read_table(), 0, "id") == "1"
 
 
 class TestRevertRestoresAndVerifies:
