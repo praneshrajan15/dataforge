@@ -27,3 +27,33 @@ still uses index-supplied filenames. A clean package scan cannot establish
 that arbitrary checkpoint data is safe.
 
 The per-build advisory inventory lists exact acquired filenames, license expressions where supplied by package authors and advisory identifiers. Preserve upstream license files in their wheels. These records do not grant distribution permission or constitute a full license or security audit.
+
+## Temporary source build for development tools
+
+The locked development and `all` environments use Pillow through plotting
+and other optional dependencies. Core and `standing` do not require Pillow.
+The Playground Python profile is checked for its absence. The lock uses
+[Pillow's upstream correction](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08)
+for [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).
+It is a development snapshot with a fixed archive SHA-256. Use
+`libjpeg-dev` and `zlib1g-dev` on the hosted Ubuntu runner before
+`uv sync --locked`. An unconstrained pip install of optional extras
+can select a different Pillow. The source pin applies to the repository
+lock and the explicit requirement used by the release checks.
+
+The PyPI audit cannot identify this snapshot. The inventory checks its
+source and installed metadata and queries [OSV](https://google.github.io/osv.dev/post-v1-query/)
+for both the exact commit and version. The last published version, 13.0.0,
+must still reproduce the advisory in both PyPI and OSV. A new release,
+changed baseline, failed query or finding on the pinned source blocks
+qualification. Use a fixed PyPI release as soon as available, remove the
+temporary source checks and regenerate the lock on a hosted runner.
+
+The browser uses Papa Parse 5.7.2 or later in the 5.x series for CSV input.
+The jsdom 31.3 test dependency uses parse5 8.1.1. Use the locked versions
+on the project's Node 22 runner. These changes address
+[the CSV parsing advisory](https://github.com/advisories/GHSA-2m3w-6mh6-8j3w)
+and [the HTML parsing advisory](https://github.com/advisories/GHSA-wp8c-jm64-5g84).
+The tooling lock also requires Docutils 0.23.2 or newer for the
+[LaTeX](https://github.com/advisories/GHSA-c3cf-rq9c-2hg9) and
+[HTML](https://github.com/advisories/GHSA-v94f-35v7-v735) writer corrections.
