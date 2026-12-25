@@ -9,7 +9,6 @@ names, last-write-wins duplicate handling, and exact-match diagnostics.
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal, Protocol
@@ -17,7 +16,6 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 CONTRACT_VERSION = "repair_contract_v2"
-_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?\s*```", re.DOTALL)
 
 
 class RepairLike(Protocol):
@@ -96,23 +94,17 @@ class RepairParseResult(BaseModel):
     model_config = {"frozen": True}
 
 
-def _strip_fence(text: str) -> str:
-    stripped = text.strip()
-    match = _JSON_FENCE_RE.search(stripped)
-    return match.group(1).strip() if match else stripped
-
-
 def extract_json_payload(text: str) -> object:
     """Extract the first complete JSON object or array from text."""
-    clean_text = _strip_fence(text)
+    # Scan for JSON starts directly so fence markers inside strings remain data.
     decoder = json.JSONDecoder()
     saw_start = False
-    for offset, char in enumerate(clean_text):
+    for offset, char in enumerate(text):
         if char not in "[{":
             continue
         saw_start = True
         try:
-            payload, _end = decoder.raw_decode(clean_text[offset:])
+            payload, _end = decoder.raw_decode(text, idx=offset)
         except json.JSONDecodeError:
             continue
         if isinstance(payload, dict | list):

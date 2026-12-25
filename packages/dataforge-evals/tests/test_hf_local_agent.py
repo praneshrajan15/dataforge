@@ -81,14 +81,14 @@ def test_hf_local_agent_extracts_fenced_repairs_object() -> None:
         tokenizer=_FakeTokenizer(),
         model=_FakeModel(
             '```json\n{"action":"submit_repairs","repairs":'
-            '[{"row":0,"column":"Score","new_value":"4.5","reason":"decimal"}]}\n```'
+            '[{"row":0,"column":"Score","new_value":"```sample```","reason":"example"}]}\n```'
         ),
     )
 
     result = agent.run(load_synthetic_task())
 
     assert result.fixes[0].column == "Score"
-    assert result.fixes[0].new_value == "4.5"
+    assert result.fixes[0].new_value == "```sample```"
 
 
 def test_hf_local_agent_extracts_json_after_leading_text() -> None:
