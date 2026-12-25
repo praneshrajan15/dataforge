@@ -81,6 +81,9 @@ snapshots, and the changelog in the same change.
 ## PyPI And TestPyPI Evidence
 
 The publication report records [core 0.1.5](https://pypi.org/project/dataforge-07/0.1.5/).
+The source tree is the 0.1.6 candidate. `--routes` and standing enrollment stay
+optional. The default selector is unchanged. This candidate makes no comparative
+superiority claim. Synthetic action counts do not establish labor minutes.
 Its companion evidence covers the prior MCP and dbt 0.1.2 and evals and
 agent patterns 0.1.0 releases. Only the core package shipped in this release.
 The source tree includes a newer MCP candidate, so the all-package

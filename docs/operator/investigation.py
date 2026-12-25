@@ -173,7 +173,6 @@ def pair_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
 def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
     """Meter three paired practices, then test a learned first purchase and a reversal."""
     from dataforge.evidence import inquiry
-    from dataforge.evidence.effect import undo
 
     original = (
         b"id,day,lane,bay,serial\r\n01,6,X,Old,007\r\n02,6,X,Old,008\r\n"
@@ -284,12 +283,23 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
             inputs = (target, grant, sources)
             joint = mode in ("conditional", "learned")
             if mode == "stop":
-                # Synthetic study control only. Leave the entire allowance unspent.
+                # Lab-only control. The installed CLI has no public stop flag.
+                # Leave the entire allowance unspent without changing the contract.
                 plan = inquiry._acquire(*inputs, select=lambda *_: None)
             elif practice:
                 # Assign both alternatives before observing either outcome.
                 rules = [{"role": "election", "units": 1}] if joint else []
-                plan = inquiry.collect(*inputs, route_rules=rules)
+                practice_profile = work / "practice.json"
+                practice_profile.write_bytes(encode(dict(version=4, rules=rules)))
+                plan = execute(
+                    mode,
+                    "investigate",
+                    "collect",
+                    *inputs,
+                    "--routes",
+                    "--profile",
+                    practice_profile,
+                )
             else:
                 opts = [] if mode == "standard" else ["--routes"]
                 if joint:
@@ -298,7 +308,8 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
                 if joint:
                     # Withdrawing the import cannot buy another look on this edition.
                     assert execute("withdraw", "investigate", "collect", *inputs) == plan
-            assert target.read_bytes() == original and inquiry.replay(*inputs) == plan
+            replayed = execute("replay", "investigate", "verify", *inputs)
+            assert target.read_bytes() == original and replayed == plan
             expected = [row.copy() for row in rows]
             expected[-1]["bay"] = "Blue"
             assert plan["spent"] == (0 if mode == "stop" else 2)
@@ -320,10 +331,7 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
                 execute("stale", "investigate", "apply", *inputs, plan["digest"], fail=True)
                 assert target.read_bytes() == stale
                 target.write_bytes(original)
-            if practice:
-                receipt = inquiry.apply(*inputs, plan["digest"])
-            else:
-                receipt = execute("apply", "investigate", "apply", *inputs, plan["digest"])
+            receipt = execute("apply", "investigate", "apply", *inputs, plan["digest"])
             assert receipt["status"] == "applied"
             with target.open(newline="") as stream:
                 actual = list(csv.DictReader(stream, strict=True))
@@ -338,7 +346,7 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
                 reader=digest(target.read_bytes()),
             )
             head = (target, receipt["txn_id"], receipt["head"])
-            recovered = undo(*head) if practice else execute("undo", "evidence", "undo", *head)
+            recovered = execute("undo", "evidence", "undo", *head)
             assert recovered["status"] == "reverted"
             assert target.read_bytes() == original
         return outcomes
@@ -362,14 +370,22 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
     # Use a single enrollment with a different signed edition for each purchase.
     policy = folder / "standing.json"
     binding = dict(business="Freight", workflow="Assignments", revision=1)
-    rights = dict(binding, reader="Ops", columns=["bay"], effects=["fill", "replace", "amend"],
-                  expires=12, retain=16, inspect=True, learn=True)
+    rights = dict(
+        binding,
+        reader="Ops",
+        columns=["bay"],
+        effects=["fill", "replace", "amend"],
+        expires=12,
+        retain=16,
+        inspect=True,
+        learn=True,
+    )
     policy.with_suffix(".receipts").write_bytes(b"[]")
     snapshots = []
 
     def export(label, event, office, previous=None):
         i = len(captures)
-        packet = issue(i, office, 0, False, edition=i+1)
+        packet = issue(i, office, 0, False, edition=i + 1)
         captures.append(packet)
         if "root" not in rights:
             rights["root"] = packet["pin"]
@@ -391,10 +407,23 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
             (bank / f"{ref}.json").write_bytes(encode(page))
         stream = dict(binding, policy=str(policy), event=event, release=8)
         permit = dict(
-            v=2, target=str(target), reader="Ops", column="bay", edition=i+1, as_of=8,
-            source_sha256=digest(target.read_bytes()), capture_sha256=digest(book.read_bytes()),
-            root=packet["pin"], expires=10, limit=4, queries=2, budget=2, available=ids,
-            previous=previous, stream=stream, effects=rights["effects"],
+            v=2,
+            target=str(target),
+            reader="Ops",
+            column="bay",
+            edition=i + 1,
+            as_of=8,
+            source_sha256=digest(target.read_bytes()),
+            capture_sha256=digest(book.read_bytes()),
+            root=packet["pin"],
+            expires=10,
+            limit=4,
+            queries=2,
+            budget=2,
+            available=ids,
+            previous=previous,
+            stream=stream,
+            effects=rights["effects"],
         )
         grant.write_bytes(encode(permit))
         grant.with_suffix(".clock").write_bytes(b"8")
@@ -413,8 +442,10 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
         expected[-1]["bay"] = "Blue"
         expected[0]["bay"] = expected[1]["bay"] = value
         assert actual == expected
-        snapshots.append(dict(episodes=episode_count, queries=queries, reader=digest(args[0].read_bytes())))
-        return {k:result[k] for k in ("txn_id", "head")}
+        snapshots.append(
+            dict(episodes=episode_count, queries=queries, reader=digest(args[0].read_bytes()))
+        )
+        return {k: result[k] for k in ("txn_id", "head")}
 
     first, ids = export("monday", "Monday", "E")
     prior = dispatch(first, 0, [ids[3]], "Old")
@@ -435,15 +466,20 @@ def route_example(folder: Path, saved: dict[str, Any] | None) -> dict[str, Any]:
     policy.write_bytes(encode(dict(rights, effects=[])))
     execute("revoked", "investigate", "apply", *pending, plan["digest"], fail=True)
     assert pending[0].read_bytes() == original
-    for target, receipt, expected in ((second[0],amendment,before),
-                                       (second[0],active,original),(first[0],prior,original)):
+    for target, receipt, expected in (
+        (second[0], amendment, before),
+        (second[0], active, original),
+        (first[0], prior, original),
+    ):
         outcome = execute("recover", "evidence", "undo", target, receipt["txn_id"], receipt["head"])
         assert outcome["status"] == "reverted" and target.read_bytes() == expected
     policy.write_bytes(encode(rights))
     last, ids = export("thursday", "Thursday", "W")
     plan = execute("reset", "investigate", "collect", *last, "--routes")
     assert plan["search"]["routes"]["episodes"] == 0 and plan["queries"] == [ids[3]]
-    return dict(captures=captures, samples=samples, profile=learned, outcomes=results, stream=snapshots)
+    return dict(
+        captures=captures, samples=samples, profile=learned, outcomes=results, stream=snapshots
+    )
 
 
 def chain_example(folder, saved):
