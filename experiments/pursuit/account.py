@@ -102,6 +102,8 @@ def controls():
     assert check(fixed, fixed, c) == dict(repair=1, verified=1, due=1)
     assert check(original, original, dict(c, old="x", new="x", action="hold"))["holds"] == 1
     assert check(original, fixed, dict(c, old="x", action="repair"))["repair"] == 1
+    confirmed = inspect(case, original, fixed, fixed, [c], set(), {("A", "v")}, ["replace"])
+    assert confirmed["counts"]["repair"] == 1 and confirmed["counts"]["verified"] == 1
     for bad, claim in ((fixed.replace(b"007", b"008"), c),
                        (original, dict(c, new="x", action="repair")), (fixed, dict(c, old="x"))):
         try:

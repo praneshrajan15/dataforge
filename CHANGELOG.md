@@ -1,5 +1,15 @@
 # Changelog
 
+## Core 0.1.6
+
+- Add optional terminal-yield planning for partial dispatch evidence. Opt in
+  with `--routes`. Standing enrollment can carry eligible receipts to a later
+  export. The default selector, signed-input checks and recovery stay in force.
+- Keep `--routes` experimental. A higher forecast can still leave more rows
+  unresolved. This release makes no comparative superiority claim.
+- Check the installed CLI against signed originals, reopen the recipient CSV
+  and verify recovery. Synthetic action counts do not establish labor minutes.
+
 ## Core 0.1.5
 
 - Add experimental paired advice for the last affordable request in a synthetic

@@ -904,6 +904,57 @@ def test_chain_estimates_guide_complete_sets_without_inventing_evidence():
     assert page == "c" and reason["firm_sets"] == 1.75
 
 
+def _supported(row, bought):
+    needs = set(row["needs"])
+    paths = row.get("paths") or [[]]
+    return any(needs.union(path) <= bought for path in paths)
+
+
+def _exact_first_page(permit, packet, plan, now, delivery=None, repairs=None):
+    """Independent exhaustive search for a small all-firm instance."""
+    terms = packet["charter"]["body"]["catalog"]
+    remaining = [page for page in permit["available"] if page not in plan["replies"]]
+    budget = min(permit["budget"] - plan["spent"], permit["expires"] - now)
+    slots = min(permit["queries"], permit["limit"] - len(packet["materials"])) - len(
+        plan["replies"]
+    )
+    weights = repairs if repairs is not None else [1] * len(plan["decisions"])
+
+    def value(bought):
+        supported = [i for i, row in enumerate(plan["decisions"]) if _supported(row, bought)]
+        return (len(supported), sum(weights[i] for i in supported))
+
+    def best(bought, left_slots, left_budget):
+        current = value(bought)
+        chosen = None
+        chosen_value = current
+        for page in remaining:
+            cost = terms[page]["cost"]
+            if page in bought or cost > left_budget or left_slots <= 0:
+                continue
+            nxt, _ = best(bought | {page}, left_slots - 1, left_budget - cost)
+            if nxt > chosen_value or (
+                nxt == chosen_value and chosen is not None and cost < terms[chosen]["cost"]
+            ):
+                chosen, chosen_value = page, nxt
+        return chosen_value, chosen
+
+    _, first = best(set(plan["replies"]), slots, budget)
+    return first
+
+
+def _assert_exact_first_page(permit, packet, plan, now, delivery=None, repairs=None):
+    expected = _exact_first_page(permit, packet, plan, now, delivery=delivery, repairs=repairs)
+    proposal = strategy_next(permit, packet, plan, now, delivery=delivery, repairs=repairs)
+    assert proposal is not None and proposal[0] == expected
+
+
+def strategy_next(permit, packet, plan, now, delivery=None, repairs=None):
+    from dataforge.evidence import strategy
+
+    return strategy.next_page(permit, packet, plan, [], now, delivery=delivery, repairs=repairs)
+
+
 def test_terminal_yield_and_revelation(tmp_path):
     from dataforge.evidence import inquiry, routes, strategy
 
@@ -945,6 +996,11 @@ def test_terminal_yield_and_revelation(tmp_path):
     plan["decisions"].append({"needs": ["a"], "row": 2})
     proposal = strategy.next_page(permit, packet, plan, [], 8, delivery=0.5, repairs=[1, 8, 1])
     assert proposal[0] == "a"
+    _assert_exact_first_page(permit, packet, plan, 8, delivery=0.5, repairs=[1, 8, 1])
+    permit["queries"] = 1
+    plan["decisions"] = [{"needs": ["a"], "row": 0}, {"needs": ["b"], "row": 1}]
+    for costs in ([3, 6], [6, 3]):
+        _assert_exact_first_page(permit, packet, plan, 8, delivery=0.5, repairs=costs)
     d = Inspection(tmp_path)
     d.prepare()
     with pytest.raises(ValueError):

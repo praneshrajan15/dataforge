@@ -84,9 +84,15 @@ A sealed edition cannot be retried with a different planner. Compare
 requests and the actual CSV. A higher forecast can still lead to fewer repairs.
 Use the default by omitting `--routes` on a new grant. Keep the enrollment
 if you still want to enforce its ceilings and track event identity.
+`--routes` is optional and experimental. It does not change write authority,
+and this source revision makes no claim that it beats a maintained native
+workflow.
 
 To try a separate practice profile, fit it from authorized synthetic comparisons
 and add `--profile "$rules"` alongside `--routes`. Use a new output path.
+The installed example meters those practice copies through the same CLI.
+Synthetic action counts do not establish labor minutes. Recurring human effort
+remains unmeasured.
 
 ```bash
 dataforge investigate fit-routes "$comparisons" > "$rules"
