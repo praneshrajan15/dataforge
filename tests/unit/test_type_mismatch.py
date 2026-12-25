@@ -10,7 +10,28 @@ import pandas as pd
 import pytest
 
 from dataforge.detectors.base import Severity
-from dataforge.detectors.type_mismatch import TypeMismatchDetector
+from dataforge.detectors.type_mismatch import TypeMismatchDetector, _classify_value
+from dataforge.repairers.type_mismatch import _looks_numeric
+
+
+@pytest.mark.parametrize(
+    ("value", "numeric"),
+    [
+        ("42", True),
+        ("  +42.  ", True),
+        ("-.5", True),
+        ("12.٣E-٤", True),
+        ("3e+9", True),
+        (".", False),
+        ("7.2.1", False),
+        ("4e+", False),
+        ("1_000", False),
+        ("NaN", False),
+    ],
+)
+def test_detector_and_repairer_preserve_numeric_formats(value: str, numeric: bool) -> None:
+    assert (_classify_value(value) == "numeric") == numeric
+    assert _looks_numeric(value) == numeric
 
 
 @pytest.fixture()

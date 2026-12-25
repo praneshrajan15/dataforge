@@ -15,7 +15,8 @@ from dataforge.detectors.base import Issue, Schema, Severity
 from dataforge.table import TableLike, column_names, column_values
 
 # Compiled regexes for type inference.
-_NUMERIC_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+# Keep fractional digits behind the decimal point to avoid overlapping digit runs.
+_NUMERIC_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 _DATE_RE = re.compile(
     r"^\d{4}[-/]\d{2}[-/]\d{2}"  # YYYY-MM-DD or YYYY/MM/DD prefix
     r"([ T]\d{2}:\d{2}(:\d{2})?)?$"  # optional time component

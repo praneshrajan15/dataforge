@@ -10,7 +10,8 @@ from dataforge.repairers.base import ProposedFix, RetryContext
 from dataforge.table import TableLike, cell_value, column_names, column_values, row_count
 from dataforge.transactions.txn import CellFix
 
-_NUMERIC_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+# Keep fractional digits behind the decimal point to avoid overlapping digit runs.
+_NUMERIC_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 _MISSING_SENTINELS = frozenset(
     {"n/a", "na", "null", "none", "nan", "not available", "unknown", "-", ""}
 )
