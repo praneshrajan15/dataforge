@@ -520,24 +520,23 @@ MUTANTS: tuple[Mutant, ...] = (
         new="",
         also=(
             (
-                "                if transaction.post_sha256 is not None:\n"
-                "                    current = self._post_state_sha256(self._relation_rows(connection))\n"
-                "                    if current != transaction.post_sha256:\n"
-                "                        raise TableStoreError(\n"
-                '                            "Refusing to revert because the relation no longer matches the "\n'
-                '                            "recorded post-state hash. The table may have been modified after "\n'
-                '                            "apply, so the recorded rollback statements no longer describe it."\n'
-                "                        )\n",
+                "                current = self._post_state_sha256(self._relation_rows(connection))\n"
+                "                if current != transaction.post_sha256:\n"
+                "                    raise TableStoreError(\n"
+                '                        "Refusing to revert because the relation no longer matches the "\n'
+                '                        "recorded post-state hash. The table may have been modified after "\n'
+                '                        "apply, so the recorded rollback statements no longer describe it."\n'
+                "                    )\n",
                 "",
             ),
             (
-                "                    changed = self._execute_dml_rows_changed(connection, sql)\n"
+                "                    changed = self._execute_dml_rows_changed(connection, sql.rollback)\n"
                 "                    if changed != 1:\n"
                 "                        raise TableStoreError(\n"
                 '                            f"Rollback statement changed {changed} row(s) instead of exactly "\n'
-                '                            f"one, so the revert is not the inverse of the apply: {sql}"\n'
+                '                            f"one, so the revert is not the inverse of the apply: {sql.rollback}"\n'
                 "                        )\n",
-                "                    connection.execute(sql)\n",
+                "                    connection.execute(sql.rollback)\n",
             ),
         ),
         tests=("tests/unit/test_duckdb_revert_integrity.py",),
