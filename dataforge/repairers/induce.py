@@ -55,7 +55,8 @@ prototype nobody exercises.
 from __future__ import annotations
 
 import json
-import re
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -90,6 +91,33 @@ _MIN_SUPPORT_FRACTION = 0.8
 # Below this many values, "95% satisfy this" is two coincidences. Mirrors the floor in
 # MissingValueDetector and SemanticDomainDetector.
 _MIN_VALUES = 8
+
+_REGEX_TIMEOUT_SECONDS = 2
+
+# Apply OS limits before reading the candidate. Keep Python's regex syntax and match
+# semantics, but compile and match only in the worker. Send data over stdin, never as code.
+_REGEX_WORKER = """
+import json
+import re
+import sys
+
+try:
+    import resource
+    resource.setrlimit(resource.RLIMIT_CPU, (2, 2))
+    memory_limit = 256 * 1024 * 1024
+    resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
+except (ImportError, AttributeError, OSError, ValueError):
+    json.dump(["regex candidate requires worker resource limits", []], sys.stdout)
+else:
+    pattern, values = json.load(sys.stdin)
+    try:
+        compiled = re.compile(pattern)
+    except (re.error, OverflowError, RecursionError) as exc:
+        json.dump([f"regex candidate does not compile: {exc}", []], sys.stdout)
+    else:
+        json.dump([None, [i for i, value in enumerate(values) if not compiled.match(value)]],
+                  sys.stdout)
+"""
 
 
 class InductionError(ValueError):
@@ -182,15 +210,28 @@ def render_induction_prompt(column: str, values: Sequence[str], *, max_values: i
 
 
 def _check_regex(spec: dict[str, object], values: Sequence[str]) -> list[str]:
-    """Compile a regex candidate and return the values it would flag."""
+    """Return the values a regex would flag, subject to the worker's limits."""
     pattern = spec.get("pattern")
     if not isinstance(pattern, str) or not pattern:
         raise InductionError("regex candidate has no 'pattern'")
     try:
-        compiled = re.compile(pattern)
-    except re.error as exc:
-        raise InductionError(f"regex candidate does not compile: {exc}") from exc
-    return [value for value in values if not compiled.match(value)]
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", _REGEX_WORKER],
+            input=json.dumps([pattern, values]),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            encoding="ascii",
+            timeout=_REGEX_TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise InductionError("regex candidate exceeded its time limit") from exc
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise InductionError("regex candidate worker could not complete within its limits") from exc
+    error, violating_indices = json.loads(result.stdout)
+    if error is not None:
+        raise InductionError(error)
+    return [values[i] for i in violating_indices]
 
 
 def _check_accepted_values(spec: dict[str, object], values: Sequence[str]) -> list[str]:
@@ -248,6 +289,9 @@ def induce_column_constraints(
     Every candidate is evaluated before being returned, so an unparseable, non-compiling or
     irrelevant proposal is rejected here rather than surfaced to a reviewer. That check is
     the difference from value proposal: it is possible.
+
+    Regex candidates are rejected if the worker exceeds its deadline or cannot enforce
+    CPU and memory limits.
 
     Args:
         column: Column name.

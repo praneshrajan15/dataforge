@@ -19,6 +19,7 @@ import json
 
 import pytest
 
+from dataforge.repairers import induce
 from dataforge.repairers.induce import (
     CandidateConstraint,
     InductionError,
@@ -131,6 +132,36 @@ class TestBoundary:
 
 class TestChecking:
     """Every candidate is evaluated against the data before being returned."""
+
+    def test_regex_worker_timeout_rejects_only_that_candidate(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A stalled worker exercises the deadline without an expensive regex match.
+        monkeypatch.setattr(induce, "_REGEX_WORKER", "import time; time.sleep(60)", raising=False)
+        monkeypatch.setattr(induce, "_REGEX_TIMEOUT_SECONDS", 0.2, raising=False)
+        result = induce_column_constraints(
+            "month",
+            _MONTHS,
+            completion_fn=_responder(
+                {
+                    "constraints": [
+                        {"kind": "regex", "pattern": "^[a-z]+$"},
+                        {"kind": "accepted_values", "values": _MONTHS[:-1]},
+                    ]
+                }
+            ),
+        )
+        assert result.rejected == (("regex", "regex candidate exceeded its time limit"),)
+        assert [c.kind for c in result.candidates] == ["accepted_values"]
+        assert result.candidates[0].violating_values == ("1234",)
+
+    def test_regex_keeps_python_unicode_backreferences_and_prefix_matching(self) -> None:
+        result = induce_column_constraints(
+            "code",
+            ["éé suffix"] * 7 + ["éa suffix"],
+            completion_fn=_responder({"constraints": [{"kind": "regex", "pattern": r"(\w)\1"}]}),
+        )
+        assert result.candidates[0].violating_values == ("éa suffix",)
 
     def test_a_non_compiling_regex_is_rejected_not_returned(self) -> None:
         result = induce_column_constraints(

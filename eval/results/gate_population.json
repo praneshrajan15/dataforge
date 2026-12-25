@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3578,
-    "node_ids_sha256": "9334eaaa8275d56d457d72630ed075cc33dbac5cc24ae743585e6afa65861d9d",
+    "node_id_count": 3580,
+    "node_ids_sha256": "b99f933a833ae79f1dc9bdfde9ef9e4f9f763b76c17e7b034adcfef153b3f12b",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1469,6 +1469,8 @@
       "tests/unit/test_constraint_induction.py::TestChecking::test_accepted_values_candidate_is_checked",
       "tests/unit/test_constraint_induction.py::TestChecking::test_candidate_carries_the_cells_it_would_flag",
       "tests/unit/test_constraint_induction.py::TestChecking::test_domain_bound_treats_a_non_numeric_value_as_a_violation",
+      "tests/unit/test_constraint_induction.py::TestChecking::test_regex_keeps_python_unicode_backreferences_and_prefix_matching",
+      "tests/unit/test_constraint_induction.py::TestChecking::test_regex_worker_timeout_rejects_only_that_candidate",
       "tests/unit/test_constraint_induction.py::TestChecking::test_rejections_are_returned_not_dropped",
       "tests/unit/test_constraint_induction.py::TestChecking::test_unsupported_kind_is_rejected_with_the_allowed_list",
       "tests/unit/test_constraint_induction.py::TestFailClosed::test_non_json_response_raises",
