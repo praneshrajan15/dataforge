@@ -14,14 +14,14 @@ assert SPEC and SPEC.loader
 account = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(account)
 
-CASE = dict(
-    key="k",
-    column="v",
-    truth={"A": dict(value="y", support=[], channels=[])},
-    visible={},
-    pages=[],
-    registers={},
-)
+CASE = {
+    "key": "k",
+    "column": "v",
+    "truth": {"A": {"value": "y", "support": [], "channels": []}},
+    "visible": {},
+    "pages": [],
+    "registers": {},
+}
 ORIGINAL = b"k,v,p\nA,x,007\n"
 REPAIRED = b"k,v,p\nA,y,007\n"
 MODES = ("routes", "prior_only", "plain")
@@ -42,50 +42,50 @@ def _inspect(before, after, claim, edited=None):
 
 def _reading(before, after, cells, counts, queries, spend=1):
     received = list(queries)
-    return dict(
-        counts=counts,
-        cells=cells,
-        before=account.sha(before),
-        reader=account.sha(after),
-        plan=dict(queries=list(queries), spent=spend, digest="plan"),
-        cost=dict(
-            attempts=len(queries),
-            spend=spend,
-            failures=0,
-            grants=1,
-            editions=1,
-            issued=0,
-            receipts=1,
-        ),
-        received=received,
-    )
+    return {
+        "counts": counts,
+        "cells": cells,
+        "before": account.sha(before),
+        "reader": account.sha(after),
+        "plan": {"queries": list(queries), "spent": spend, "digest": "plan"},
+        "cost": {
+            "attempts": len(queries),
+            "spend": spend,
+            "failures": 0,
+            "grants": 1,
+            "editions": 1,
+            "issued": 0,
+            "receipts": 1,
+        },
+        "received": received,
+    }
 
 
 def _run(deadline, final):
     writes = deadline["cost"]["receipts"] + final["cost"]["receipts"]
-    return dict(
-        restored=True,
-        recovery={0: ["head"] * writes},
-        observations=[dict(number=1, deadline=deadline, final=final)],
-    )
+    return {
+        "restored": True,
+        "recovery": {0: ["head"] * writes},
+        "observations": [{"number": 1, "deadline": deadline, "final": final}],
+    }
 
 
 def _honest_pair(repair=True):
     if repair:
         deadline_cells = [["A", "x", "x", "y", "repair"]]
-        deadline_counts = dict(repair=1, verified=1, due=1)
+        deadline_counts = {"repair": 1, "verified": 1, "due": 1}
         after = REPAIRED
         final_before = REPAIRED
         final_cells = [["A", "x", "y", "y", "repair"]]
     else:
         deadline_cells = [["A", "x", "x", "x", "hold"]]
-        deadline_counts = dict(holds=1, due=1)
+        deadline_counts = {"holds": 1, "due": 1}
         after = ORIGINAL
         final_before = ORIGINAL
         final_cells = [["A", "x", "x", "y", "repair"]]
     deadline = _reading(ORIGINAL, after, deadline_cells, deadline_counts, ["p1"])
     final_after = REPAIRED
-    final_counts = dict(repair=1, verified=1, due=1)
+    final_counts = {"repair": 1, "verified": 1, "due": 1}
     final = _reading(final_before, final_after, final_cells, final_counts, ["p2"])
     return deadline, final
 
@@ -107,11 +107,14 @@ def test_controls_reject_the_named_false_wins():
 
 
 def test_confirmation_keeps_one_repair_against_the_original():
-    first = _inspect(ORIGINAL, REPAIRED, dict(key="A", old="x", new="y", action="repair"))
+    first = _inspect(ORIGINAL, REPAIRED, {"key": "A", "old": "x", "new": "y", "action": "repair"})
     confirmed = _inspect(
-        REPAIRED, REPAIRED, dict(key="A", old="y", new="y", action="preserve"), {("A", "v")}
+        REPAIRED,
+        REPAIRED,
+        {"key": "A", "old": "y", "new": "y", "action": "preserve"},
+        {("A", "v")},
     )
-    assert first["counts"] == dict(repair=1, verified=1, due=1, changes=1)
+    assert first["counts"] == {"repair": 1, "verified": 1, "due": 1, "changes": 1}
     assert confirmed["counts"]["repair"] == 1
     assert confirmed["counts"]["verified"] == 1
     assert confirmed["cells"][0][-1] == "repair"
@@ -120,9 +123,12 @@ def test_confirmation_keeps_one_repair_against_the_original():
 
 def test_repeated_confirmation_cannot_inflate_one_reading():
     confirmed = _inspect(
-        REPAIRED, REPAIRED, dict(key="A", old="y", new="y", action="preserve"), {("A", "v")}
+        REPAIRED,
+        REPAIRED,
+        {"key": "A", "old": "y", "new": "y", "action": "preserve"},
+        {("A", "v")},
     )
-    doubled = dict(confirmed["counts"], repair=2, verified=2)
+    doubled = {**confirmed["counts"], "repair": 2, "verified": 2}
     assert confirmed["counts"]["repair"] != doubled["repair"]
     with pytest.raises(AssertionError):
         assert doubled["verified"] + doubled.get("holds", 0) == doubled["due"]
@@ -130,9 +136,13 @@ def test_repeated_confirmation_cannot_inflate_one_reading():
 
 def test_altered_answer_and_protected_change_fail_the_reader():
     with pytest.raises(AssertionError):
-        _inspect(ORIGINAL, b"k,v,p\nA,z,007\n", dict(key="A", old="x", new="z", action="repair"))
+        _inspect(
+            ORIGINAL, b"k,v,p\nA,z,007\n", {"key": "A", "old": "x", "new": "z", "action": "repair"}
+        )
     with pytest.raises(AssertionError):
-        _inspect(REPAIRED, b"k,v,p\nA,y,008\n", dict(key="A", old="y", new="y", action="preserve"))
+        _inspect(
+            REPAIRED, b"k,v,p\nA,y,008\n", {"key": "A", "old": "y", "new": "y", "action": "preserve"}
+        )
 
 
 def test_late_catch_up_changes_only_the_final_reading():
@@ -163,10 +173,10 @@ def test_confirmation_only_coverage_cannot_clear_the_repair_rule():
     group = []
     for repairs, verified in ((2, 4), (2, 4), (2, 4)):
         group.append(
-            dict(
-                routes=dict(counts=dict(repair=repairs, verified=verified + 2, due=10)),
-                plain=dict(counts=dict(repair=repairs, verified=verified, due=10)),
-            )
+            {
+                "routes": {"counts": {"repair": repairs, "verified": verified + 2, "due": 10}},
+                "plain": {"counts": {"repair": repairs, "verified": verified, "due": 10}},
+            }
         )
     result = account.compare(group, "plain", 1)
     assert result["coverage"]["mean"] > 0
@@ -180,10 +190,10 @@ def test_single_business_gain_and_hidden_loss_fail_contrast():
     group = []
     for delta in (0, 0, 2):
         group.append(
-            dict(
-                routes=dict(counts=dict(repair=2 + delta, verified=4 + delta, due=10)),
-                plain=dict(counts=dict(repair=2, verified=4, due=10)),
-            )
+            {
+                "routes": {"counts": {"repair": 2 + delta, "verified": 4 + delta, "due": 10}},
+                "plain": {"counts": {"repair": 2, "verified": 4, "due": 10}},
+            }
         )
     result = account.compare(group, "plain", 1)
     assert result["repairs"]["mean"] > 0
@@ -193,10 +203,10 @@ def test_single_business_gain_and_hidden_loss_fail_contrast():
 def test_full_evidence_tie_does_not_pass():
     assert not account.contrast([0, 0])["passed"]
     group = [
-        dict(
-            routes=dict(counts=dict(repair=3, verified=5, due=8)),
-            plain=dict(counts=dict(repair=3, verified=5, due=8)),
-        )
+        {
+            "routes": {"counts": {"repair": 3, "verified": 5, "due": 8}},
+            "plain": {"counts": {"repair": 3, "verified": 5, "due": 8}},
+        }
         for _ in range(3)
     ]
     result = account.compare(group, "plain", 1)
