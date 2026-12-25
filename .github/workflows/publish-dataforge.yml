@@ -9,6 +9,8 @@ on:
     paths:
       - .github/workflows/installed-release-gate.yml
       - .github/workflows/publish-dataforge.yml
+      - .github/workflows/publish-testpypi.yml
+      - docs/operator/investigation.py
       - MANIFEST.in
       - pyproject.toml
       - dataforge/**
@@ -16,12 +18,6 @@ on:
       - scripts/ci/installed_cli_smoke.py
       - scripts/ci/installed_csv_delivery.py
       - scripts/ci/installed_release_gate.py
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Intended dataforge-07 release version
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -34,6 +30,9 @@ jobs:
   release:
     name: Check release version
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -44,8 +43,6 @@ jobs:
         with:
           python-version: "3.12"
       - id: version
-        env:
-          DISPATCH_VERSION: ${{ inputs.version }}
         run: |
           python - <<'PY'
           import os
@@ -53,15 +50,13 @@ jobs:
           import tomllib
           from pathlib import Path
 
-          requested = os.environ["DISPATCH_VERSION"]
-          if os.environ["GITHUB_REF_TYPE"] == "tag":
-              tag_version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
-              if requested and requested != tag_version:
-                  raise SystemExit("Dispatch version disagrees with the release tag")
-              requested = tag_version
           project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
           if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
               requested = project["version"]
+          elif os.environ["GITHUB_REF"] == f'refs/tags/v{project["version"]}':
+              requested = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          else:
+              raise SystemExit("Production requires the matching version tag")
           if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", requested):
               raise SystemExit(f"Expected a stable version, received {requested!r}")
           if (project["name"], project["version"]) != ("dataforge_07", requested):
@@ -69,6 +64,16 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
               print(f"version={requested}", file=outputs)
           PY
+      - name: Require a successful TestPyPI rehearsal on this main revision
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_REPOSITORY,,}" == "praneshrajan15/dataforge" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/publish-testpypi.yml/runs?branch=main&head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success" \
+            | jq -e --arg sha "$GITHUB_SHA" '.workflow_runs | any(.head_sha == $sha and .conclusion == "success")'
 
   qualify:
     name: Qualify the installed wheel
@@ -79,7 +84,7 @@ jobs:
 
   publish:
     name: Publish the qualified distributions
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'push' && github.event.created
     needs: [release, qualify]
     runs-on: ubuntu-24.04
     environment: pypi
@@ -101,7 +106,10 @@ jobs:
           WHEEL_SHA256: ${{ needs.qualify.outputs.sha256 }}
           SDIST: ${{ needs.qualify.outputs.sdist }}
           SDIST_SHA256: ${{ needs.qualify.outputs.sdist_sha256 }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
           printf '%s  %s\n' "$WHEEL_SHA256" "dist/$WHEEL" "$SDIST_SHA256" "dist/$SDIST" | sha256sum --check --strict
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
       - name: Publish to PyPI
@@ -116,6 +124,9 @@ jobs:
       RELEASE_VERSION: ${{ needs.release.outputs.version }}
       WHEEL: ${{ needs.qualify.outputs.wheel }}
       SHA256: ${{ needs.qualify.outputs.sha256 }}
+      SDIST: ${{ needs.qualify.outputs.sdist }}
+      SDIST_SHA256: ${{ needs.qualify.outputs.sdist_sha256 }}
+      REGISTRY: pypi.org
     steps:
       - uses: actions/checkout@v4
         with:
@@ -123,11 +134,45 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Reopen both production downloads and compare qualification hashes
+        run: |
+          mkdir observations
+          python -I - <<'PY'
+          import hashlib, json, os, pathlib, time, urllib.error, urllib.parse, urllib.request
+          env = os.environ
+          version = env["RELEASE_VERSION"]
+          expected = {env["WHEEL"]: env["SHA256"], env["SDIST"]: env["SDIST_SHA256"]}
+          index = env["REGISTRY"]
+          for attempt in range(12):
+              try:
+                  with urllib.request.urlopen(f"https://{index}/pypi/dataforge-07/{version}/json", timeout=30) as response:
+                      manifest = json.load(response)
+                  if len(manifest["urls"]) == 2:
+                      break
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise
+              time.sleep(10)
+          else:
+              raise SystemExit("Missing registry artifacts")
+          assert manifest["info"]["version"] == version
+          observed = {}
+          for entry in manifest["urls"]:
+              url = urllib.parse.urlsplit(entry["url"])
+              host = "test-files.pythonhosted.org" if index == "test.pypi.org" else "files.pythonhosted.org"
+              assert url.scheme == "https" and url.hostname == host and not entry["yanked"]
+              with urllib.request.urlopen(entry["url"], timeout=45) as stream:
+                  digest = hashlib.file_digest(stream, "sha256").hexdigest()
+              assert digest == entry["digests"]["sha256"]
+              observed[entry["filename"]] = digest
+          assert observed == expected, (expected, observed)
+          print(index, version, observed)
+          pathlib.Path("observations/distributions.json").write_text(json.dumps(observed, sort_keys=True))
+          PY
       - name: Install from production PyPI in a fresh environment
         run: |
           python -I -m venv "$RUNNER_TEMP/dataforge-pypi"
           exe="$RUNNER_TEMP/dataforge-pypi/bin/python"
-          mkdir observations
           for attempt in 1 2 3 4 5 6; do
             if "$exe" -I -m pip --isolated install --no-cache-dir \
                 --index-url https://pypi.org/simple/ --only-binary=dataforge-07 \
@@ -141,6 +186,11 @@ jobs:
           "$exe" -I scripts/ci/installed_release_gate.py capture observations ubuntu-3.12
           "$exe" -I scripts/ci/installed_release_gate.py verify-pypi observations observations/verification.json \
             --version "$RELEASE_VERSION" --wheel "$WHEEL" --sha256 "$SHA256"
+          "$exe" -I -m pip --isolated install --no-cache-dir "dataforge-07[standing]==$RELEASE_VERSION"
+          "$exe" -I -m pip check
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="${exe%/*}:/usr/bin:/bin" \
+            python -I docs/operator/investigation.py observations/investigation.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

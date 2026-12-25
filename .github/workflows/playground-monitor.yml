@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   monitor:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -27,5 +27,5 @@ jobs:
 
       - name: Run Playground monitor
         env:
-          PLAYGROUND_ALERT_WEBHOOK_URL: ${{ secrets.PLAYGROUND_ALERT_WEBHOOK_URL }}
+          PLAYGROUND_ALERT_WEBHOOK_URL: ${{ github.event_name == 'schedule' && secrets.PLAYGROUND_ALERT_WEBHOOK_URL || '' }}
         run: python scripts/playground/monitor_playground.py --json
