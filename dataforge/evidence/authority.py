@@ -84,7 +84,8 @@ def mandate(raw: bytes, target: Path, before: bytes, *, partial: bool = False) -
     fields(
         grant,
         "v reader column root target source_sha256 as_of expires edition effects limit previous queries"
-        + (" budget available capture_sha256" if partial else ""),
+        + (" budget available capture_sha256" if partial else "")
+        + (" stream" if partial and "stream" in grant else ""),
     )
     require(
         tick(grant["v"]) == (2 if partial else 1) and matches(grant["root"], HEX),

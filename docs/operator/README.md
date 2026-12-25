@@ -1,13 +1,14 @@
-# Operate the offline candidate
+# Operate an offline installation
 
-Use [the support index](support.json) with the **Installed safety qualification** run for the exact source revision. A qualified row requires both installed Python jobs and the restore job to pass. An incomplete run leaves that revision unqualified. The candidate is unpublished. Older distributions retain their original contracts.
+Use [the support index](support.json) with the **Installed safety qualification** run for the exact source revision. A qualified row requires both installed Python jobs and the restore job to pass. An incomplete run leaves that revision unqualified. [Core 0.1.6](https://pypi.org/project/dataforge-07/0.1.6/) is published. Other distributions retain their own release status and contracts.
 
 To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), select the automatic run for the target commit or choose **Run workflow** on `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after seven days. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
 
 ## Investigate partial dispatch evidence
 
-Use the candidate wheel with the `standing` extra on a disposable hosted
-Ubuntu 24.04 runner. The [example](investigation.py) creates signed synthetic
+Install the `standing` extra on a disposable hosted Ubuntu 24.04 runner
+with Python 3.11 or 3.12. Use the matching core 0.1.6 wheel in a fresh
+environment. The new route and enrollment options require this version. The [example](investigation.py) creates signed synthetic
 materials, uses the installed CLI and checks the CSV from a separate reader.
 
 ```bash
@@ -55,6 +56,55 @@ Supply its saved JSON with `--profile` to collect or run. A short or
 contradictory history can yield no rules. Check the profile's origin and
 withdraw stale copies. It conveys no permissions or business answers.
 
+### Carry experience to a fresh export
+
+The [installed example](investigation.py) includes two synthetic deliveries.
+On Monday the three proposed assignments yield no current decisions. On
+Tuesday the same allowance opens a map and the register it identifies. Read
+the protected serial numbers and the assigned bays from the saved file.
+A later correction switches the office. The example tests a refused duplicate,
+an intervening withdrawal of write rights and undo in reverse order.
+
+Use an unused version 2 grant and the [enrollment contract](../../specs/SPEC_dispatch_evidence.md#standing-enrollment).
+The steward prepares one private policy, its empty ledger and the signed
+materials. Issue a new event, target binding and allowance for each delivery.
+The CLI reconstructs eligible observations automatically. No exported profile
+is required. Keep a matching prior receipt and head when correcting a file.
+
+```bash
+dataforge investigate collect "$target" "$grant" "$sources" --routes
+dataforge investigate verify "$target" "$grant" "$sources"
+dataforge investigate apply "$target" "$grant" "$sources" "$digest"
+```
+
+For a delegated write under the same authority, use
+`dataforge investigate run "$target" "$grant" "$sources" --routes`.
+A sealed edition cannot be retried with a different planner. Compare
+`search.routes.episodes`, the step's `reason.without_learning`, the paid
+requests and the actual CSV. A higher forecast can still lead to fewer repairs.
+Use the default by omitting `--routes` on a new grant. Keep the enrollment
+if you still want to enforce its ceilings and track event identity.
+`--routes` is optional and experimental. It does not change write authority,
+and this source revision makes no claim that it beats a maintained native
+workflow.
+
+To try a separate practice profile, fit it from authorized synthetic comparisons
+and add `--profile "$rules"` alongside `--routes`. Use a new output path.
+The installed example meters those practice copies through the same CLI.
+Synthetic action counts do not establish labor minutes. Recurring human effort
+remains unmeasured.
+
+```bash
+dataforge investigate fit-routes "$comparisons" > "$rules"
+```
+
+Pause the workflow before changing the policy. Disable `learn` to suppress
+automatic use of enrolled observations. Set `inspect` to false to suspend
+new inquiries and pending writes. Keep the ledger, original grants, signed
+sources, clocks and local evidence directories. Use the current transaction
+and head for separately authorized recovery. An interrupted, inconsistent or
+full ledger needs steward reconciliation before further work.
+
 ### Learn across complete investigations
 
 For an explicit test of the experimental chain learner, the same
@@ -83,6 +133,41 @@ A version 1 page profile cannot be used as a version 2 chain profile.
 Neither supplies proof or permission to act. If the origin is uncertain
 or the source has changed, withhold the profile. See the
 [forecast limits](../../specs/SPEC_dispatch_evidence.md#optional-whole-chain-forecasts).
+
+### Compare two final requests
+
+Install the core wheel with the `standing` extra. Use this experimental option
+only for synthetic dispatch data. The existing planner remains the default.
+
+A steward can supply a private JSON array of reviewed comparisons. Each entry
+gives the extra verified rows over stopping after the same requests. For example,
+`{"lookup": 2, "measured": 0}` means the lookup settled two more rows and the
+measurement settled none. Record an incomplete comparison as `null`.
+
+Use separate authorized practice copies with the same visible evidence, service
+conditions, time and budget. Charge both requests and check both exports and
+their recovery. Keep the receipts separately. The fit command takes summary
+counts on trust and cannot tell whether the copies were matched. An ordinary
+receipt for a single choice cannot establish the other outcome.
+
+```bash
+dataforge investigate fit-pairs "$comparisons" > "$rules"
+dataforge investigate collect "$target" "$grant" "$sources" --pairs --profile "$rules"
+dataforge investigate verify "$target" "$grant" "$sources"
+```
+
+Use absolute paths in an isolated directory. Check that fitting succeeded and
+inspect the rules before collection. The version 3 file contains preferences,
+so keep it private and withdraw it if the underlying practice is invalidated.
+Use a new output file each time. The receiving grant must still be unused.
+You can also pass both flags to `investigate run` under standing authority.
+
+Compare the `baseline` and chosen page in the recorded step, then check which
+rows the recipient can verify. A change in ordering may help, do nothing or
+harm coverage. A late reply cannot refill a sealed allowance. Keep the receipt
+and use the same apply, status, hold and recovery instructions as above.
+See the [advice contract](../../specs/SPEC_dispatch_evidence.md#paired-final-requests)
+and [installed example](investigation.py).
 
 ## Dispatch evidence v1
 
