@@ -10,8 +10,15 @@ _ORIGINAL_PACKAGES = {
 _WRITE_SAFETY_PACKAGES = {"dataforge_07", "dataforge_07_mcp", "dataforge_07_dbt"}
 
 
-def trusted_publish_source(package_name: str, version: str) -> tuple[str, str] | None:
+def trusted_publish_source(
+    package_name: str, version: str, index: str = "pypi"
+) -> tuple[str, str] | None:
     """Return the authorized repository and Git ref for a recorded package edition."""
+    if index not in {"testpypi", "pypi"}:
+        return None
+    if package_name == "dataforge_07" and version in {"0.1.5", "0.1.6"}:
+        ref = "refs/heads/main" if index == "testpypi" else f"refs/tags/v{version}"
+        return "praneshrajan15/dataforge", ref
     if version == "0.1.0" and package_name in _ORIGINAL_PACKAGES:
         return "Aegis15/dataforge", "refs/heads/main"
     if version == "0.1.1" and package_name in _WRITE_SAFETY_PACKAGES:
