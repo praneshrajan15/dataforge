@@ -1041,6 +1041,11 @@
       "dataforge-mcp/tests/test_server_integration.py"
     ]
   },
+  "dataforge-mcp/dataforge_mcp/_workspace_io.py": {
+    "direct_tests": [
+      "dataforge-mcp/tests/test_workspace_io.py"
+    ]
+  },
   "dataforge-mcp/dataforge_mcp/server.py": {
     "direct_tests": [
       "dataforge-mcp/tests/test_tools.py"

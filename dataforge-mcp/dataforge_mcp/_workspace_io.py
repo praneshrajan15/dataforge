@@ -12,16 +12,47 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
+_DIR_FD_SUPPORTED = (
+    os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")
+)
+_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def _require_canonical(path: Path) -> None:
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("Secure MCP workspace access requires a canonical path.")
+
+
+def _is_redirected(path: Path) -> bool:
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    return bool(getattr(info, "st_file_attributes", 0) & _REPARSE_POINT)
+
+
+def _reject_redirected_chain(path: Path) -> None:
+    current = Path(path.anchor)
+    for name in path.parts[1:]:
+        current = current / name
+        if _is_redirected(current):
+            raise ValueError(f"Refusing redirected MCP path: {current}")
+
 
 @contextmanager
 def _directory(path: Path) -> Iterator[int]:
     """Open each component relative to its pinned parent, without following links."""
-    if not (
-        os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")
-    ):
-        raise ValueError("Secure MCP workspace access requires directory descriptor support.")
-    if not path.is_absolute() or ".." in path.parts:
-        raise ValueError("Secure MCP workspace access requires a canonical path.")
+    _require_canonical(path)
+    if not _DIR_FD_SUPPORTED:
+        _reject_redirected_chain(path)
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            yield fd
+        finally:
+            os.close(fd)
+        return
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(path.anchor, flags)
     try:
@@ -37,6 +68,17 @@ def _directory(path: Path) -> Iterator[int]:
 @contextmanager
 def open_regular(path: Path) -> Iterator[BinaryIO]:
     """Open an approved file and check the type of the exact object being read."""
+    _require_canonical(path)
+    if not _DIR_FD_SUPPORTED:
+        _reject_redirected_chain(path)
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            raise ValueError(f"MCP path is not a regular file: {path}")
+        fd = os.open(path, os.O_RDONLY)
+        with os.fdopen(fd, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                raise ValueError(f"MCP path is not a regular file: {path}")
+            yield handle
+        return
     with _directory(path.parent) as parent:
         # Avoid blocking on a FIFO even if the entry changes after validation.
         fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
@@ -67,8 +109,35 @@ def _staging_child(parent: int, name: str) -> Iterator[int]:
         os.close(fd)
 
 
+def _write_profile_windows(parent: Path, name: str, payload: bytes) -> Path:
+    _require_canonical(parent)
+    _reject_redirected_chain(parent)
+    metadata = parent / ".dataforge"
+    stage = metadata / "staging"
+    metadata.mkdir(mode=0o700, exist_ok=True)
+    stage.mkdir(mode=0o700, exist_ok=True)
+    _reject_redirected_chain(stage)
+    target = stage / name
+    if target.exists() and (_is_redirected(target) or not stat.S_ISREG(os.lstat(target).st_mode)):
+        raise ValueError("Refusing redirected or non-regular staging file.")
+    temporary = stage / f".profile-{secrets.token_hex(16)}.tmp"
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    finally:
+        with suppress(FileNotFoundError):
+            os.unlink(temporary)
+    return target
+
+
 def write_profile(parent: Path, name: str, payload: bytes) -> Path:
     """Publish a private profile artifact atomically in the pinned staging directory."""
+    if not _DIR_FD_SUPPORTED:
+        return _write_profile_windows(parent, name, payload)
     with (
         _directory(parent) as workspace,
         _staging_child(workspace, ".dataforge") as metadata,
