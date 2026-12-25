@@ -29,11 +29,14 @@ def test_core_pypi_promotion_waits_for_qualification() -> None:
         Loader=yaml.BaseLoader,
     )
     assert publisher["on"]["pull_request"]["branches"] == ["main"]
+    assert set(publisher["on"]) == {"pull_request", "push"}
+    assert publisher["on"]["push"] == {"tags": ["v*"]}
     jobs = publisher["jobs"]
     assert jobs["qualify"]["uses"] == "./.github/workflows/installed-release-gate.yml"
     assert set(jobs["publish"]["needs"]) == {"release", "qualify"}
-    assert jobs["publish"]["if"] == (
-        "github.event_name == 'push' || github.event_name == 'workflow_dispatch'"
+    assert jobs["publish"]["if"] == "github.event_name == 'push' && github.event.created"
+    assert any(
+        "commits/$GITHUB_REF_NAME" in step.get("run", "") for step in jobs["publish"]["steps"]
     )
     assert "id-token" not in publisher["permissions"]
     assert jobs["publish"]["permissions"]["id-token"] == "write"
