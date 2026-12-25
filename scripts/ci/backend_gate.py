@@ -986,6 +986,11 @@ def main() -> int:
         action="store_true",
         help="Validate retained publication evidence while qualifying an unpublished candidate.",
     )
+    parser.add_argument(
+        "--synthetic-anchor",
+        action="store_true",
+        help="Check offline repair and pin the historical artifact without rerunning old corpora.",
+    )
     parser.add_argument("--skip-full-tests", action="store_true", help="Skip full pytest suite.")
     parser.add_argument(
         "--require-optional",
@@ -1011,6 +1016,10 @@ def main() -> int:
     )
     args = parser.parse_args()
     publication_args = ["--candidate"] if args.candidate else []
+    anchor = ["scripts/ci/anchor_truth.py", "--check"]
+    if args.synthetic_anchor:
+        print("Synthetic anchor only. Historical dataset scores are not remeasured.", flush=True)
+        anchor = ["scripts/ci/synthetic_anchor.py"]
 
     checks: list[bool] = [
         _coverage_policy_check(),
@@ -1228,7 +1237,7 @@ def main() -> int:
                 # gate stayed green for 54 days; flights' false positives fell 92 -> 9 unseen,
                 # because its F1 stayed 0.0 and nothing compared fp. This is the missing
                 # code-to-artifact edge, and it compares tp/fp/fn as well as F1 for that reason.
-                GateCommand("anchor truth", [PYTHON, "scripts/ci/anchor_truth.py", "--check"]),
+                GateCommand("anchor truth", [PYTHON, *anchor]),
                 GateCommand(
                     "vocabulary projection",
                     [PYTHON, "scripts/ci/generate_domain_vocabulary.py", "--check"],
