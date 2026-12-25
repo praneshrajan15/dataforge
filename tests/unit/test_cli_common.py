@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import typer
 
-from dataforge.cli.common import load_schema, schema_from_mapping
+from dataforge.cli.common import load_schema, load_schema_mapping, schema_from_mapping
 
 
 class TestLoadSchema:
@@ -98,3 +98,42 @@ class TestLoadSchema:
 
         assert schema.pii_columns == frozenset()
         assert schema.aggregate_dependencies == ()
+
+
+@pytest.mark.parametrize(
+    ("document", "reason"),
+    [
+        ("kind: &kind str\ncolumns: {code: *kind}\n", "aliases"),
+        ("columns: {<<: {code: str}}\n", "merge keys"),
+    ],
+)
+def test_schema_readers_reject_yaml_reuse(tmp_path: Path, document: str, reason: str) -> None:
+    schema_path = tmp_path / "schema.yaml"
+    schema_path.write_text(document, encoding="utf-8")
+
+    assert load_schema_mapping(schema_path) is None
+    with pytest.raises(typer.BadParameter, match=reason):
+        load_schema(schema_path)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        'columns: {"<<": str}\n',
+        '{"columns": {"<<": "str"}}',
+    ],
+)
+def test_schema_readers_preserve_literal_keys(tmp_path: Path, document: str) -> None:
+    schema_path = tmp_path / "schema.yaml"
+    schema_path.write_text(document, encoding="utf-8")
+
+    assert load_schema_mapping(schema_path) == {"columns": {"<<": "str"}}
+    assert load_schema(schema_path).columns == {"<<": "str"}
+
+
+@pytest.mark.parametrize("document", ["", "columns: [", "- item"])
+def test_schema_mapping_omits_unusable_evidence(tmp_path: Path, document: str) -> None:
+    schema_path = tmp_path / "schema.yaml"
+    schema_path.write_text(document, encoding="utf-8")
+
+    assert load_schema_mapping(schema_path) is None
