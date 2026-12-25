@@ -66,8 +66,10 @@ def _schema_column_type(value: object) -> str:
     """
     if isinstance(value, str):
         return value
-    if isinstance(value, dict) and set(value) <= {"type"} and isinstance(value.get("type"), str):
-        return value["type"]
+    if isinstance(value, dict) and set(value) <= {"type"}:
+        nested_type = value.get("type")
+        if isinstance(nested_type, str):
+            return nested_type
     raise typer.BadParameter("Schema column type must be a string.")
 
 
