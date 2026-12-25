@@ -111,9 +111,10 @@ def observe(initial: Record, final: Record, signals: list[Signals]) -> Record:
             censored += 1
             continue
         key = tuple(sorted(tests.items()))
-        group = groups.setdefault(key, {"signals": tests, "total": 0, "verified": 0})
+        group = groups.setdefault(key, {"signals": tests, "total": 0, "verified": 0, "repairs": 0})
         group["total"] += 1
         group["verified"] += int(ready)
+        group["repairs"] += int(after["action"] == "repair")
     return {"observed": [groups[key] for key in sorted(groups)], "censored": censored}
 
 
