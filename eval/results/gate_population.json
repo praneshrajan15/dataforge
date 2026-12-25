@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3578,
-    "node_ids_sha256": "9334eaaa8275d56d457d72630ed075cc33dbac5cc24ae743585e6afa65861d9d",
+    "node_id_count": 3580,
+    "node_ids_sha256": "18f5aebe9ead738136ff294c701508045de494eb2c82f514c642845d71c66b38",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -273,6 +273,7 @@
       "tests/integration/test_openenv_spec.py::TestInspectRows::test_inspect_out_of_bounds",
       "tests/integration/test_openenv_spec.py::TestInspectRows::test_inspect_returns_rows",
       "tests/integration/test_openenv_spec.py::TestPatternMatch::test_invalid_regex",
+      "tests/integration/test_openenv_spec.py::TestPatternMatch::test_python_search_and_negation_preserve_result_cap",
       "tests/integration/test_openenv_spec.py::TestPatternMatch::test_valid_regex",
       "tests/integration/test_openenv_spec.py::TestRawDictAction::test_dict_inspect",
       "tests/integration/test_openenv_spec.py::TestRawDictAction::test_invalid_dict",
@@ -280,6 +281,7 @@
       "tests/integration/test_openenv_spec.py::TestReset::test_reset_includes_metadata",
       "tests/integration/test_openenv_spec.py::TestReset::test_reset_returns_valid_observation",
       "tests/integration/test_openenv_spec.py::TestServerState::test_episode_id_sessions_do_not_cross_contaminate",
+      "tests/integration/test_openenv_spec.py::TestServerState::test_pattern_wait_does_not_block_http_event_loop",
       "tests/integration/test_openenv_spec.py::TestServerState::test_session_registry_is_bounded_and_evicts_oldest",
       "tests/integration/test_openenv_spec.py::TestServerState::test_state_endpoint_returns_snapshot",
       "tests/integration/test_openenv_spec.py::TestSqlQuery::test_sql_query_sandbox_rejects_duckdb_escape_attempts[SELECT * FROM data; SELECT * FROM data]",

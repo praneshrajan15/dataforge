@@ -60,8 +60,17 @@ mutation out of the training loop.
 - Python `>=3.11,<3.13`.
 - `reset()` should complete under 500 ms on the hospital fixture.
 - `step()` should complete under 200 ms for normal local actions.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b38068598192d1a34102d16df0f5004961a8a90398bb9988d9bea852cf849e92 -->
+
 - SQL actions are read-only, single-statement, and limited to the registered
   in-memory `data` relation.
+- `PATTERN_MATCH` uses Python regex search semantics. Compilation and the full
+  column scan share a 200 ms worker timeout, which the OpenEnv caller can shorten.
+  Timeouts and unavailable worker slots return a failed tool observation.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - `causal-learn` must not receive NaN values.
 - `openenv-core[core]` is optional and must not be required by the base CLI.
 

@@ -14,10 +14,13 @@ from __future__ import annotations
 
 import logging
 import os
+from asyncio import Lock
 from threading import RLock
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import TypeAdapter
 
@@ -65,6 +68,12 @@ _MAX_SESSIONS = 64
 _registry_lock = RLock()
 _default_env = DataForgeEnv()
 _sessions: dict[str, DataForgeEnv] = {}
+_step_locks: WeakKeyDictionary[DataForgeEnv, Lock] = WeakKeyDictionary()
+
+
+def _step_lock(env: DataForgeEnv) -> Lock:
+    """Serialize operations on one episode while its step runs off the event loop."""
+    return _step_locks.setdefault(env, Lock())
 
 
 def _get_env(episode_id: str | None) -> DataForgeEnv:
@@ -113,14 +122,18 @@ async def step(action: dict[str, Any]) -> dict[str, Any]:
     action_payload = dict(action)
     raw_episode_id = action_payload.pop("episode_id", None)
     episode_id = str(raw_episode_id) if raw_episode_id else None
-    result = _get_env(episode_id).step(action_payload)
+    env = _get_env(episode_id)
+    async with _step_lock(env):
+        result = await run_in_threadpool(env.step, action_payload)
     return result.model_dump(mode="json")
 
 
 @app.get("/state")
 async def state(episode_id: str | None = None) -> dict[str, Any]:
     """Return current environment state snapshot."""
-    result = _get_env(episode_id).state()
+    env = _get_env(episode_id)
+    async with _step_lock(env):
+        result = env.state()
     return result.model_dump(mode="json")
 
 

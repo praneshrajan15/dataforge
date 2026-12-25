@@ -135,8 +135,8 @@ class DataForgeOpenEnv(OpenEnvEnvironment):
         **kwargs: Any,
     ) -> DataForgeOpenEnvObservation:
         """Step the wrapped DataForge environment."""
-        del timeout_s, kwargs
-        result = self._env.step(action.as_dataforge_payload())
+        del kwargs
+        result = self._env.step(action.as_dataforge_payload(), pattern_timeout_s=timeout_s)
         observation = _to_openenv_observation(result.observation.model_dump(mode="json"))
         self._last_observation = observation
         return observation

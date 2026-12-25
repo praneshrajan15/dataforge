@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -142,6 +146,19 @@ class TestPatternMatch:
         assert result.observation.latest_result.success is False
         assert result.done is False
 
+    def test_python_search_and_negation_preserve_result_cap(self, env: DataForgeEnv) -> None:
+        env.reset(df=pd.DataFrame({"code": ["prefix éé", *["other"] * 22]}), ground_truth=[])
+        result = env.step(
+            PatternMatch(
+                action_type="PATTERN_MATCH", pattern=r"(é)\1", column="code", expect_match=False
+            )
+        ).observation.latest_result
+        assert result is not None and result.success
+        assert result.data == {
+            "total_matches": 22,
+            "matches": [{"row": row, "column": "code", "value": "other"} for row in range(1, 21)],
+        }
+
 
 class TestHypothesis:
     """Tests for HYPOTHESIS action."""
@@ -266,6 +283,45 @@ class TestState:
 
 
 class TestServerState:
+    def test_pattern_wait_does_not_block_http_event_loop(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+        handle_pattern = DataForgeEnv._handle_pattern
+
+        def paused_pattern(
+            env: DataForgeEnv, action: PatternMatch, timeout_s: float | None
+        ) -> tuple[environment_mod.ToolResult, float]:
+            entered.set()
+            assert release.wait(timeout=5)
+            return handle_pattern(env, action, timeout_s)
+
+        monkeypatch.setattr(DataForgeEnv, "_handle_pattern", paused_pattern)
+        with TestClient(app) as client:
+            episode_id = client.post("/reset").json()["info"]["episode_id"]
+
+            def step() -> bool:
+                response = client.post(
+                    "/step",
+                    json={
+                        "episode_id": episode_id,
+                        "action_type": "PATTERN_MATCH",
+                        "column": "zip_code",
+                        "regex": r"^\d{5}$",
+                    },
+                )
+                return response.json()["observation"]["latest_result"]["success"] is True
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                pending_step = executor.submit(step)
+                try:
+                    assert entered.wait(timeout=5)
+                    assert client.get("/health").status_code == 200
+                finally:
+                    release.set()
+                assert pending_step.result(timeout=5)
+
     """Tests for OpenEnv HTTP state endpoint."""
 
     def test_state_endpoint_returns_snapshot(self) -> None:

@@ -8,12 +8,15 @@ No LLM calls. No disk writes. Dataset state is in-memory per episode.
 
 from __future__ import annotations
 
+import json
 import logging
 import random
-import re
+import subprocess
+import sys
 import uuid
 from difflib import SequenceMatcher
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any, cast
 
 import duckdb
@@ -75,6 +78,10 @@ _DEFAULT_CSV = _FIXTURES_DIR / "hospital_10rows.csv"
 _DEFAULT_SCHEMA = _FIXTURES_DIR / "hospital_schema.yaml"
 _MAX_STEPS = 30
 _MAX_RESULT_ROWS = 20
+# One deadline covers the whole scan; cap simultaneous regex workers per server process.
+_PATTERN_TIMEOUT_S = 0.2
+_PATTERN_WORKER = Path(__file__).with_name("_pattern_worker.py").resolve()
+_PATTERN_SLOTS = BoundedSemaphore(4)
 _TOOL_HISTORY_LIMIT = 5
 _NOISE_EPSILON = 0.15
 # SQL_QUERY validation and execution live in ``dataforge.sql_sandbox``, shared with the
@@ -245,11 +252,14 @@ class DataForgeEnv:
         )
         return ResetResult(observation=obs, info={"episode_id": self._episode_id})
 
-    def step(self, action: Action | dict[str, Any]) -> StepResult:
+    def step(
+        self, action: Action | dict[str, Any], *, pattern_timeout_s: float | None = None
+    ) -> StepResult:
         """Execute one agent action and return the result.
 
         Args:
             action: A typed Action model or raw dict to be parsed.
+            pattern_timeout_s: Optional shorter timeout for a PATTERN_MATCH worker.
 
         Returns:
             StepResult with observation, reward, and done flag.
@@ -268,7 +278,7 @@ class DataForgeEnv:
 
         # Dispatch
         try:
-            tool_result, reward = self._dispatch(action)
+            tool_result, reward = self._dispatch(action, pattern_timeout_s)
         except Exception as exc:
             logger.exception("Action dispatch error at step %d", self._step_count)
             return self._error_step(str(exc))
@@ -323,7 +333,9 @@ class DataForgeEnv:
 
     # ── Dispatch ──────────────────────────────────────────────────────────
 
-    def _dispatch(self, action: Action) -> tuple[ToolResult, float]:
+    def _dispatch(
+        self, action: Action, pattern_timeout_s: float | None
+    ) -> tuple[ToolResult, float]:
         """Route action to handler. Returns (tool_result, step_reward)."""
         if isinstance(action, InspectRows):
             return self._handle_inspect(action)
@@ -332,7 +344,7 @@ class DataForgeEnv:
         if isinstance(action, StatTest):
             return self._handle_stat(action)
         if isinstance(action, PatternMatch):
-            return self._handle_pattern(action)
+            return self._handle_pattern(action, pattern_timeout_s)
         if isinstance(action, Hypothesis):
             return self._handle_hypothesis(action)
         if isinstance(action, RootCause):
@@ -497,33 +509,55 @@ class DataForgeEnv:
 
         return ToolResult(action_type="STAT_TEST", success=True, data=data), 0.0
 
-    def _handle_pattern(self, action: PatternMatch) -> tuple[ToolResult, float]:
+    def _handle_pattern(
+        self, action: PatternMatch, timeout_s: float | None
+    ) -> tuple[ToolResult, float]:
         """Handle PATTERN_MATCH: evaluate regex against column values."""
-        if action.column not in self._df.columns:
+
+        def reject(reason: str) -> tuple[ToolResult, float]:
             return ToolResult(
                 action_type="PATTERN_MATCH",
                 success=False,
-                error={"verdict": "error", "reason": f"Column '{action.column}' not found"},
+                error={"verdict": "error", "reason": reason},
             ), P_INVALID
+
+        if action.column not in self._df.columns:
+            return reject(f"Column '{action.column}' not found")
+        if timeout_s is not None and not timeout_s > 0:
+            return reject("Regex timeout must be positive")
+        timeout = _PATTERN_TIMEOUT_S if timeout_s is None else min(_PATTERN_TIMEOUT_S, timeout_s)
+        if not _PATTERN_SLOTS.acquire(blocking=False):
+            return reject("Regex evaluation is busy")
 
         try:
-            compiled = re.compile(action.pattern)
-        except re.error as exc:
-            return ToolResult(
-                action_type="PATTERN_MATCH",
-                success=False,
-                error={"verdict": "error", "reason": f"Invalid regex: {exc}"},
-            ), P_INVALID
+            values: list[str] = self._df[action.column].astype(str).tolist()
+            # subprocess.run kills and reaps the child if it exceeds the deadline.
+            completed = subprocess.run(
+                [sys.executable, "-I", "-S", str(_PATTERN_WORKER)],
+                input=json.dumps((action.pattern, values, action.expect_match, _MAX_RESULT_ROWS)),
+                encoding="ascii",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                check=True,
+                timeout=timeout,
+            )
+            result: dict[str, Any] = json.loads(completed.stdout)
+        except subprocess.TimeoutExpired:
+            return reject("Regex evaluation timed out")
+        except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+            return reject("Regex evaluation failed")
+        finally:
+            _PATTERN_SLOTS.release()
 
-        matches: list[dict[str, Any]] = []
-        for idx, val in enumerate(self._df[action.column].astype(str)):
-            is_match = bool(compiled.search(val))
-            if is_match == action.expect_match:
-                matches.append({"row": idx, "column": action.column, "value": val})
+        if "error" in result:
+            return reject(result["error"])
+        matches = [
+            {"row": idx, "column": action.column, "value": values[idx]} for idx in result["indices"]
+        ]
         return ToolResult(
             action_type="PATTERN_MATCH",
             success=True,
-            data={"matches": matches[:_MAX_RESULT_ROWS], "total_matches": len(matches)},
+            data={"matches": matches, "total_matches": result["total_matches"]},
         ), 0.0
 
     def _handle_hypothesis(self, action: Hypothesis) -> tuple[ToolResult, float]:

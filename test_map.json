@@ -43,7 +43,6 @@
     "dataforge/detectors/semantic_domain.py",
     "dataforge/detectors/time_format_cruft.py",
     "dataforge/domain/vocabulary.py",
-    "dataforge/env/openenv_core.py",
     "dataforge/evaluation_contract.py",
     "dataforge/integrations/dbt.py",
     "dataforge/metrics/trust_ledger.py",
@@ -825,6 +824,17 @@
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/env/_pattern_worker.py": {
+    "integration_tests": [
+      "tests/integration/test_openenv_spec.py",
+      "tests/integration/test_openenv_core_adapter.py"
+    ]
+  },
+  "dataforge/env/openenv_core.py": {
+    "integration_tests": [
+      "tests/integration/test_openenv_core_adapter.py"
     ]
   },
   "dataforge/env/server.py": {

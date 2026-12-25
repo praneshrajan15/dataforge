@@ -24,4 +24,16 @@ def test_openenv_core_adapter_reset_step_close() -> None:
     assert stepped.latest_result is not None
     assert stepped.latest_result["success"] is True
 
+    # A tiny caller budget must stop even a valid pattern and leave the episode usable.
+    pattern = DataForgeOpenEnvAction(
+        action_type="PATTERN_MATCH", column="zip_code", regex=r"^\d{5}$"
+    )
+    timed_out = env.step(pattern, timeout_s=1e-9)
+    assert timed_out.latest_result is not None
+    assert timed_out.latest_result["success"] is False
+    assert timed_out.latest_result["error"]["reason"] == "Regex evaluation timed out"
+    recovered = env.step(pattern)
+    assert recovered.latest_result is not None
+    assert recovered.latest_result["success"] is True
+
     env.close()
