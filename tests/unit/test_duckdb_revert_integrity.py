@@ -374,3 +374,108 @@ def test_audit_worker_digest_matches_the_store_post_state(tmp_path: Path) -> Non
         post_state_sha256(store.database_path, store.relation, store.row_identity_columns)
         == expected
     )
+
+
+def test_in_process_audit_digest_matches_the_store_post_state(tmp_path: Path) -> None:
+    from dataforge.stores import _duckdb_audit
+
+    store = _store(tmp_path)
+    with store._connect(read_only=True) as connection:
+        expected = store._post_state_sha256(store._relation_rows(connection))
+    assert (
+        _duckdb_audit._relation_digest(
+            store.database_path, store.relation, store.row_identity_columns
+        )
+        == expected
+    )
+
+
+def test_audit_worker_entry_point_prints_the_relation_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import io
+
+    from dataforge.stores import _duckdb_audit
+
+    store = _store(tmp_path)
+    with store._connect(read_only=True) as connection:
+        expected = store._post_state_sha256(store._relation_rows(connection))
+    monkeypatch.setattr(
+        _duckdb_audit.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                [str(store.database_path), store.relation, list(store.row_identity_columns)]
+            )
+        ),
+    )
+    assert _duckdb_audit._main() == 0
+    assert capsys.readouterr().out.strip() == expected
+
+
+def test_audit_worker_entry_point_reports_a_result_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+
+    from dataforge.stores import _duckdb_audit
+
+    store = _store(tmp_path)
+    monkeypatch.setattr(_duckdb_audit, "_MAX_ROWS", 1)
+    monkeypatch.setattr(
+        _duckdb_audit.sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                [str(store.database_path), store.relation, list(store.row_identity_columns)]
+            )
+        ),
+    )
+    assert _duckdb_audit._main() == 2
+
+
+def _refuse_unusable_worker_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    returncode: int,
+    stdout: bytes,
+    match: str,
+) -> None:
+    import subprocess
+    from types import SimpleNamespace
+
+    from dataforge.stores._duckdb_audit import post_state_sha256
+
+    store = _store(tmp_path)
+
+    def fake_run(*args: object, **kwargs: object) -> SimpleNamespace:
+        return SimpleNamespace(returncode=returncode, stdout=stdout)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(TableStoreError, match=match):
+        post_state_sha256(store.database_path, store.relation, store.row_identity_columns)
+
+
+def test_audit_digest_refuses_a_size_limited_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _refuse_unusable_worker_result(
+        tmp_path, monkeypatch, returncode=2, stdout=b"", match="result size limit"
+    )
+
+
+def test_audit_digest_refuses_a_failed_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _refuse_unusable_worker_result(
+        tmp_path, monkeypatch, returncode=1, stdout=b"", match="resource limits"
+    )
+
+
+def test_audit_digest_refuses_a_malformed_worker_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _refuse_unusable_worker_result(
+        tmp_path, monkeypatch, returncode=0, stdout=b"not-a-digest", match="resource limits"
+    )
