@@ -46,6 +46,11 @@ jobs:
           if ($wheels.Count -ne 3) { throw 'Expected exactly three candidate wheels' }
           $paths = @($wheels.FullName)
           python -m pip wheel --wheel-dir wheelhouse @paths
+          # Compile synthetic projects separately, using the receiver's DuckDB build.
+          $duckdb = @(Get-ChildItem -File wheelhouse -Filter 'duckdb-*.whl')
+          if ($duckdb.Count -ne 1) { throw 'Expected one DuckDB wheel' }
+          python -m pip wheel --wheel-dir compiler-wheels ($duckdb[0].FullName) `
+            'dbt-duckdb==1.12.0' 'dbt-core==1.11.17' 'sqlparse==0.6.1'
           New-Item -ItemType Directory -Path install-evidence
           $wheels | ForEach-Object {
             $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
@@ -67,6 +72,16 @@ jobs:
             & $interpreter -I scripts/ci/installed_approved_batch.py candidate $package `
               "install-evidence/$package.json" "install-evidence/candidate-sha256.txt"
             if ($package -eq 'dataforge-07-dbt') {
+              & $interpreter -I -c 'from importlib.util import find_spec; assert find_spec("dbt") is find_spec("sqlparse") is None'
+              $compiler = Join-Path $env:RUNNER_TEMP 'fixture-compiler'
+              python -m venv $compiler
+              $bin = Join-Path $compiler ($IsWindows ? 'Scripts' : 'bin')
+              $compilerPython = Join-Path $bin ($IsWindows ? 'python.exe' : 'python')
+              & $compilerPython -m pip install --no-index --find-links compiler-wheels `
+                --report install-evidence/compiler.json dbt-duckdb dbt-core sqlparse
+              & $compilerPython -m pip check
+              $env:DBT_SEND_ANONYMOUS_USAGE_STATS = 'false'
+              $env:FIXTURE_DBT = Join-Path $bin ($IsWindows ? 'dbt.exe' : 'dbt')
               & $interpreter -I scripts/ci/installed_dbt_binding.py
             }
             if ($package -ne 'dataforge-07') {
