@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import date
 from importlib import resources
 from pathlib import Path
 from typing import Any, cast
 
 import typer
 import yaml
+from yaml.events import AliasEvent, CollectionEndEvent, CollectionStartEvent
 
 from dataforge.limits import enforce_read_within_limits
 from dataforge.table import Table
@@ -23,6 +25,10 @@ from dataforge.verifier.schema import (
     RelationshipConstraint,
     Schema,
 )
+
+# Schema rules need only a few levels; keep composition and raw consumers well
+# below Python's recursion limit even when optional metadata is present.
+_MAX_SCHEMA_DEPTH = 32
 
 _PACKAGED_DEMO_FIXTURES = {
     "fixtures/hospital_10rows.csv": "fixtures/hospital_10rows.csv",
@@ -46,6 +52,35 @@ def resolve_cli_path(path: Path) -> Path:
     return Path(str(fixture))
 
 
+def _schema_text(value: object, field: str) -> str:
+    if not isinstance(value, str):
+        raise typer.BadParameter(f"Schema {field} must be a string.")
+    return value
+
+
+def _schema_column_type(value: object) -> str:
+    """Read a declared column type from a string or a nested `{type: ...}` mapping.
+
+    Existing decision-table fixtures declare `age: {type: integer}`. Lists and other
+    containers remain rejected so a schema cannot smuggle a non-scalar type payload.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict) and set(value) <= {"type"}:
+        nested_type = value.get("type")
+        if isinstance(nested_type, str):
+            return nested_type
+    raise typer.BadParameter("Schema column type must be a string.")
+
+
+def _accepted_value_text(value: object) -> str:
+    # YAML resolves unquoted values such as numbers, booleans and dates. Keep
+    # their existing text representation, but never stringify containers.
+    if value is None or isinstance(value, (str, bool, int, float, bytes, date)):
+        return str(value)
+    raise typer.BadParameter("Schema accepted_values entries must be scalars.")
+
+
 def schema_from_mapping(raw_mapping: object) -> Schema:
     """Build a Schema from a raw YAML mapping-like payload.
 
@@ -56,7 +91,7 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
         Parsed Schema object.
 
     Raises:
-        typer.BadParameter: If the payload is not a mapping.
+        typer.BadParameter: If the payload is not a mapping or a text field has an invalid type.
     """
     if raw_mapping is None:
         mapping: dict[str, object] = {}
@@ -68,7 +103,10 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
     columns: dict[str, str] = {}
     raw_columns = mapping.get("columns", {})
     if isinstance(raw_columns, dict):
-        columns = {str(key): str(value) for key, value in raw_columns.items()}
+        columns = {
+            _schema_text(key, "column name"): _schema_column_type(value)
+            for key, value in raw_columns.items()
+        }
 
     fds: list[FunctionalDependency] = []
     raw_fds = mapping.get("functional_dependencies", [])
@@ -78,7 +116,10 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
                 continue
             raw_determinant = raw_fd.get("determinant", [])
             determinant_values = (
-                tuple(str(value) for value in raw_determinant)
+                tuple(
+                    _schema_text(value, "functional_dependencies.determinant")
+                    for value in raw_determinant
+                )
                 if isinstance(raw_determinant, Iterable)
                 and not isinstance(raw_determinant, (str, bytes))
                 else ()
@@ -86,33 +127,35 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
             fds.append(
                 FunctionalDependency(
                     determinant=determinant_values,
-                    dependent=str(raw_fd.get("dependent", "")),
+                    dependent=_schema_text(
+                        raw_fd.get("dependent", ""), "functional_dependencies.dependent"
+                    ),
                 )
             )
 
     raw_pii_columns = mapping.get("pii_columns", [])
     pii_columns = (
-        frozenset(str(value) for value in raw_pii_columns)
+        frozenset(_schema_text(value, "pii_columns") for value in raw_pii_columns)
         if isinstance(raw_pii_columns, Iterable) and not isinstance(raw_pii_columns, (str, bytes))
         else frozenset()
     )
     raw_primary_key_columns = mapping.get("primary_key_columns", [])
     primary_key_columns = (
-        frozenset(str(value) for value in raw_primary_key_columns)
+        frozenset(_schema_text(value, "primary_key_columns") for value in raw_primary_key_columns)
         if isinstance(raw_primary_key_columns, Iterable)
         and not isinstance(raw_primary_key_columns, (str, bytes))
         else frozenset()
     )
     raw_not_null_columns = mapping.get("not_null_columns", [])
     not_null_columns = (
-        frozenset(str(value) for value in raw_not_null_columns)
+        frozenset(_schema_text(value, "not_null_columns") for value in raw_not_null_columns)
         if isinstance(raw_not_null_columns, Iterable)
         and not isinstance(raw_not_null_columns, (str, bytes))
         else frozenset()
     )
     raw_unique_columns = mapping.get("unique_columns", [])
     unique_columns = (
-        frozenset(str(value) for value in raw_unique_columns)
+        frozenset(_schema_text(value, "unique_columns") for value in raw_unique_columns)
         if isinstance(raw_unique_columns, Iterable)
         and not isinstance(raw_unique_columns, (str, bytes))
         else frozenset()
@@ -125,8 +168,8 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
             if isinstance(values, Iterable) and not isinstance(values, (str, bytes)):
                 accepted_values.append(
                     AcceptedValues(
-                        column=str(column),
-                        values=tuple(str(value) for value in values),
+                        column=_schema_text(column, "accepted_values.column"),
+                        values=tuple(_accepted_value_text(value) for value in values),
                     )
                 )
     elif isinstance(raw_accepted_values, list):
@@ -137,8 +180,8 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
             if isinstance(raw_values, Iterable) and not isinstance(raw_values, (str, bytes)):
                 accepted_values.append(
                     AcceptedValues(
-                        column=str(raw_rule.get("column", "")),
-                        values=tuple(str(value) for value in raw_values),
+                        column=_schema_text(raw_rule.get("column", ""), "accepted_values.column"),
+                        values=tuple(_accepted_value_text(value) for value in raw_values),
                     )
                 )
 
@@ -146,14 +189,21 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
     raw_regex_constraints = mapping.get("regex_constraints", {})
     if isinstance(raw_regex_constraints, dict):
         for column, pattern in raw_regex_constraints.items():
-            regex_constraints.append(RegexConstraint(column=str(column), pattern=str(pattern)))
+            regex_constraints.append(
+                RegexConstraint(
+                    column=_schema_text(column, "regex_constraints.column"),
+                    pattern=_schema_text(pattern, "regex_constraints.pattern"),
+                )
+            )
     elif isinstance(raw_regex_constraints, list):
         for raw_rule in raw_regex_constraints:
             if isinstance(raw_rule, dict):
                 regex_constraints.append(
                     RegexConstraint(
-                        column=str(raw_rule.get("column", "")),
-                        pattern=str(raw_rule.get("pattern", "")),
+                        column=_schema_text(raw_rule.get("column", ""), "regex_constraints.column"),
+                        pattern=_schema_text(
+                            raw_rule.get("pattern", ""), "regex_constraints.pattern"
+                        ),
                     )
                 )
 
@@ -165,9 +215,13 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
                 continue
             relationships.append(
                 RelationshipConstraint(
-                    column=str(raw_rule.get("column", "")),
-                    reference=str(raw_rule.get("reference", "")),
-                    reference_column=str(raw_rule.get("reference_column", "")),
+                    column=_schema_text(raw_rule.get("column", ""), "relationships.column"),
+                    reference=_schema_text(
+                        raw_rule.get("reference", ""), "relationships.reference"
+                    ),
+                    reference_column=_schema_text(
+                        raw_rule.get("reference_column", ""), "relationships.reference_column"
+                    ),
                 )
             )
 
@@ -181,7 +235,7 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
             max_raw = bound_payload.get("max", bound_payload.get("max_value"))
             bounds.append(
                 DomainBound(
-                    column=str(column),
+                    column=_schema_text(column, "domain_bounds.column"),
                     min_value=float(min_raw) if min_raw is not None else None,
                     max_value=float(max_raw) if max_raw is not None else None,
                     inclusive_min=bool(bound_payload.get("inclusive_min", True)),
@@ -196,7 +250,7 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
             max_raw = bound_payload.get("max", bound_payload.get("max_value"))
             bounds.append(
                 DomainBound(
-                    column=str(bound_payload.get("column", "")),
+                    column=_schema_text(bound_payload.get("column", ""), "domain_bounds.column"),
                     min_value=float(min_raw) if min_raw is not None else None,
                     max_value=float(max_raw) if max_raw is not None else None,
                     inclusive_min=bool(bound_payload.get("inclusive_min", True)),
@@ -210,20 +264,30 @@ def schema_from_mapping(raw_mapping: object) -> Schema:
         for raw_dependency in raw_aggregates:
             if not isinstance(raw_dependency, dict):
                 continue
-            raw_aggregate = str(raw_dependency.get("aggregate", "")).lower()
+            raw_aggregate = _schema_text(
+                raw_dependency.get("aggregate", ""), "aggregate_dependencies.aggregate"
+            ).lower()
             if raw_aggregate not in {"sum", "avg"}:
                 continue
             raw_group_by = raw_dependency.get("group_by", [])
             group_by = (
-                tuple(str(value) for value in raw_group_by)
+                tuple(
+                    _schema_text(value, "aggregate_dependencies.group_by") for value in raw_group_by
+                )
                 if isinstance(raw_group_by, Iterable) and not isinstance(raw_group_by, (str, bytes))
                 else ()
             )
             aggregate_dependencies.append(
                 AggregateDependency(
-                    source_column=str(raw_dependency.get("source_column", "")),
+                    source_column=_schema_text(
+                        raw_dependency.get("source_column", ""),
+                        "aggregate_dependencies.source_column",
+                    ),
                     aggregate=cast(AggregateLiteral, raw_aggregate),
-                    target_column=str(raw_dependency.get("target_column", "")),
+                    target_column=_schema_text(
+                        raw_dependency.get("target_column", ""),
+                        "aggregate_dependencies.target_column",
+                    ),
                     group_by=group_by,
                 )
             )
@@ -253,8 +317,29 @@ def schema_to_mapping(schema: Schema) -> dict[str, Any]:
     return mapping
 
 
+def _read_schema_yaml(schema_path: Path) -> object:
+    source = schema_path.read_text(encoding="utf-8")
+    depth = 0
+    # Check events before SafeLoader composes and constructs the document.
+    # Aliases can amplify later work even in fields only used as raw evidence.
+    for event in yaml.parse(source, Loader=yaml.SafeLoader):
+        if isinstance(event, AliasEvent):
+            raise yaml.YAMLError("YAML aliases are not supported in schema files.")
+        if isinstance(event, CollectionStartEvent):
+            depth += 1
+            if depth > _MAX_SCHEMA_DEPTH:
+                raise yaml.YAMLError(f"Schema nesting exceeds {_MAX_SCHEMA_DEPTH} levels.")
+        elif isinstance(event, CollectionEndEvent):
+            depth -= 1
+    return yaml.safe_load(source)
+
+
 def load_schema(schema_path: Path) -> Schema:
     """Load a Schema from a YAML file.
+
+    Schema files may be YAML or JSON and cannot use YAML aliases or exceed
+    32 levels of collection nesting. Quote names and other text fields if
+    YAML would otherwise resolve them as non-string scalars.
 
     Args:
         schema_path: Path to the YAML schema file.
@@ -266,9 +351,11 @@ def load_schema(schema_path: Path) -> Schema:
         typer.BadParameter: If the schema file is malformed or unreadable.
     """
     try:
-        raw = yaml.safe_load(schema_path.read_text(encoding="utf-8"))
+        raw = _read_schema_yaml(schema_path)
     except OSError as exc:
         raise typer.BadParameter(f"Could not read schema file '{schema_path}': {exc}") from exc
+    except (UnicodeError, yaml.YAMLError) as exc:
+        raise typer.BadParameter(f"Invalid schema file '{schema_path}': {exc}") from exc
 
     if raw is not None and not isinstance(raw, dict):
         raise typer.BadParameter(f"Schema file '{schema_path}' must be a YAML mapping.")
@@ -289,14 +376,13 @@ def load_schema_mapping(schema_path: Path) -> dict[str, Any] | None:
     holding the attestation must be able to read the constraints a fix was proven against
     without fetching anything, which is what makes verification work offline with no schema.
 
-    ``yaml.safe_load`` accepts JSON as well, since JSON is a YAML subset -- so this covers
-    the CLI's ``--schema`` YAML files and the MCP server's JSON ones with one reader.
-    Returns ``None`` for anything that is not a mapping rather than raising: the caller is
+    Applies the same YAML alias and nesting checks as :func:`load_schema`.
+    Returns ``None`` for an unreadable, malformed or unsupported file rather than raising: the caller is
     attaching optional evidence to a completed repair, not validating input.
     """
     try:
-        raw = yaml.safe_load(schema_path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        raw = _read_schema_yaml(schema_path)
+    except (OSError, UnicodeError, yaml.YAMLError):
         return None
     return raw if isinstance(raw, dict) else None
 

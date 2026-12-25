@@ -7,7 +7,58 @@ from pathlib import Path
 import pytest
 import typer
 
-from dataforge.cli.common import load_schema, schema_from_mapping
+from dataforge.cli.common import load_schema, load_schema_mapping, schema_from_mapping
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        {"columns": {"amount": ["float"]}},
+        {"columns": {1: "str"}},
+        {"functional_dependencies": [{"determinant": [["id"]], "dependent": "name"}]},
+        {"pii_columns": [{"column": "phone"}]},
+        {"accepted_values": {"status": [["active"]]}},
+        {"regex_constraints": {"name": {"pattern": ".*"}}},
+    ],
+)
+def test_schema_rejects_non_scalar_text_fields(mapping: dict[str, object]) -> None:
+    with pytest.raises(typer.BadParameter, match="must be"):
+        schema_from_mapping(mapping)
+
+
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [
+        ("columns: {first: &type str, last: *type}", "aliases"),
+        ("metadata: " + "[" * 40 + "0" + "]" * 40, "nesting"),
+    ],
+)
+def test_schema_file_readers_reject_unsupported_yaml(
+    tmp_path: Path, source: str, reason: str
+) -> None:
+    path = tmp_path / "schema.yaml"
+    path.write_text(source, encoding="utf-8")
+
+    with pytest.raises(typer.BadParameter, match=reason):
+        load_schema(path)
+    assert load_schema_mapping(path) is None
+
+
+def test_schema_accepts_nested_column_type_mapping() -> None:
+    schema = schema_from_mapping({"columns": {"id": "string", "age": {"type": "integer"}}})
+    assert schema.columns == {"id": "string", "age": "integer"}
+
+
+def test_schema_file_readers_accept_json_and_scalar_accepted_values(tmp_path: Path) -> None:
+    path = tmp_path / "schema.json"
+    raw = '{"columns":{"status":"str"},"accepted_values":{"status":["active",1,true]}}'
+    path.write_text(raw, encoding="utf-8")
+
+    assert load_schema(path).accepted_values[0].values == ("active", "1", "True")
+    assert load_schema_mapping(path) == {
+        "columns": {"status": "str"},
+        "accepted_values": {"status": ["active", 1, True]},
+    }
 
 
 class TestLoadSchema:
