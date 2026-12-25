@@ -28,11 +28,15 @@ subscription. [Azure deployment runbook](playground/web/DEPLOY.md)
 
 ## Identifying an installed core release
 
-[Core 0.1.5](https://pypi.org/project/dataforge-07/0.1.5/) includes
-experimental paired evidence selection. Install the `standing` extra for
-the signed synthetic dispatch example. Check the
-[production installation](https://github.com/praneshrajan15/dataforge/actions/runs/50769452507)
+[Core 0.1.6](https://pypi.org/project/dataforge-07/0.1.6/) includes
+optional `--routes` planning and standing dispatch enrollment. The default
+selector is unchanged. Install the `standing` extra for the signed synthetic
+dispatch example. Check the
+[production installation](https://github.com/praneshrajan15/dataforge/actions/runs/51809724733)
 and [distribution hashes](docs/evidence/pypi/publish_report.json).
+
+[Core 0.1.5](https://pypi.org/project/dataforge-07/0.1.5/) includes
+experimental paired evidence selection.
 
 Core 0.1.4 reports its installed version in `dataforge --version` and in newly
 emitted attestations. The public 0.1.3 wheel can report 0.1.2 on both surfaces.

@@ -80,10 +80,10 @@ snapshots, and the changelog in the same change.
 
 ## PyPI And TestPyPI Evidence
 
-The publication report records [core 0.1.5](https://pypi.org/project/dataforge-07/0.1.5/).
-The source tree is the 0.1.6 candidate. `--routes` and standing enrollment stay
-optional. The default selector is unchanged. This candidate makes no comparative
-superiority claim. Synthetic action counts do not establish labor minutes.
+The publication report records [core 0.1.6](https://pypi.org/project/dataforge-07/0.1.6/).
+`--routes` and standing enrollment stay optional. The default selector is
+unchanged. This release makes no comparative superiority claim. Synthetic
+action counts do not establish labor minutes.
 Its companion evidence covers the prior MCP and dbt 0.1.2 and evals and
 agent patterns 0.1.0 releases. Only the core package shipped in this release.
 The source tree includes a newer MCP candidate, so the all-package
@@ -105,6 +105,7 @@ updating `docs/evidence/pypi/`. Preserve the prior report under its version.
 The archived `publish_report-0.1.0.json` records the original full-vision
 release. `publish_report-0.1.1.json` records the write-safety release.
 `publish_report-0.1.2.json` preserves the previous multi-package report.
+`publish_report-0.1.5.json` preserves the previous core report.
 
 Required evidence for each package:
 
@@ -163,9 +164,12 @@ Verify each edition against its pinned GitHub repository, workflow and ref.
 The 0.1.0 attestations identify `Aegis15/dataforge`. Core, MCP and dbt 0.1.1
 and core, MCP and dbt 0.1.2 identify `praneshrajan15/dataforge`.
 The dbt 0.1.2 attestations identify the main branch.
-Core 0.1.5 requires the [TestPyPI workflow](https://github.com/praneshrajan15/dataforge/actions/runs/50768602391)
+Core 0.1.6 requires the [TestPyPI workflow](https://github.com/praneshrajan15/dataforge/actions/runs/51808861799)
+on main and the [production publisher](https://github.com/praneshrajan15/dataforge/actions/runs/51809724733)
+on the v0.1.6 tag. Compare each download to the digest from its own build.
+Core 0.1.5 used the [TestPyPI workflow](https://github.com/praneshrajan15/dataforge/actions/runs/50768602391)
 on main and the [production publisher](https://github.com/praneshrajan15/dataforge/actions/runs/50769452507)
-on the v0.1.5 tag. Compare each download to the digest from its own build.
+on the v0.1.5 tag.
 
 Design-partner manifests must point at sanitized evidence notes and separate
 consent JSON records. The evidence note records task outcome, timing, trust
