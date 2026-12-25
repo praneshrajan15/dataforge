@@ -307,8 +307,8 @@ def read_csv(path: Path) -> Table:
     Refuses, rather than being OOM-killed, when the frame is estimated not to fit in available
     memory -- see :mod:`dataforge.limits`. The check lives at this CLI boundary rather than in
     :func:`dataforge.table.read_csv` on purpose: this is where user-supplied input enters, so a
-    refusal here becomes a named reason and an exit code, while a hard limit inside the library
-    primitive would also fire on frames the engine builds for itself.
+    refusal here becomes a named reason and an exit code. Pass the same budget into the CSV
+    reader so a change between checking and opening the file cannot bypass it.
 
     Args:
         path: CSV path.
@@ -319,5 +319,5 @@ def read_csv(path: Path) -> Table:
     Raises:
         InputTooLargeError: When the estimated frame exceeds the memory limit.
     """
-    enforce_read_within_limits(path)
-    return read_table_csv(path)
+    estimate = enforce_read_within_limits(path)
+    return read_table_csv(path, read_limit=estimate)

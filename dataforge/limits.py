@@ -29,8 +29,9 @@ overridable per call and by environment variable.
 
 from __future__ import annotations
 
+import csv
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 #: Peak Python heap per cell, in bytes, for the shipped ``read_csv`` path.
@@ -88,11 +89,27 @@ class ReadCostEstimate:
     available_bytes: int
     limit_bytes: int
     beyond_measured_evidence: bool
+    bytes_per_cell: int = MEASURED_BYTES_PER_CELL
 
     @property
     def permitted(self) -> bool:
         """Return whether the estimated cost fits within the limit."""
         return self.estimated_frame_bytes <= self.limit_bytes
+
+    def enforce_shape(self, rows: int, columns: int) -> None:
+        """Apply the same budget to the shape observed during materialization."""
+        cells = rows * columns
+        frame_bytes = cells * self.bytes_per_cell
+        if frame_bytes > self.limit_bytes:
+            actual = replace(
+                self,
+                rows=rows,
+                columns=columns,
+                cells=cells,
+                estimated_frame_bytes=frame_bytes,
+                beyond_measured_evidence=cells > LARGEST_MEASURED_CELLS,
+            )
+            raise InputTooLargeError(read_refusal_reason(actual))
 
     def to_dict(self) -> dict[str, object]:
         """Serialize for a receipt so a caller can size its own work."""
@@ -148,10 +165,21 @@ def _memory_fraction(explicit: float | None) -> float:
 def estimate_csv_shape(path: Path) -> tuple[int, int]:
     """Return ``(data_rows, columns)`` for a CSV without materialising it.
 
-    Counts newlines in binary chunks and reads only the header for the column count. This is
-    an *estimate*: a quoted field containing newlines inflates the row count, which errs
-    toward refusing -- the safe direction for a guard.
+    Parse the full CSV header, then count physical lines in bounded chunks. Universal
+    newlines handle CR, LF and CRLF; quoted newlines in data can still overestimate rows.
     """
+    with path.open("r", encoding="utf-8-sig", newline=None) as handle:
+        columns = len(next(csv.reader(handle), []))
+        rows = 0
+        last_char = "\n"
+        while chunk := handle.read(1 << 20):
+            rows += chunk.count("\n")
+            last_char = chunk[-1]
+        return rows + (last_char != "\n"), columns
+
+
+def _estimate_non_csv_shape(path: Path) -> tuple[int, int]:
+    """Retain the preflight heuristic for non-CSV formats."""
     with path.open("rb") as handle:
         first_line = handle.readline()
         columns = first_line.count(b",") + 1 if first_line else 0
@@ -174,7 +202,12 @@ def estimate_read_cost(
     bytes_per_cell: int = MEASURED_BYTES_PER_CELL,
 ) -> ReadCostEstimate:
     """Estimate the memory cost of reading ``path`` and whether it is permitted."""
-    rows, columns = estimate_csv_shape(path)
+    estimate_shape = (
+        _estimate_non_csv_shape
+        if path.suffix.lower() in {".parquet", ".jsonl", ".ndjson"}
+        else estimate_csv_shape
+    )
+    rows, columns = estimate_shape(path)
     cells = rows * columns
     available = _available_bytes()
     fraction = _memory_fraction(memory_fraction)
@@ -200,6 +233,7 @@ def estimate_read_cost(
         available_bytes=available,
         limit_bytes=limit,
         beyond_measured_evidence=cells > LARGEST_MEASURED_CELLS,
+        bytes_per_cell=bytes_per_cell,
     )
 
 

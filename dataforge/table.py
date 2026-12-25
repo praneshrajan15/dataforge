@@ -14,6 +14,8 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast, overload
 
+from dataforge.limits import ReadCostEstimate
+
 SUPPORTED_TABLE_EXTENSIONS: tuple[str, ...] = (".csv", ".parquet", ".jsonl", ".ndjson")
 
 
@@ -291,22 +293,35 @@ def table_to_jsonl_bytes(table: TableLike) -> bytes:
     return payload.encode("utf-8")
 
 
-def read_table(path: Path) -> Table:
-    """Read a tabular file (``.csv``, ``.parquet``, ``.jsonl``, ``.ndjson``) as a ``Table``."""
+def read_table(path: Path, *, read_limit: ReadCostEstimate | None = None) -> Table:
+    """Read a tabular file as a ``Table``, applying an optional budget to CSV rows."""
     suffix = Path(path).suffix.lower()
     if suffix == ".parquet":
         return read_parquet(Path(path))
     if suffix in {".jsonl", ".ndjson"}:
         return read_jsonl(Path(path))
     with Path(path).open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        columns = list(reader.fieldnames or [])
-        return Table(columns, reader)
+        if read_limit is None:
+            reader = csv.DictReader(handle)
+            return Table(list(reader.fieldnames or []), reader)
+
+        records = csv.reader(handle)
+        columns = next(records, [])
+
+        def checked_rows(limit: ReadCostEstimate) -> Iterator[dict[str, str]]:
+            for row_number, fields in enumerate(filter(None, records), start=1):
+                limit.enforce_shape(row_number, len(columns))
+                # As with DictReader, pad short records and ignore fields beyond the header.
+                row = dict(zip(columns, fields, strict=False))
+                row.update(dict.fromkeys(columns[len(fields) :], ""))
+                yield row
+
+        return Table(columns, checked_rows(read_limit))
 
 
-def read_csv(path: Path) -> Table:
+def read_csv(path: Path, *, read_limit: ReadCostEstimate | None = None) -> Table:
     """Read a tabular file (CSV, Parquet, or JSONL) as a string-preserving ``Table``."""
-    return read_table(Path(path))
+    return read_table(Path(path), read_limit=read_limit)
 
 
 def table_to_csv_bytes(table: TableLike) -> bytes:
