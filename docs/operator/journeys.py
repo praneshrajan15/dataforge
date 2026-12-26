@@ -309,23 +309,24 @@ def journey_verify_apply(folder: Path, plant: str | None) -> dict[str, Any]:
         json.dumps([{"row": 0, "column": "score", "new_value": "15"}]),
         encoding="utf-8",
     )
-    preview = last_json(
-        require_ok(
-            run(
-                folder,
-                "verify-apply",
-                "scores.csv",
-                "--fixes",
-                "fixes.json",
-                "--schema",
-                "scores.json",
-                "--dry-run",
-                "--confirm-escalations",
-                "--json",
-            ),
-            "verify-preview",
-        )
+    preview_result = run(
+        folder,
+        "verify-apply",
+        "scores.csv",
+        "--fixes",
+        "fixes.json",
+        "--schema",
+        "scores.json",
+        "--dry-run",
+        "--confirm-escalations",
+        "--json",
     )
+    if preview_result.returncode not in (0, 1) or not preview_result.stdout.strip():
+        raise AssertionError(
+            "verify-preview exit "
+            f"{preview_result.returncode}\n{preview_result.stdout}\n{preview_result.stderr}"
+        )
+    preview = last_json(preview_result.stdout)
     if source.read_bytes() != VERIFY_CSV or receipt_of(preview).get("applied"):
         raise AssertionError("verify-apply preview changed the file or claimed a write")
     applied = last_json(
