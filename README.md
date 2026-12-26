@@ -17,6 +17,7 @@ and the authority for each effect before enabling writes.
 | Task | Start here |
 | --- | --- |
 | Repair a CSV under declared rules or verify a proposed edit | [Preview, apply and read back the result](docs/operator/README.md#one-repair-from-start-to-finish) |
+| Ask whether the installed journeys work | [Run every journey and read pass or fail](docs/operator/README.md#one-repair-from-start-to-finish) |
 | Apply one reviewed set of changes through the CLI, DuckDB dispatcher or MCP | [Choose the operator and approval](docs/operator/README.md#authorize-exactly-one-kind-of-effect) |
 | Choose a final evidence request on a synthetic dispatch export | [Compare two requests under a fixed allowance](docs/operator/README.md#compare-two-final-requests) |
 | Carry eligible dispatch receipts to a later export | [Optional `--routes` enrollment](docs/operator/README.md#carry-experience-to-a-fresh-export) |
@@ -347,6 +348,7 @@ dataforge repair fixtures/hospital_10rows.csv --constraints constraints.json --d
 # Measure YOUR labelling quality: draw a random sample, label it, get exact intervals.
 # Advisory only -- these thresholds are not consumed by `repair`. See
 # docs/trust/stratified-label-noise-result.md.
+# `calibrate` and `measure-on-my-table` remain deferred in docs/operator/support.json.
 dataforge calibrate fixtures/hospital_10rows.csv --per-class 8
 dataforge calibrate fixtures/hospital_10rows.csv --label 3:City=error --label 7:City=correct
 # Inferred FDs raise recall but can flood review AND authorize writes; keep the queue
@@ -1010,11 +1012,10 @@ dataforge release full-vision --json
 `--core` is the default OSS release check. `--maintainer-deploy` includes
 historical hosting and research checks. Use the Azure deployment runbook for
 current hosting verification. [Azure deployment runbook](playground/web/DEPLOY.md)
-`release gate` is the authoritative fresh-user proof: it builds the
-distribution, audits wheel contents, creates a dependency wheelhouse, installs
-with `pip --no-index --find-links`, then runs profile, repair dry-run, apply,
-constraint review, audit, revert, and post-revert audit from outside the source
-checkout.
+Installed safety qualification is the authoritative installed-edition proof:
+it builds the distributions, installs them offline, and runs
+`python -I docs/operator/journeys.py` so an independent reader sees each
+promised outcome. `release gate` remains the candidate build and audit check.
 
 The `dataforge_07*` packages have PyPI/TestPyPI publication evidence under
 `docs/evidence/pypi/`, including Trusted Publishing attestations and

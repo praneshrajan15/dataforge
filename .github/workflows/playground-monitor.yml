@@ -28,4 +28,5 @@ jobs:
       - name: Run Playground monitor
         env:
           PLAYGROUND_ALERT_WEBHOOK_URL: ${{ github.event_name == 'schedule' && secrets.PLAYGROUND_ALERT_WEBHOOK_URL || '' }}
+          DATAFORGE_EXPECTED_BUILD_SHA: ${{ github.sha }}
         run: python scripts/playground/monitor_playground.py --json

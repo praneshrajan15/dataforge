@@ -42,6 +42,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("PLAYGROUND_ALERT_WEBHOOK_URL", ""),
         help="Optional alert webhook. Defaults to PLAYGROUND_ALERT_WEBHOOK_URL.",
     )
+    parser.add_argument(
+        "--expected-build-sha",
+        default=os.environ.get("DATAFORGE_EXPECTED_BUILD_SHA", ""),
+        help="Fail when health build_sha does not match this revision.",
+    )
     return parser
 
 
@@ -54,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         latency_threshold_ms=args.latency_threshold_ms,
         include_doctor=False,
         include_smoke=False,
+        expected_build_sha=args.expected_build_sha or None,
     )
     if args.json:
         print(report_to_json(report))

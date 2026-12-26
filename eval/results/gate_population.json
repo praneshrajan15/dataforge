@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3578,
-    "node_ids_sha256": "9334eaaa8275d56d457d72630ed075cc33dbac5cc24ae743585e6afa65861d9d",
+    "node_id_count": 3581,
+    "node_ids_sha256": "166226144115afc9587fb351ee0a7a49284b2489573295a54a9f77978bc71144",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -2517,6 +2517,7 @@
       "tests/unit/test_observation.py::TestDataForgeObservation::test_observation_with_tool_history",
       "tests/unit/test_observation.py::TestToolResult::test_error_result",
       "tests/unit/test_observation.py::TestToolResult::test_success_result",
+      "tests/unit/test_operator_journeys.py::test_journeys_script_is_stdlib_only_and_documents_the_red_check",
       "tests/unit/test_oracle_sft_trajectories.py::test_expert_v4_emits_only_deterministic_repairs_and_abstentions",
       "tests/unit/test_oracle_sft_trajectories.py::test_hospital_synthetic_records_are_split_safe_and_provenance_marked",
       "tests/unit/test_oracle_sft_trajectories.py::test_oracle_builder_can_emit_noop_finish_examples",
@@ -2567,7 +2568,9 @@
       "tests/unit/test_playground_monitor.py::test_config_js_check_rejects_a_cacheable_config",
       "tests/unit/test_playground_monitor.py::test_live_browser_audit_script_covers_expected_flow",
       "tests/unit/test_playground_monitor.py::test_makefile_exposes_playground_release_check",
+      "tests/unit/test_playground_monitor.py::test_playground_check_accepts_the_expected_revision",
       "tests/unit/test_playground_monitor.py::test_playground_check_answers_release_checklist",
+      "tests/unit/test_playground_monitor.py::test_playground_check_fails_when_deployed_revision_is_stale",
       "tests/unit/test_playground_monitor.py::test_playground_check_fails_when_primary_analyze_route_is_missing",
       "tests/unit/test_playground_monitor.py::test_playground_monitor_workflow_is_scheduled",
       "tests/unit/test_playground_monitor.py::test_resolver_accepts_either_quote_style_and_reports_absence",

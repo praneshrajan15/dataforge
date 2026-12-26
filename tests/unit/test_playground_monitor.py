@@ -168,6 +168,34 @@ def test_playground_monitor_workflow_is_scheduled() -> None:
     assert "workflow_dispatch" in workflow
     assert 'cron: "*/15 * * * *"' in workflow
     assert "monitor_playground.py --json" in workflow
+    assert "DATAFORGE_EXPECTED_BUILD_SHA" in workflow
+
+
+def test_playground_check_fails_when_deployed_revision_is_stale() -> None:
+    with httpx.Client(transport=_mock_transport(), follow_redirects=True) as client:
+        report = run_playground_check(
+            include_doctor=False,
+            include_smoke=False,
+            expected_build_sha="618e98f577a61d514d305eac82bb7d39e7380b35",
+            client=client,
+        )
+    revision = next(check for check in report.checks if check.name == "revision_matches")
+    assert report.ok is False
+    assert revision.ok is False
+    assert revision.metadata["observed_build_sha"] == "test"
+
+
+def test_playground_check_accepts_the_expected_revision() -> None:
+    with httpx.Client(transport=_mock_transport(), follow_redirects=True) as client:
+        report = run_playground_check(
+            include_doctor=False,
+            include_smoke=False,
+            expected_build_sha="test",
+            client=client,
+        )
+    revision = next(check for check in report.checks if check.name == "revision_matches")
+    assert revision.ok is True
+    assert report.ok is True
 
 
 def test_makefile_exposes_playground_release_check() -> None:

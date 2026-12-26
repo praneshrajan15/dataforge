@@ -40,6 +40,8 @@ files = (
     "numeric_replay.json",
     "signed.txt",
     "walkthrough",
+    "journeys.json",
+    "journeys-red.json",
     "evidence.json",
     "dispatch-inputs.json",
     "investigation.json",
