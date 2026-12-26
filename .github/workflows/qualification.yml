@@ -123,6 +123,37 @@ jobs:
             ${{ runner.temp }}/out/*.xml
             ${{ runner.temp }}/out/advisories.json
 
+  published:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install the published core wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/pypi"
+          "$RUNNER_TEMP/pypi/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/pypi/bin/python" -m pip install "dataforge-07==0.1.6"
+          "$RUNNER_TEMP/pypi/bin/dataforge" --version
+      - name: Walk published journeys from the written command
+        run: |
+          "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --output "$RUNNER_TEMP/published-journeys.json"
+      - name: Require the published checker to go red when the write is skipped
+        run: |
+          "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --plant skip-repair --output "$RUNNER_TEMP/published-journeys-red.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: published-journeys
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/published-journeys.json
+            ${{ runner.temp }}/published-journeys-red.json
+
   restore:
     needs: boundary
     if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'

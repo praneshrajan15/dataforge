@@ -43,3 +43,4 @@ def test_journeys_script_is_stdlib_only_and_documents_the_red_check() -> None:
     assert "python -I docs/operator/journeys.py" in readme
     assert "--plant skip-repair" in readme
     assert 'choices=("skip-repair",)' in source
+    assert "every other journey must still pass" in source

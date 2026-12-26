@@ -10,8 +10,9 @@ report, or restored bytes a person would actually keep. A command that exits 0
 without changing or preserving those bytes is a failure.
 
 ``--plant skip-repair`` is the red check: it skips the authorized write and
-requires the declared-repair journey to fail. A green declared-repair result
-under that flag means the checker cannot see a missing outcome.
+requires the declared-repair journey to fail while every other journey still
+passes. A green declared-repair result under that flag means the checker
+cannot see a missing outcome.
 """
 
 from __future__ import annotations
@@ -496,8 +497,14 @@ def run_all(*, plant_skip_repair: bool) -> dict[str, Any]:
     }
     if plant_skip_repair:
         declared = next(row for row in results if row["name"] == "declared_repair")
-        report["ok"] = declared["ok"] is False
-        report["red_check"] = "declared_repair must fail when the write is skipped"
+        others_ok = all(
+            row["ok"] for row in results if row["name"] != "declared_repair"
+        )
+        report["ok"] = declared["ok"] is False and others_ok
+        report["red_check"] = (
+            "declared_repair must fail when the write is skipped; "
+            "every other journey must still pass"
+        )
     return report
 
 

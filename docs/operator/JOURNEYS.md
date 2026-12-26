@@ -14,8 +14,9 @@ python -I docs/operator/journeys.py --plant skip-repair
 
 The first command must exit 0 and print `"ok": true` only when an independent
 reader saw each promised outcome. The second must exit 0 only when the
-declared-repair journey fails because the write was skipped. A successful
-planted run is the red check: the checker saw the missing outcome.
+declared-repair journey fails because the write was skipped and every other
+journey still passes. A successful planted run is the red check: the checker
+saw the missing outcome.
 
 ## What ran
 

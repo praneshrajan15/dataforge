@@ -348,6 +348,7 @@ dataforge repair fixtures/hospital_10rows.csv --constraints constraints.json --d
 # Measure YOUR labelling quality: draw a random sample, label it, get exact intervals.
 # Advisory only -- these thresholds are not consumed by `repair`. See
 # docs/trust/stratified-label-noise-result.md.
+# `calibrate` and `measure-on-my-table` remain deferred in docs/operator/support.json.
 dataforge calibrate fixtures/hospital_10rows.csv --per-class 8
 dataforge calibrate fixtures/hospital_10rows.csv --label 3:City=error --label 7:City=correct
 # Inferred FDs raise recall but can flood review AND authorize writes; keep the queue

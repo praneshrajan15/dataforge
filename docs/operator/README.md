@@ -272,7 +272,7 @@ To walk every installed journey this revision claims to operate, including a dec
 python -I docs/operator/journeys.py
 ```
 
-Expect a JSON report whose `ok` field is true only when an independent reader saw each promised outcome. A command that exits 0 without changing or preserving those bytes is a failure. To confirm the checker can go red, run `python -I docs/operator/journeys.py --plant skip-repair`. That command exits 0 only when the declared-repair journey fails because the write was skipped. If the planted run still reports success, the checker cannot see a missing outcome.
+Expect a JSON report whose `ok` field is true only when an independent reader saw each promised outcome. A command that exits 0 without changing or preserving those bytes is a failure. To confirm the checker can go red, run `python -I docs/operator/journeys.py --plant skip-repair`. That command exits 0 only when the declared-repair journey fails because the write was skipped and every other journey still passes. If the planted run still reports success, the checker cannot see a missing outcome. `calibrate`, `measure-on-my-table`, and `release` remain deferred in the support index.
 
 For the complete check use [the workflow](../../.github/workflows/qualification.yml). It acquires dependencies and operating system tools before network isolation. It builds six distributions, including the core wheel from its source archive. A separate hosted machine installs the saved wheels, rechecks the signed incident and compares the observed outcomes. A wheel hash identifies its bytes. A version number alone cannot identify this build.
 
