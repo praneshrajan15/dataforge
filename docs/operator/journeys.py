@@ -39,7 +39,6 @@ PREMISED_SCHEMA = (
     "columns: {id: string, state: string, city: string}\n"
     "functional_dependencies:\n  - determinant: [state]\n    dependent: city\n"
 )
-UNPREMISED_CSV = b"id,city\n1,boston\n2,boston\n3,bostonn\n"
 BATCH_CSV = b"id,amount\nA,100\nB,40\nC,1000\n"
 VERIFY_CSV = b"id,score\n1,10\n2,20\n"
 
@@ -167,18 +166,37 @@ def journey_declared_repair(folder: Path, *, plant_skip_repair: bool) -> dict[st
 
 def journey_zero_write(folder: Path) -> dict[str, Any]:
     source = folder / "dirty.csv"
-    source.write_bytes(UNPREMISED_CSV)
+    source.write_bytes(PREMISED_CSV)
     result = run(folder, "repair", "dirty.csv", "--json")
-    payload = last_json(result.stdout) if result.stdout.strip() else {}
-    if source.read_bytes() != UNPREMISED_CSV:
+    if source.read_bytes() != PREMISED_CSV:
         raise AssertionError("unpremised repair changed the file")
-    receipt = receipt_of(payload) if payload else {}
+    if not result.stdout.strip():
+        raise AssertionError(
+            f"unpremised repair emitted no JSON\n{result.stdout}\n{result.stderr}"
+        )
+    payload = last_json(result.stdout)
+    receipt = receipt_of(payload)
     if receipt.get("applied"):
         raise AssertionError("unpremised repair claimed a write")
+    outcome = receipt.get("machine_outcome") or payload.get("machine_outcome") or {}
+    next_actions = outcome.get("next_actions") if isinstance(outcome, dict) else None
     blob = json.dumps(payload).lower() + result.stdout.lower() + result.stderr.lower()
-    if "schema" not in blob and "premise" not in blob and "declared" not in blob:
-        raise AssertionError("unpremised repair did not name the missing premise")
-    return {"bytes_unchanged": True, "returncode": result.returncode}
+    named = (
+        (isinstance(next_actions, list) and "needs_declared_premise" in next_actions)
+        or "schema" in blob
+        or "premise" in blob
+        or "declared" in blob
+    )
+    if not named:
+        raise AssertionError(
+            "unpremised repair did not name the missing premise\n"
+            f"{result.stdout}\n{result.stderr}"
+        )
+    return {
+        "bytes_unchanged": True,
+        "returncode": result.returncode,
+        "next_actions": next_actions,
+    }
 
 
 def journey_verify_apply(folder: Path) -> dict[str, Any]:
