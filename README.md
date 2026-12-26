@@ -1011,11 +1011,10 @@ dataforge release full-vision --json
 `--core` is the default OSS release check. `--maintainer-deploy` includes
 historical hosting and research checks. Use the Azure deployment runbook for
 current hosting verification. [Azure deployment runbook](playground/web/DEPLOY.md)
-`release gate` is the authoritative fresh-user proof: it builds the
-distribution, audits wheel contents, creates a dependency wheelhouse, installs
-with `pip --no-index --find-links`, then runs profile, repair dry-run, apply,
-constraint review, audit, revert, and post-revert audit from outside the source
-checkout.
+Installed safety qualification is the authoritative installed-edition proof:
+it builds the distributions, installs them offline, and runs
+`python -I docs/operator/journeys.py` so an independent reader sees each
+promised outcome. `release gate` remains the candidate build and audit check.
 
 The `dataforge_07*` packages have PyPI/TestPyPI publication evidence under
 `docs/evidence/pypi/`, including Trusted Publishing attestations and
