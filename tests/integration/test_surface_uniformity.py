@@ -380,6 +380,25 @@ _WRITE_PRIMITIVE_REGISTRY: tuple[WritePrimitive, ...] = (
         "scratch",
         "Copies a packaged fixture into a TemporaryDirectory; takes no user path.",
     ),
+    WritePrimitive(
+        "mcp:_workspace_io.py",
+        "open_write",
+        "scratch",
+        "Copies an approved MCP input into a private TemporaryDirectory, and writes "
+        "profile staging through an exclusive descriptor.",
+    ),
+    WritePrimitive(
+        "mcp:_workspace_io.py",
+        "os_replace",
+        "metadata",
+        "Publishes a staged MCP profile artifact over the previous staging file.",
+    ),
+    WritePrimitive(
+        "mcp:_workspace_io.py",
+        "unlink",
+        "scratch",
+        "Removes the temporary profile staging file after publish or failure.",
+    ),
 )
 
 

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from collections.abc import Sequence
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -41,6 +42,7 @@ from dataforge import (
     verify_and_apply,
 )
 from dataforge.ui.trust_vocab import humanize_review_reason
+from dataforge_mcp._workspace_io import open_regular, parser_input, write_profile
 
 _APPLY_ENABLED = False
 _ALLOWED_ROOTS: tuple[Path, ...] | None = None
@@ -240,9 +242,10 @@ def _attestation_fields(
     schema = authority_schema
     if schema_path is not None:
         resolved_schema = _ensure_under_allowed_root(Path(str(schema_path)))
-        constraints = load_schema_mapping(resolved_schema)
-        if schema is None:
-            schema = load_schema(resolved_schema)
+        with parser_input(resolved_schema) as schema_input:
+            constraints = load_schema_mapping(schema_input)
+            if schema is None:
+                schema = load_schema(schema_input)
     elif schema is not None:
         from dataforge.domain.premise import premise_to_canonical
 
@@ -296,10 +299,11 @@ def configure_mcp_security(
     """Configure process-wide MCP path and apply safety settings."""
     global _APPLY_ENABLED, _ALLOWED_ROOTS
     _APPLY_ENABLED = enable_apply
-    if allowed_roots is None:
-        _ALLOWED_ROOTS = None
-        return
-    _ALLOWED_ROOTS = tuple(Path(root).expanduser().resolve() for root in allowed_roots)
+    _ALLOWED_ROOTS = (
+        _default_allowed_roots()
+        if allowed_roots is None
+        else tuple(Path(root).expanduser().resolve() for root in allowed_roots)
+    )
 
 
 def _env_flag_enabled(name: str) -> bool:
@@ -312,10 +316,7 @@ def _apply_is_enabled() -> bool:
     return _APPLY_ENABLED or _env_flag_enabled("DATAFORGE_MCP_ENABLE_APPLY")
 
 
-def _allowed_roots() -> tuple[Path, ...]:
-    """Return configured allowed filesystem roots for MCP file access."""
-    if _ALLOWED_ROOTS is not None:
-        return _ALLOWED_ROOTS
+def _default_allowed_roots() -> tuple[Path, ...]:
     raw_roots = os.environ.get("DATAFORGE_MCP_ALLOWED_ROOTS", "")
     if raw_roots.strip():
         return tuple(
@@ -324,6 +325,11 @@ def _allowed_roots() -> tuple[Path, ...]:
             if root.strip()
         )
     return (Path.cwd().resolve(),)
+
+
+def _allowed_roots() -> tuple[Path, ...]:
+    """Return configured allowed filesystem roots for MCP file access."""
+    return _ALLOWED_ROOTS if _ALLOWED_ROOTS is not None else _default_allowed_roots()
 
 
 def _ensure_under_allowed_root(path: Path) -> Path:
@@ -358,7 +364,8 @@ def _load_optional_schema(raw_path: object) -> Schema | None:
     schema_path = _ensure_under_allowed_root(Path(str(raw_path)))
     if not schema_path.exists():
         raise ValueError(f"Schema file does not exist: {schema_path}")
-    return load_schema(schema_path)
+    with parser_input(schema_path) as schema_input:
+        return load_schema(schema_input)
 
 
 def _load_optional_gazetteer(
@@ -372,12 +379,13 @@ def _load_optional_gazetteer(
     if raw_path is None:
         return None
     gazetteer_path = _resolve_csv_path(raw_path)
-    return ReferenceGazetteer.from_csv(
-        gazetteer_path,
-        key_columns=key_columns,
-        value_columns=value_columns,
-        require_explicit_write_mapping=write_csv,
-    )
+    with parser_input(gazetteer_path) as reference_input:
+        return ReferenceGazetteer.from_csv(
+            reference_input,
+            key_columns=key_columns,
+            value_columns=value_columns,
+            require_explicit_write_mapping=write_csv,
+        )
 
 
 def _issue_to_result(issue: Issue) -> IssueResult:
@@ -427,7 +435,8 @@ def _verified_fix_to_result(verified_fix: VerifiedFix) -> FixResult:
 
 def _run_detection(path: Path, schema: Schema | None = None) -> tuple[Any, list[Issue]]:
     """Read a CSV and run all DataForge detectors."""
-    df = read_csv(path)
+    with parser_input(path) as csv_input:
+        df = read_csv(csv_input)
     return df, run_all_detectors(df, schema)
 
 
@@ -488,17 +497,13 @@ def dataforge_profile(
             sort_keys=True,
         )
         digest12 = hashlib.sha256(payload_text.encode("utf-8")).hexdigest()[:12]
-        staging_dir = csv_path.parent / ".dataforge" / "staging"
-        if staging_dir.resolve() != staging_dir:
-            raise ValueError("Refusing redirected staging.")
-        staging_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        staged_file = staging_dir / f"profile_{csv_path.stem}_{digest12}.json"
-        from dataforge import atomic_write_bytes
-
-        if staged_file.resolve() != staged_file:
-            raise ValueError("Refusing redirected staging file.")
-        atomic_write_bytes(staged_file, payload_text.encode("utf-8"))
-        staging_path = str(staged_file)
+        staging_path = str(
+            write_profile(
+                csv_path.parent,
+                f"profile_{csv_path.stem}_{digest12}.json",
+                payload_text.encode("utf-8"),
+            )
+        )
 
     start = max(0, offset)
     if summary_only:
@@ -545,7 +550,8 @@ def dataforge_inspect_staged(
         )
     if not resolved.is_file():
         raise ValueError(f"Staged JSON file does not exist: {resolved}")
-    payload = json.loads(resolved.read_text(encoding="utf-8"))
+    with open_regular(resolved) as staged_input:
+        payload = json.loads(staged_input.read().decode("utf-8"))
     raw_issues = payload.get("issues", [])
     all_issues = [IssueResult.model_validate(item) for item in raw_issues]
     start = max(0, offset)
@@ -593,7 +599,8 @@ def dataforge_detect_errors(
 def dataforge_verify_fix(fix_spec: dict[str, Any]) -> VerifyFixResult:
     """Check one current cell. Use differential verification when a schema is supplied."""
     path, schema, proposed = _proposed_fix_from_spec(fix_spec)
-    df = read_csv(path)
+    with parser_input(path) as csv_input:
+        df = read_csv(csv_input)
     fix = proposed.fix
     if fix.column not in df.columns:
         return VerifyFixResult(accept=False, reason=f"Column '{fix.column}' does not exist.")
@@ -696,17 +703,18 @@ def dataforge_apply_repairs(
             "DATAFORGE_MCP_ENABLE_APPLY=1."
         )
 
-    result = run_repair_pipeline(
-        RepairPipelineRequest(
-            source_path=csv_path,
-            mode=mode,
-            schema=_load_optional_schema(schema_path),
-            allow_llm=False,
-            gazetteer=_load_optional_gazetteer(
-                gazetteer_path, gazetteer_key, gazetteer_value, write_csv=mode == "apply"
-            ),
+    with parser_input(csv_path) if mode == "dry_run" else nullcontext(csv_path) as source:
+        result = run_repair_pipeline(
+            RepairPipelineRequest(
+                source_path=source,
+                mode=mode,
+                schema=_load_optional_schema(schema_path),
+                allow_llm=False,
+                gazetteer=_load_optional_gazetteer(
+                    gazetteer_path, gazetteer_key, gazetteer_value, write_csv=mode == "apply"
+                ),
+            )
         )
-    )
     receipt = result.receipt
     attest_fields = _attestation_fields(
         receipt,
@@ -874,18 +882,19 @@ def dataforge_verify_and_apply(
         csv_path = db_path if isinstance(db_path, Path) else Path.cwd()
     else:
         csv_path = _resolve_csv_path(path)
-        result = verify_and_apply(
-            VerifyAndApplyRequest(
-                source_path=csv_path,
-                fixes=external_fixes,
-                mode=mode,
-                schema=schema,
-                proposer=proposer,
-                confirm_escalations=confirm,
-                allow_unproven_autoapply=allow_unproven,
-                gazetteer=gazetteer,
+        with parser_input(csv_path) if mode == "dry_run" else nullcontext(csv_path) as source:
+            result = verify_and_apply(
+                VerifyAndApplyRequest(
+                    source_path=source,
+                    fixes=external_fixes,
+                    mode=mode,
+                    schema=schema,
+                    proposer=proposer,
+                    confirm_escalations=confirm,
+                    allow_unproven_autoapply=allow_unproven,
+                    gazetteer=gazetteer,
+                )
             )
-        )
     receipt = result.receipt
     unsat_by_cell = {
         obligation.obligation_id: list(obligation.unsat_core)
@@ -1044,19 +1053,20 @@ def dataforge_agent_repair(
             "DATAFORGE_MCP_ENABLE_APPLY=1."
         )
 
-    result = run_agent_repair(
-        AgentRepairRequest(
-            source_path=csv_path,
-            mode=mode,
-            schema=_load_optional_schema(schema_path),
-            policy=policy,
-            provider=provider,
-            model=model,
-            max_steps=max_steps,
-            confirm_escalations=confirm_escalations,
-            allow_unproven_autoapply=allow_unproven_autoapply,
+    with parser_input(csv_path) if mode == "dry_run" else nullcontext(csv_path) as source:
+        result = run_agent_repair(
+            AgentRepairRequest(
+                source_path=source,
+                mode=mode,
+                schema=_load_optional_schema(schema_path),
+                policy=policy,
+                provider=provider,
+                model=model,
+                max_steps=max_steps,
+                confirm_escalations=confirm_escalations,
+                allow_unproven_autoapply=allow_unproven_autoapply,
+            )
         )
-    )
     attest_fields = _attestation_fields(
         result.to_receipt(),
         source_path=csv_path,
