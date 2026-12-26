@@ -266,13 +266,15 @@ python -I docs/operator/walkthrough.py
 
 The script creates a disposable directory, previews, checks the unchanged bytes, applies the declared repair and reopens the CSV with a separate reader. Expect row 10 to contain `10,MA,boston`, nine unchanged rows and identical original and recovered SHA-256 values. It inspects both the journal and pending state before reverting. No credentials, hosted models or network are required by the exercise.
 
-To walk every installed journey this revision claims to operate, including a declared repair, a refused unpremised write, an exact batch, `quickstart`, `watch`, `bench` and attestation, run:
+To walk every installed journey this revision claims to operate, including a declared repair, a refused unpremised write, a successful `verify-apply`, an interrupted write, an exact batch, `quickstart`, `watch`, `bench` and attestation, run:
+
+From the repository root, with the matching core wheel installed:
 
 ```bash
 python -I docs/operator/journeys.py
 ```
 
-Expect a JSON report whose `ok` field is true only when an independent reader saw each promised outcome. A command that exits 0 without changing or preserving those bytes is a failure. To confirm the checker can go red, run `python -I docs/operator/journeys.py --plant skip-repair`. That command exits 0 only when the declared-repair journey fails because the write was skipped and every other journey still passes. If the planted run still reports success, the checker cannot see a missing outcome. `calibrate`, `measure-on-my-table`, and `release` remain deferred in the support index.
+Expect exit 0 and a JSON report whose `ok` field is true only when an independent reader saw each promised outcome. The same run also writes the observed CSV or relation rows under the report's `observe_dir` when `--observe-dir` is set. A command that exits 0 without changing or preserving those bytes is a failure. To confirm each checker can go red, run `python -I docs/operator/journeys.py --plant-all`. That command exits 0 only when each planted fault makes its own journey fail and every other journey still passes. `--plant skip-repair` remains the single declared-repair red check. If a planted run still reports success, the checker cannot see a missing outcome. `calibrate`, `measure-on-my-table`, and `release` remain deferred in the support index and are not part of this command. MCP and dbt journeys run only when those consoles are installed. The same command is the Windows journey check on a hosted Windows runner.
 
 For the complete check use [the workflow](../../.github/workflows/qualification.yml). It acquires dependencies and operating system tools before network isolation. It builds six distributions, including the core wheel from its source archive. A separate hosted machine installs the saved wheels, rechecks the signed incident and compares the observed outcomes. A wheel hash identifies its bytes. A version number alone cannot identify this build.
 

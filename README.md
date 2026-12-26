@@ -345,12 +345,6 @@ dataforge constraints review constraints.json
 dataforge repair fixtures/premised_fd_10rows.csv \
   --schema fixtures/premised_fd_10rows.schema.yaml --dry-run
 dataforge repair fixtures/hospital_10rows.csv --constraints constraints.json --dry-run
-# Measure YOUR labelling quality: draw a random sample, label it, get exact intervals.
-# Advisory only -- these thresholds are not consumed by `repair`. See
-# docs/trust/stratified-label-noise-result.md.
-# `calibrate` and `measure-on-my-table` remain deferred in docs/operator/support.json.
-dataforge calibrate fixtures/hospital_10rows.csv --per-class 8
-dataforge calibrate fixtures/hospital_10rows.csv --label 3:City=error --label 7:City=correct
 # Inferred FDs raise recall but can flood review AND authorize writes; keep the queue
 # to declared FDs only.
 dataforge repair fixtures/hospital_10rows.csv --constraints constraints.json --fd-detection declared --dry-run
@@ -358,38 +352,30 @@ dataforge watch fixtures/hospital_10rows.csv --schema fixtures/hospital_schema.y
 dataforge bench --methods random,heuristic --datasets hospital,flights --seeds 3 --seed-list 0,1,2
 ```
 
-### Measuring the write path on a table we are not allowed to see
-
-Every write-precision figure this project publishes was measured on a corpus with a clean
-copy to score against. Your table almost certainly has neither. `measure-on-my-table`
-closes that gap: it plants a known number of wrong cells in a copy of your data, runs the
-real write path over it, and reports how many of the plants were repaired and how many
-already-correct cells were overwritten.
-
-```bash
-# Mined premise -- what a zero-configuration user actually gets.
-dataforge measure-on-my-table your_table.csv --plants 200 --report measurement.json
-
-# With a declared premise, or a reviewed constraints artifact.
-dataforge measure-on-my-table your_table.csv --schema your_schema.yaml --json
-dataforge measure-on-my-table your_table.csv --constraints constraints.json
-```
-
-The report is **counts, digests and configuration only**. No cell value, column name, or
-row can appear in it -- that holds by construction, and the emitted bytes are scanned again
-before anything is written, with a mutant pinning the scan. So the artifact is safe to send
-back to us while your data never leaves your machine. `--seed` makes a run reproducible.
-
-Read the output the same way we read ours: `repaired_a_real_error` next to
-`corrupted_a_clean_cell`, never precision alone. Our own shipped-premise measurement on
-hospital corrupts 116 already-correct cells for 451 repairs, and if your table disagrees
-with that we would rather know.
-
 Or run the bundled demo (works from any install, no files needed). It ships a schema,
 because nothing in this product repairs without a declared premise:
 
 ```bash
 dataforge quickstart
+```
+
+### Deferred commands
+
+`calibrate`, `measure-on-my-table`, and `release` remain deferred in
+[docs/operator/support.json](docs/operator/support.json). Do not operate them.
+They stay named here so a registered command is still discoverable.
+
+```bash
+# Deferred. Advisory labelling measurement; thresholds are not consumed by repair.
+dataforge calibrate fixtures/hospital_10rows.csv --per-class 8
+dataforge calibrate fixtures/hospital_10rows.csv --label 3:City=error --label 7:City=correct
+# Deferred. Write-path measurement on a table with no clean copy.
+dataforge measure-on-my-table your_table.csv --plants 200 --report measurement.json
+dataforge measure-on-my-table your_table.csv --schema your_schema.yaml --json
+dataforge measure-on-my-table your_table.csv --constraints constraints.json
+# Deferred. Maintainer release checks.
+dataforge release doctor --core --json
+dataforge release gate --json
 ```
 
 ## Coverage: what DataForge can and cannot safely fix
@@ -1000,14 +986,7 @@ Before release, run `scripts/ci/backend_gate.py --require-optional` so
 dependency audit, SBOM generation, and package builds are hard failures rather
 than availability checks.
 
-Release doctor scopes:
-
-```bash
-dataforge release doctor --core --json
-dataforge release doctor --maintainer-deploy --json
-dataforge release gate --json
-dataforge release full-vision --json
-```
+Release doctor scopes remain deferred; see [Deferred commands](#deferred-commands).
 
 `--core` is the default OSS release check. `--maintainer-deploy` includes
 historical hosting and research checks. Use the Azure deployment runbook for

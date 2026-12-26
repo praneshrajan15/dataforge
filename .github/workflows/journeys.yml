@@ -6,7 +6,7 @@ permissions:
 jobs:
   published:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -22,20 +22,25 @@ jobs:
           "$RUNNER_TEMP/pypi/bin/dataforge" --version
       - name: Walk published journeys from the written command
         run: |
-          "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --output "$RUNNER_TEMP/published-journeys.json"
+          "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --output "$RUNNER_TEMP/published-journeys.json" --observe-dir "$RUNNER_TEMP/published-observe"
       - name: Require the published checker to go red when the write is skipped
         run: |
           "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --plant skip-repair --output "$RUNNER_TEMP/published-journeys-red.json"
+      - name: Require every published planted fault to go red
+        run: |
+          "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --plant-all --output "$RUNNER_TEMP/published-journeys-red-all.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: published-journeys
           path: |
             ${{ runner.temp }}/published-journeys.json
             ${{ runner.temp }}/published-journeys-red.json
+            ${{ runner.temp }}/published-journeys-red-all.json
+            ${{ runner.temp }}/published-observe
           if-no-files-found: error
   candidate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -51,14 +56,52 @@ jobs:
           "$RUNNER_TEMP/candidate/bin/dataforge" --version
       - name: Walk candidate journeys from the written command
         run: |
-          "$RUNNER_TEMP/candidate/bin/python" -I docs/operator/journeys.py --output "$RUNNER_TEMP/candidate-journeys.json"
+          "$RUNNER_TEMP/candidate/bin/python" -I docs/operator/journeys.py --output "$RUNNER_TEMP/candidate-journeys.json" --observe-dir "$RUNNER_TEMP/candidate-observe"
       - name: Require the candidate checker to go red when the write is skipped
         run: |
           "$RUNNER_TEMP/candidate/bin/python" -I docs/operator/journeys.py --plant skip-repair --output "$RUNNER_TEMP/candidate-journeys-red.json"
+      - name: Require every candidate planted fault to go red
+        run: |
+          "$RUNNER_TEMP/candidate/bin/python" -I docs/operator/journeys.py --plant-all --output "$RUNNER_TEMP/candidate-journeys-red-all.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: candidate-journeys
           path: |
             ${{ runner.temp }}/candidate-journeys.json
             ${{ runner.temp }}/candidate-journeys-red.json
+            ${{ runner.temp }}/candidate-journeys-red-all.json
+            ${{ runner.temp }}/candidate-observe
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install the candidate wheel from this revision
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/candidate"
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -m pip install --upgrade pip
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -m pip install .
+          & "$env:RUNNER_TEMP/candidate/Scripts/dataforge.exe" --version
+      - name: Walk candidate journeys from the written command
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -I docs/operator/journeys.py --output "$env:RUNNER_TEMP/windows-journeys.json" --observe-dir "$env:RUNNER_TEMP/windows-observe"
+      - name: Require every candidate planted fault to go red
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -I docs/operator/journeys.py --plant-all --output "$env:RUNNER_TEMP/windows-journeys-red-all.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-journeys
+          path: |
+            ${{ runner.temp }}/windows-journeys.json
+            ${{ runner.temp }}/windows-journeys-red-all.json
+            ${{ runner.temp }}/windows-observe
           if-no-files-found: error
