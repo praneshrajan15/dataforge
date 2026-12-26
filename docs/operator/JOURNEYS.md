@@ -19,9 +19,11 @@ planted run is the red check: the checker saw the missing outcome.
 
 ## What ran
 
-- Revision under proof: `aa88c3e7c9771355395b9f36fc3a15dfae876383` on branch
-  `session/end-to-end-proof`.
-- Hosted qualification: [run 51897025883](https://github.com/praneshrajan15/dataforge/actions/runs/51897025883).
+- Prior successful journey run: `aa88c3e7c9771355395b9f36fc3a15dfae876383`,
+  [qualification 51897025883](https://github.com/praneshrajan15/dataforge/actions/runs/51897025883).
+- Current revision after the reviewer corrections is the tip of
+  `session/end-to-end-proof`. Re-qualification of that tip is required before
+  treating the support-index change as qualified.
   Boundary jobs for CPython 3.11 and 3.12 succeeded, and restore compared
   `journeys.json` and `journeys-red.json` byte for byte.
 - Independent re-read of those artifacts: every distribution and evidence hash
