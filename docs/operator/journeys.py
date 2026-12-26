@@ -180,16 +180,11 @@ def journey_zero_write(folder: Path) -> dict[str, Any]:
         raise AssertionError("unpremised repair claimed a write")
     outcome = receipt.get("machine_outcome") or payload.get("machine_outcome") or {}
     next_actions = outcome.get("next_actions") if isinstance(outcome, dict) else None
-    blob = json.dumps(payload).lower() + result.stdout.lower() + result.stderr.lower()
-    named = (
-        (isinstance(next_actions, list) and "needs_declared_premise" in next_actions)
-        or "schema" in blob
-        or "premise" in blob
-        or "declared" in blob
-    )
-    if not named:
+    if result.returncode != 1:
+        raise AssertionError(f"unpremised preview exit {result.returncode}, expected 1")
+    if not (isinstance(next_actions, list) and "needs_declared_premise" in next_actions):
         raise AssertionError(
-            "unpremised repair did not name the missing premise\n"
+            "unpremised repair did not name needs_declared_premise\n"
             f"{result.stdout}\n{result.stderr}"
         )
     return {
@@ -423,12 +418,12 @@ def journey_bench(folder: Path) -> dict[str, Any]:
     if not output.is_file():
         raise AssertionError("bench wrote no report")
     records = payload.get("records") or []
-    if not records:
-        raise AssertionError("bench reported no records")
+    if len(records) != 1 or records[0].get("status") != "ok":
+        raise AssertionError(f"bench report was not one successful record: {records!r}")
     return {
-        "records": len(records),
+        "records": 1,
         "dirty_unchanged": True,
-        "status": records[0].get("status"),
+        "status": "ok",
     }
 
 

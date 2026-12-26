@@ -232,14 +232,29 @@
       ]
     },
     {
-      "id": "surfaces",
-      "status": "deferred",
+      "id": "demo",
+      "status": "qualified",
       "commands": [
         "watch",
         "quickstart",
+        "bench"
+      ],
+      "caller": "installed CLI journeys.py",
+      "operator": "data steward",
+      "authority": "declared schema for watch apply; packaged fixture for quickstart; cached benchmark tables for bench",
+      "protectedState": "source CSV and cached dirty tables remain intact except an authorized watch apply that is then reverted",
+      "reader": "independent CSV reader and bench JSON report",
+      "recovery": "revert a matching watch apply; discard disposable demo state",
+      "checks": [
+        "journeys"
+      ]
+    },
+    {
+      "id": "surfaces",
+      "status": "deferred",
+      "commands": [
         "measure-on-my-table",
         "calibrate",
-        "bench",
         "release"
       ],
       "caller": "optional agents, interactive review, demos, models, training and registry utilities",
