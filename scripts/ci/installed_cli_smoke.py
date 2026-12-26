@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
+import io
 import json
 import shutil
 import subprocess
@@ -12,6 +14,16 @@ import tempfile
 import textwrap
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+PREMISED_CSV = (
+    "id,state,city\n"
+    "1,MA,boston\n2,MA,boston\n3,MA,boston\n4,MA,boston\n5,MA,boston\n"
+    "6,MA,boston\n7,MA,boston\n8,MA,boston\n9,MA,boston\n10,MA,bostonn\n"
+)
+PREMISED_SCHEMA = (
+    "columns: {id: string, state: string, city: string}\n"
+    "functional_dependencies:\n  - determinant: [state]\n    dependent: city\n"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,6 +284,52 @@ def run_smoke(*, dataforge: str = "dataforge") -> InstalledCliSmokeReport:
             cwd=workdir,
             steps=steps,
         )
+        premised_csv = workdir / "sites.csv"
+        premised_schema = workdir / "sites.yaml"
+        premised_csv.write_text(PREMISED_CSV, encoding="utf-8")
+        premised_schema.write_text(PREMISED_SCHEMA, encoding="utf-8")
+        premised_original = premised_csv.read_bytes()
+        premised_apply = _run(
+            "premised_repair_apply",
+            [
+                resolved_dataforge,
+                "repair",
+                str(premised_csv),
+                "--schema",
+                str(premised_schema),
+                "--apply",
+                "--json",
+            ],
+            cwd=workdir,
+            steps=steps,
+        )
+        premised_payload = json.loads(premised_apply)
+        premised_receipt = premised_payload["receipt"]
+        observed = list(csv.reader(io.StringIO(premised_csv.read_text(encoding="utf-8"))))
+        expected = list(csv.reader(io.StringIO(PREMISED_CSV)))
+        expected[-1][-1] = "boston"
+        if not premised_receipt.get("applied") or observed != expected:
+            raise RuntimeError(
+                "Premised repair did not deliver the declared city to an independent reader."
+            )
+        if premised_csv.read_bytes() == premised_original:
+            raise RuntimeError("Premised repair left the CSV bytes unchanged.")
+        premised_txn = str(premised_receipt["txn_id"])
+        _run(
+            "premised_audit",
+            [resolved_dataforge, "audit", premised_txn, "--search-root", str(workdir), "--json"],
+            cwd=workdir,
+            steps=steps,
+        )
+        _run(
+            "premised_revert",
+            [resolved_dataforge, "revert", premised_txn, "--search-root", str(workdir), "--json"],
+            cwd=workdir,
+            steps=steps,
+        )
+        if premised_csv.read_bytes() != premised_original:
+            raise RuntimeError("Premised revert did not restore the original CSV bytes.")
+        txn_id = premised_txn
         _run(
             "bench",
             [

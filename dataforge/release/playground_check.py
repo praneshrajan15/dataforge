@@ -92,33 +92,69 @@ def _check_frontend_deployed(
     *,
     frontend_url: str,
 ) -> PlaygroundCheck:
+    last_error: Exception | None = None
+    for attempt in range(3):
+        try:
+            response, latency_ms = _timed_request(client, "GET", frontend_url)
+            body = response.text
+            ok = (
+                response.status_code == 200
+                and "<!doctype html>" in body.lower()
+                and 'id="root"' in body
+                and "config.js" in body
+                and "/playground/assets/" in body
+            )
+            detail = (
+                "Frontend serves the React shell."
+                if ok
+                else "Frontend shell is missing required markers."
+            )
+            return PlaygroundCheck(
+                "frontend_deployed",
+                ok,
+                detail,
+                {
+                    "status_code": response.status_code,
+                    "latency_ms": round(latency_ms, 2),
+                    "content_type": response.headers.get("content-type", ""),
+                    "attempt": attempt + 1,
+                },
+            )
+        except Exception as exc:
+            last_error = exc
+            time.sleep(2)
+    return PlaygroundCheck("frontend_deployed", False, str(last_error), {"attempts": 3})
+
+
+def _check_deployed_revision(
+    client: httpx.Client,
+    *,
+    backend_url: str,
+    expected_build_sha: str,
+) -> PlaygroundCheck:
     try:
-        response, latency_ms = _timed_request(client, "GET", frontend_url)
-        body = response.text
-        ok = (
-            response.status_code == 200
-            and "<!doctype html>" in body.lower()
-            and 'id="root"' in body
-            and "config.js" in body
-            and "/playground/assets/" in body
-        )
+        health, latency_ms = _timed_request(client, "GET", f"{backend_url}/api/health")
+        payload = health.json() if health.status_code == 200 else {}
+        observed = str(payload.get("build_sha") or "")
+        ok = health.status_code == 200 and observed == expected_build_sha
         detail = (
-            "Frontend serves the React shell."
+            "Health names the expected source revision."
             if ok
-            else "Frontend shell is missing required markers."
+            else f"Health build_sha {observed or '<missing>'} does not match {expected_build_sha}."
         )
         return PlaygroundCheck(
-            "frontend_deployed",
+            "revision_matches",
             ok,
             detail,
             {
-                "status_code": response.status_code,
+                "status_code": health.status_code,
                 "latency_ms": round(latency_ms, 2),
-                "content_type": response.headers.get("content-type", ""),
+                "observed_build_sha": observed,
+                "expected_build_sha": expected_build_sha,
             },
         )
     except Exception as exc:
-        return PlaygroundCheck("frontend_deployed", False, str(exc), {})
+        return PlaygroundCheck("revision_matches", False, str(exc), {})
 
 
 def _origin_of(url: str) -> str:
@@ -423,6 +459,7 @@ def run_playground_check(
     latency_threshold_ms: float = 5_000.0,
     include_doctor: bool = True,
     include_smoke: bool = True,
+    expected_build_sha: str | None = None,
     client: httpx.Client | None = None,
 ) -> PlaygroundCheckReport:
     """Run the public Playground release checklist."""
@@ -448,6 +485,14 @@ def run_playground_check(
                 backend_url=normalized_backend_url,
             ),
         ]
+        if expected_build_sha:
+            checks.append(
+                _check_deployed_revision(
+                    active_client,
+                    backend_url=normalized_backend_url,
+                    expected_build_sha=expected_build_sha,
+                )
+            )
         if include_doctor:
             checks.append(_check_doctor())
         if include_smoke:
@@ -457,7 +502,7 @@ def run_playground_check(
     if client is not None:
         checks = collect(client)
     else:
-        with httpx.Client(follow_redirects=True, timeout=30.0) as owned_client:
+        with httpx.Client(follow_redirects=True, timeout=60.0) as owned_client:
             checks = collect(owned_client)
 
     return PlaygroundCheckReport(
