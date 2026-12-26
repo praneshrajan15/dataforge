@@ -82,8 +82,9 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
         python -I "$q/blank_transfer.py" "$transfer" "$HOME/out/transfer_replay.json" || failed=1
         python -I "$q/numeric_transfer.py" "$numeric" "$HOME/out/numeric_replay.json" || failed=1
         python -I "$src/docs/operator/walkthrough.py" | tee "$HOME/out/walkthrough"
-        python -I "$src/docs/operator/journeys.py" --output "$HOME/out/journeys.json"
+        python -I "$src/docs/operator/journeys.py" --output "$HOME/out/journeys.json" --observe-dir "$HOME/out/journeys-observe"
         python -I "$src/docs/operator/journeys.py" --plant skip-repair --output "$HOME/out/journeys-red.json"
+        python -I "$src/docs/operator/journeys.py" --plant-all --output "$HOME/out/journeys-red-all.json"
         python -I -c 'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["check_attestation"](pathlib.Path.cwd(), pathlib.Path("attestation").resolve())' "$ci/installed_csv_delivery.py"
         pip install -q pytest pyarrow duckdb
         python -I -m pytest -q -s "$src/tests/unit/test_numeric_roles.py" --noconftest -c /dev/null --import-mode=importlib
@@ -100,9 +101,12 @@ for edition in dataforge-07 dataforge-07-mcp dataforge-07-dbt dataforge-07-evals
             python -m venv "$HOME/compiler"
             "$HOME/compiler/bin/pip" install -q 'dbt-duckdb>=1.12,<2' 'dbt-core>=1.11.17,<1.12' 'sqlparse>=0.6.1'
             FIXTURE_DBT="$HOME/compiler/bin/dbt" python -I "$ci/installed_dbt_binding.py"
+            python -I "$src/docs/operator/journeys.py" --with-dbt --output "$HOME/out/journeys-dbt.json"
         fi
         python -I "$ci/installed_package_smoke.py" --package "${edition//-/_}" --output "$HOME/out/$edition-smoke.json"
         if [[ $edition == dataforge-07-mcp ]]; then
+            python -I "$src/docs/operator/journeys.py" --with-mcp --output "$HOME/out/journeys-mcp.json"
+            python -I "$src/docs/operator/journeys.py" --with-mcp --plant mcp-escape --output "$HOME/out/journeys-mcp-red.json"
             pip install -q pytest pyarrow duckdb
             mkdir invoices
             cp "$src"/tests/integration/test_invoice_{reconciliation,report}.py invoices/

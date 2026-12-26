@@ -9,7 +9,7 @@ jobs:
   boundary:
     if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +114,11 @@ jobs:
             ${{ runner.temp }}/out/walkthrough
             ${{ runner.temp }}/out/journeys.json
             ${{ runner.temp }}/out/journeys-red.json
+            ${{ runner.temp }}/out/journeys-red-all.json
+            ${{ runner.temp }}/out/journeys-mcp.json
+            ${{ runner.temp }}/out/journeys-dbt.json
+            ${{ runner.temp }}/out/journeys-mcp-red.json
+            ${{ runner.temp }}/out/journeys-observe
             ${{ runner.temp }}/out/evidence.json
             ${{ runner.temp }}/out/dispatch-inputs.json
             ${{ runner.temp }}/out/investigation.json
@@ -123,10 +128,45 @@ jobs:
             ${{ runner.temp }}/out/*.xml
             ${{ runner.temp }}/out/advisories.json
 
+  windows:
+    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install the candidate wheel from this revision
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/candidate"
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -m pip install --upgrade pip
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -m pip install .
+          & "$env:RUNNER_TEMP/candidate/Scripts/dataforge.exe" --version
+      - name: Walk candidate journeys from the written command
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -I docs/operator/journeys.py --output "$env:RUNNER_TEMP/windows-journeys.json" --observe-dir "$env:RUNNER_TEMP/windows-observe"
+      - name: Require every candidate planted fault to go red
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -I docs/operator/journeys.py --plant-all --output "$env:RUNNER_TEMP/windows-journeys-red-all.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-journeys
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/windows-journeys.json
+            ${{ runner.temp }}/windows-journeys-red-all.json
+            ${{ runner.temp }}/windows-observe
+
   published:
     if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -146,6 +186,9 @@ jobs:
       - name: Require the published checker to go red when the write is skipped
         run: |
           "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --plant skip-repair --output "$RUNNER_TEMP/published-journeys-red.json"
+      - name: Require every published planted fault to go red
+        run: |
+          "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --plant-all --output "$RUNNER_TEMP/published-journeys-red-all.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: published-journeys
@@ -153,12 +196,13 @@ jobs:
           path: |
             ${{ runner.temp }}/published-journeys.json
             ${{ runner.temp }}/published-journeys-red.json
+            ${{ runner.temp }}/published-journeys-red-all.json
 
   restore:
     needs: boundary
     if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -204,6 +248,10 @@ jobs:
           cmp "$RUNNER_TEMP/saved/out/walkthrough" "$RUNNER_TEMP/out/walkthrough"
           cmp "$RUNNER_TEMP/saved/out/journeys.json" "$RUNNER_TEMP/out/journeys.json"
           cmp "$RUNNER_TEMP/saved/out/journeys-red.json" "$RUNNER_TEMP/out/journeys-red.json"
+          cmp "$RUNNER_TEMP/saved/out/journeys-red-all.json" "$RUNNER_TEMP/out/journeys-red-all.json"
+          cmp "$RUNNER_TEMP/saved/out/journeys-mcp.json" "$RUNNER_TEMP/out/journeys-mcp.json"
+          cmp "$RUNNER_TEMP/saved/out/journeys-dbt.json" "$RUNNER_TEMP/out/journeys-dbt.json"
+          cmp "$RUNNER_TEMP/saved/out/journeys-mcp-red.json" "$RUNNER_TEMP/out/journeys-mcp-red.json"
           for record in blank transfer numeric authority replay transfer_replay numeric_replay evidence dispatch-inputs investigation turnover; do
             cmp "$RUNNER_TEMP/saved/out/$record.json" "$RUNNER_TEMP/out/$record.json"
           done
