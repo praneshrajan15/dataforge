@@ -167,7 +167,7 @@ def journey_declared_repair(folder: Path, *, plant_skip_repair: bool) -> dict[st
 def journey_zero_write(folder: Path) -> dict[str, Any]:
     source = folder / "dirty.csv"
     source.write_bytes(PREMISED_CSV)
-    result = run(folder, "repair", "dirty.csv", "--json")
+    result = run(folder, "repair", "dirty.csv", "--dry-run", "--json")
     if source.read_bytes() != PREMISED_CSV:
         raise AssertionError("unpremised repair changed the file")
     if not result.stdout.strip():
