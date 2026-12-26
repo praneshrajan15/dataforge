@@ -32,11 +32,13 @@ command on Ubuntu 24.04 and Windows 2025.
   [qualification 51906830723](https://github.com/praneshrajan15/dataforge/actions/runs/51906830723).
   Boundary, published, and restore jobs succeeded. Independent rehash of both
   archives matched `manifest.json`.
-- Extended journey revision: `3442b0021fde81bda21044aab6273767565acdd8`,
-  [qualification 51909066139](https://github.com/praneshrajan15/dataforge/actions/runs/51909066139)
-  and [journeys 51909070728](https://github.com/praneshrajan15/dataforge/actions/runs/51909070728).
+- Extended journey revision: `ac3a72e203096267b74c3162fafaaae6d326d668`,
+  [qualification 51910403494](https://github.com/praneshrajan15/dataforge/actions/runs/51910403494)
+  and [journeys 51910407408](https://github.com/praneshrajan15/dataforge/actions/runs/51910407408).
   Boundary 3.11 and 3.12, published 0.1.6, restore, Ubuntu candidate, and
   Windows candidate all succeeded.
+- Earlier extended run: `3442b00`
+  [qualification 51909066139](https://github.com/praneshrajan15/dataforge/actions/runs/51909066139).
 - Independent re-read of those artifacts: every distribution and evidence hash
   matched `manifest.json`. Ubuntu, Windows, and published 0.1.6 reported the
   same core journey outcomes. Observed declared-repair files ended with
