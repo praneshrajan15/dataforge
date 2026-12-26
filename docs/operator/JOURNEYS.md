@@ -18,17 +18,23 @@ declared-repair journey fails because the write was skipped and every other
 journey still passes. A successful planted run is the red check: the checker
 saw the missing outcome.
 
+Installed safety qualification on this branch also installs published
+`dataforge-07==0.1.6` and runs the same two commands.
+
 ## What ran
 
-- Tip revision: `783775621ed7ea56c1a6d97a64306cd164e7857f`,
-  [qualification 51900701430](https://github.com/praneshrajan15/dataforge/actions/runs/51900701430).
-  Boundary jobs for CPython 3.11 and 3.12 succeeded, and restore compared
-  `journeys.json` and `journeys-red.json` byte for byte.
+- Last fully qualified journey revision: `8e6f94544b19b16fb30c3ebb0d6e7e030ef2bcf9`,
+  [qualification 51903103017](https://github.com/praneshrajan15/dataforge/actions/runs/51903103017).
+  Boundary jobs for CPython 3.11 and 3.12 succeeded, the published-wheel job
+  succeeded, and restore compared `journeys.json` and `journeys-red.json` byte
+  for byte.
 - Independent re-read of those artifacts: every distribution and evidence hash
-  matched `manifest.json`. Both Pythons reported the same journey outcomes.
-  The support index in that archive marks `watch`, `quickstart`, and `bench`
-  as qualified.
-- Earlier successful runs: `5416074` [51898401856](https://github.com/praneshrajan15/dataforge/actions/runs/51898401856)
+  matched `manifest.json`. Both Pythons and the published 0.1.6 install reported
+  the same journey outcomes. The support index in that archive marks `watch`,
+  `quickstart`, and `bench` as qualified.
+- Earlier successful runs: `73cf023` [51901696474](https://github.com/praneshrajan15/dataforge/actions/runs/51901696474),
+  `7837756` [51900701430](https://github.com/praneshrajan15/dataforge/actions/runs/51900701430),
+  `5416074` [51898401856](https://github.com/praneshrajan15/dataforge/actions/runs/51898401856),
   and `aa88c3e` [51897025883](https://github.com/praneshrajan15/dataforge/actions/runs/51897025883).
 
 ## Far-end outcomes observed
@@ -43,7 +49,12 @@ saw the missing outcome.
 | Watch | Profile and dry-run left the file unchanged; apply wrote `boston`; revert restored bytes |
 | Bench | Cached dirty table unchanged; one record with status `ok` |
 | Attestation | Delivered file accepted; original bytes rejected |
-| Red check | `--plant skip-repair` made declared repair fail as required |
+| Published 0.1.6 | Same outcomes as the candidate wheel, including the red check |
+| Red check | `--plant skip-repair` made declared repair fail; every other journey still passed |
+
+The same qualification archives also retain walkthrough, approved-batch,
+MCP, dbt, invoice, dispatch, and reporting records. Those checks passed on
+this revision. They are not part of `journeys.py`.
 
 ## What did not work
 
@@ -52,8 +63,10 @@ saw the missing outcome.
 - Second run failed because `repair` without `--dry-run` or `--apply` prints a
   usage error and no JSON. The written preview path is `--dry-run`.
 - `journeys.yml` cannot be dispatched until that workflow exists on `main`.
-- A fresh PyPI install of published 0.1.6 was not re-walked with this new
-  command. Qualification installed the candidate wheel built from this revision.
+  The published-wheel walk now runs inside Installed safety qualification.
+- The planted skip originally treated the red run as successful whenever
+  declared repair failed, even if another journey also failed. The red check
+  now requires every other journey to pass.
 
 ## Fresh reviewer
 
@@ -67,9 +80,9 @@ than leaving the temporary CSV files for the person to open.
 
 ## Still unproven
 
-- Windows
+- Windows journey command. Candidate-wheel install-and-read-back passed on
+  Windows in the release gate; `journeys.py` itself ran on Ubuntu 24.04.
 - Live disaster recovery and independent human operation
 - `calibrate`, `measure-on-my-table`, and `release`
-- MCP and dbt journeys beyond the existing installed approved-batch checks
-- Invoice, dispatch, and reporting journeys beyond the qualification scripts
-  already retained in the same archive
+- Re-qualify any later commit that only updates this record before treating
+  the support index as current for that commit
