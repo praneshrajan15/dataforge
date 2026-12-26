@@ -99,8 +99,15 @@ mutation out of the training loop.
 
 ### 6.4 Root-Cause Action
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2d4aab053f8439f00f6051f8ff0fa6009339383ea42b14871fa06a0881a2bd50 -->
+
 - Acceptance: valid issue indices return minimal root indices; invalid indices
-  return structured rejection; the action never mutates source data.
+  return structured rejection; the action never mutates source data. Repeating
+  an index has the same effect as selecting it once, at its first occurrence.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Depends on: causal analyzer.
 - Estimated complexity: M.
 
