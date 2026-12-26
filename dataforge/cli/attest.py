@@ -84,7 +84,7 @@ def verify(
             exists=True,
             dir_okay=False,
             readable=True,
-            help="Ed25519 public key (raw 32 bytes or PEM). Without it a signature is unverified.",
+            help="Ed25519 public key (raw 32 bytes or PEM). Requires a valid DSSE signature.",
         ),
     ] = None,
     as_json: Annotated[
@@ -339,10 +339,9 @@ def build(
 
     if verification.skipped:
         names = ", ".join(check.name for check in verification.skipped)
-        _console.print(
-            f"[yellow]Built, but not fully checked:[/yellow] {names}. "
-            "Pass --data to check the digest claim."
-        )
+        _console.print(f"[yellow]Built, but not fully checked:[/yellow] {names}.")
+        if any(check.name == "data_identity" for check in verification.skipped):
+            _console.print("Pass --data to check the digest claim.")
     if sign_key is None:
         _console.print(
             "[yellow]Unsigned:[/yellow] a consumer will report this as `unsigned`, never "

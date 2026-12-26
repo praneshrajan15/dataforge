@@ -141,7 +141,7 @@ CLOSED_VOCABULARIES: Final[dict[str, frozenset[str]]] = {
 }
 
 #: Every normative check this tier can report. The POPULATION, not an order: ``verify_attestation``
-#: emits ``signature`` first on a DSSE envelope, while the specification lists it eleventh.
+#: emits ``signature`` first, while the specification lists it eleventh.
 #:
 #: :class:`AttestationCheck` refuses a name absent from here, so a new check cannot reach a report
 #: without being registered -- and ``scripts/ci/spec_correspondence.py`` requires every member to be
@@ -615,12 +615,13 @@ def verify_attestation(
 ) -> AttestationVerification:
     """Normatively verify an attestation. Pure stdlib apart from optional signing.
 
-    Accepts either a bare Statement or a DSSE envelope. Fails closed: anything
-    unrecognised is a rejection, never a pass with a warning.
+    A supplied public key requires a valid DSSE signature. Without a key, a bare
+    Statement or DSSE payload can be checked for consistency with authenticity skipped.
+    Fails closed on unrecognised formats.
     """
     checks: list[AttestationCheck] = []
 
-    statement: Mapping[str, object] | None = document
+    statement: Mapping[str, object] = document
     if "payload" in document and "payloadType" in document:
         signature_check, parsed = _verify_dsse(document, public_key_raw=public_key_raw)
         checks.append(signature_check)
@@ -628,7 +629,20 @@ def verify_attestation(
             return AttestationVerification(checks)
         statement = parsed
 
-    assert statement is not None  # noqa: S101 - narrowing for type checkers
+    elif public_key_raw is not None:
+        checks.append(
+            AttestationCheck("signature", False, "a public key requires a signed DSSE envelope")
+        )
+        return AttestationVerification(checks)
+    else:
+        checks.append(
+            AttestationCheck(
+                "signature",
+                True,
+                "unsigned: bare statement, so authenticity was NOT established",
+                skipped=True,
+            )
+        )
 
     type_ok = statement.get("_type") == STATEMENT_TYPE
     predicate_ok = statement.get("predicateType") == PREDICATE_TYPE

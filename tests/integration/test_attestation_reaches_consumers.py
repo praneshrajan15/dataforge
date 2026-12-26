@@ -80,7 +80,7 @@ class TestRepairEmitsAnAttestationWithoutASecondCommand:
         report = verify_attestation(statement, data_bytes=(workspace / SOURCE).read_bytes())
 
         assert report.ok, [check.detail for check in report.failures]
-        assert not report.skipped, "with --data nothing should be skipped"
+        assert [check.name for check in report.skipped] == ["signature"]
 
     def test_verification_needs_no_solver_and_no_schema(self, workspace: Path) -> None:
         """The offline property, which is the whole reason this artifact is worth shipping.
