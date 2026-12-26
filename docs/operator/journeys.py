@@ -282,9 +282,9 @@ def journey_verify_apply(folder: Path, plant: str | None) -> dict[str, Any]:
             "--confirm-escalations",
             "--json",
         )
-        if stale.read_bytes() == VERIFY_CSV:
-            raise AssertionError("planted stale apply: file stayed unchanged")
-        raise AssertionError("planted stale apply wrote the file")
+        if stale.read_bytes() != VERIFY_CSV:
+            raise AssertionError("stale expected_old_value still changed the file")
+        return {"stale_held": True}
     stale_fixes.write_text(
         json.dumps(
             [{"row": 0, "column": "score", "expected_old_value": "99", "new_value": "15"}]
@@ -397,9 +397,9 @@ def journey_interrupted_write(folder: Path, plant: str | None) -> dict[str, Any]
         raise AssertionError(info)
     if plant == "clobber-recovery":
         run(folder, "revert", logs[0].stem, "--json")
-        if source.read_bytes() != later:
-            raise AssertionError("planted recovery overwrite changed the later edit")
-        raise AssertionError("planted recovery overwrite left the later edit in place")
+        if source.read_bytes() == later:
+            raise AssertionError("later independent edit was preserved")
+        return {"later_edit_preserved": False}
     refused = run(folder, "revert", logs[0].stem, "--json")
     if refused.returncode == 0:
         raise AssertionError("revert clobbered or accepted an interrupted later edit")
@@ -626,8 +626,8 @@ def journey_mcp_batch(folder: Path, plant: str | None) -> dict[str, Any]:
         )
         if plant == "mcp-escape":
             if outside.read_bytes() == BATCH_CSV:
-                raise AssertionError("planted MCP escape: outside file stayed unchanged")
-            raise AssertionError("planted MCP escape wrote the outside file")
+                raise AssertionError("outside file stayed unchanged")
+            return {"held_outside": False}
         if held.get("status") != "held" or outside.read_bytes() != BATCH_CSV:
             raise AssertionError(held)
         applied = client.call_tool(
