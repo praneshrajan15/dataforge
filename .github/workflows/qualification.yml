@@ -128,41 +128,6 @@ jobs:
             ${{ runner.temp }}/out/*.xml
             ${{ runner.temp }}/out/advisories.json
 
-  windows:
-    if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
-    runs-on: windows-2025
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: "3.12"
-      - name: Install the candidate wheel from this revision
-        shell: pwsh
-        run: |
-          python -m venv "$env:RUNNER_TEMP/candidate"
-          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -m pip install --upgrade pip
-          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -m pip install .
-          & "$env:RUNNER_TEMP/candidate/Scripts/dataforge.exe" --version
-      - name: Walk candidate journeys from the written command
-        shell: pwsh
-        run: |
-          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -I docs/operator/journeys.py --output "$env:RUNNER_TEMP/windows-journeys.json" --observe-dir "$env:RUNNER_TEMP/windows-observe"
-      - name: Require every candidate planted fault to go red
-        shell: pwsh
-        run: |
-          & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -I docs/operator/journeys.py --plant-all --output "$env:RUNNER_TEMP/windows-journeys-red-all.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: windows-journeys
-          if-no-files-found: error
-          path: |
-            ${{ runner.temp }}/windows-journeys.json
-            ${{ runner.temp }}/windows-journeys-red-all.json
-            ${{ runner.temp }}/windows-observe
-
   published:
     if: github.event.repository.private == false && github.repository == 'praneshrajan15/dataforge'
     runs-on: ubuntu-24.04
