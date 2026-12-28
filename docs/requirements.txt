@@ -6,4 +6,4 @@ mkdocs==1.6.1
 # in caret/tilde/betterem/magiclink) in 11.0.1. 9.7.7 still accepts `mkdocs<2,>=1.6`, so the
 # mkdocs pin above is unchanged.
 mkdocs-material==9.7.7
-pymdown-extensions==11.0.2
+pymdown-extensions==14.0.1
