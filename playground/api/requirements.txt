@@ -1,5 +1,5 @@
 # Playground API dependencies — isolated from core pyproject.toml runtime deps.
-# These are installed ONLY inside the HF Docker Space and in CI for smoke tests.
+# These are installed inside the Azure Playground container image and in CI for smoke tests.
 # See ARCHITECTURE.md §3 for justification of each dependency.
 fastapi==0.136.3
 starlette==1.3.1

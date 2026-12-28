@@ -77,4 +77,6 @@ nav:
       - RFC-001 Streaming Support: rfcs/RFC-001-streaming-support.md
       - RFC-002 PII Detection Expansion: rfcs/RFC-002-pii-detection-expansion.md
       - RFC-003 API Versioning: rfcs/RFC-003-api-versioning.md
+      - RFC-004 Evidence Ledger and Model Boundary: rfcs/RFC-004-evidence-ledger-and-model-boundary.md
+      - RFC-005 Core Wheel Split: rfcs/RFC-005-core-wheel-split.md
   - Changelog: changelog.md

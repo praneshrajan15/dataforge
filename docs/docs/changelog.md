@@ -1,5 +1,7 @@
 # Changelog
 
+For releases after `0.1.0` (`0.1.2`–`0.1.6`) and current Azure hosting details, see the canonical root [CHANGELOG.md](https://github.com/praneshrajan15/dataforge/blob/main/CHANGELOG.md).
+
 ## 0.1.0rc1
 
 - Added `dataforge constraints review` with a Textual review UI for

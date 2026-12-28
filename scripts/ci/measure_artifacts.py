@@ -42,16 +42,13 @@ ALLOWED = {
     "tests",
     "eval",
     "data",
-    "fixtures",
     "requirements",
     "archive",
     "playground",
     "playground-model",
-    "benchmark_results",
     ".github",
     "docs",
     "specs",
-    "constitutions",
 }
 CODE = {".py", ".ps1", ".sql", ".jinja", ".j2", ".ipynb", *PARSERS}
 DATA = {".toml", ".yaml", ".yml", ".json", ".jsonl", ".csv", ".tsv", ".in", ".lock", ".typed"}
@@ -62,7 +59,6 @@ ROOT = {
     "CONTRIBUTING.md",
     "pyproject.toml",
     "Makefile",
-    "Dockerfile.env",
     "MANIFEST.in",
     "uv.lock",
     "openenv.yaml",

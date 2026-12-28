@@ -3,7 +3,7 @@
     {
       "blockers": [],
       "claim": "The dataforge_07 package family is published with Trusted Publishing evidence and fresh-install smoke logs.",
-      "claim_policy": "May be cited as shipped package evidence for version 0.1.0 only.",
+      "claim_policy": "Cite exact per-package versions from docs/evidence/pypi/publish_report.json (note dataforge_07_mcp records 0.1.2 published vs 0.1.4 source).",
       "evidence_paths": [
         "docs/evidence/pypi/publish_report.json"
       ],
@@ -42,7 +42,7 @@
     },
     {
       "blockers": [],
-      "claim": "The Cloudflare Workers playground is a dry-run beta surface backed by the Hugging Face Space API.",
+      "claim": "The Azure Container Apps playground is a dry-run beta surface (Cloudflare Workers and HF Space are retired fallbacks).",
       "claim_policy": "May be cited as hosted beta playground evidence only; no autonomous or persistent repair claim.",
       "evidence_paths": [
         "tests/integration/test_playground_smoke.py",

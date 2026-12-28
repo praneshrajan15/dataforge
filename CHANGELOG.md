@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased (draft 0.2.0 notes from 2026-07-15)
+
+### Features
+
+- Post-hoc probability calibration (`dataforge/calibration_map.py`): per-issue-type
+  isotonic (pool-adjacent-violators) and Platt maps; ECE 0.8533 -> 0.0 on a disjoint
+  n=25 test split of real Azure gpt-5-mini samples. Honest reading: the corrector is
+  ~6% precise, so isotonic collapses its confidence toward 0 (trivially calibrated) -
+  this proves the confidence is honest, not that the corrector improved. Reproducible
+  from the committed samples + response cache and locked by tests.
+- Calibrated, drift-guarded, conformally-certified LLM auto-apply gate: the engine
+  rescales corrector confidence through the calibration map, applies a Population
+  Stability Index drift guard against the calibration reference, and auto-applies only
+  schema-proven fixes that clear the certified per-issue-type threshold; new
+  `dataforge repair --corrector-calibration <artifact>` flag. With gpt-5-mini's 50
+  fd_violation outcomes at ~6% precision the conformal procedure cannot certify any threshold
+  (needs >= 59 all-correct accepted samples), so every class is parked at a disabled
+  1.01 sentinel recorded in `policy.uncertified_classes`; nothing auto-applies and the
+  gate never manufactures coverage from a weak corrector.
+- `date_transposition` detector: flags Y/M/D-vs-M/D/YY transposed dates and surfaces the
+  exact rotation as a propose-not-apply reviewed suggestion (no repairer, so no write
+  path); measured 0 false positives on hospital/flights, detection 1.0 on rayyan.
+
+### Fixes
+
+- Benchmark-truth consistency: regenerated `eval/results/agent_comparison.json`,
+  `sota_comparison.json`, and the generated report/README/docs blocks beers-free so
+  `scripts/ci/benchmark_truth.py --check` passes; hospital heuristic F1 preserved at
+  0.7926.
+
 ## Core 0.1.6
 
 - Add optional terminal-yield planning for partial dispatch evidence. Opt in
@@ -32,37 +62,6 @@
   separately only for appropriately isolated, trusted projects. See [dependency notes](docs/operator/dependencies.md).
 - Add an [offline exercise](docs/operator/README.md), installed distribution checks
   and signed corrective reporting replay. No package versions or release status changed.
-
-## 0.2.0
- - 2026-07-15 (unreleased)
-
-### Features
-
-- Post-hoc probability calibration (`dataforge/calibration_map.py`): per-issue-type
-  isotonic (pool-adjacent-violators) and Platt maps; ECE 0.8533 -> 0.0 on a disjoint
-  n=25 test split of real Azure gpt-5-mini samples. Honest reading: the corrector is
-  ~6% precise, so isotonic collapses its confidence toward 0 (trivially calibrated) -
-  this proves the confidence is honest, not that the corrector improved. Reproducible
-  from the committed samples + response cache and locked by tests.
-- Calibrated, drift-guarded, conformally-certified LLM auto-apply gate: the engine
-  rescales corrector confidence through the calibration map, applies a Population
-  Stability Index drift guard against the calibration reference, and auto-applies only
-  schema-proven fixes that clear the certified per-issue-type threshold; new
-  `dataforge repair --corrector-calibration <artifact>` flag. With gpt-5-mini's 50
-  fd_violation outcomes at ~6% precision the conformal procedure cannot certify any threshold
-  (needs >= 59 all-correct accepted samples), so every class is parked at a disabled
-  1.01 sentinel recorded in `policy.uncertified_classes`; nothing auto-applies and the
-  gate never manufactures coverage from a weak corrector.
-- `date_transposition` detector: flags Y/M/D-vs-M/D/YY transposed dates and surfaces the
-  exact rotation as a propose-not-apply reviewed suggestion (no repairer, so no write
-  path); measured 0 false positives on hospital/flights, detection 1.0 on rayyan.
-
-### Fixes
-
-- Benchmark-truth consistency: regenerated `eval/results/agent_comparison.json`,
-  `sota_comparison.json`, and the generated report/README/docs blocks beers-free so
-  `scripts/ci/benchmark_truth.py --check` passes; hospital heuristic F1 preserved at
-  0.7926.
 
 ## 0.1.4
 

@@ -1,7 +1,7 @@
 # DataForge Threat Model
 
-Status: release-blocking for 0.1.0
-Last updated: 2026-06-01
+Status: active for 0.1.x (core 0.1.6)
+Last updated: 2026-12-27
 
 ## Scope
 
@@ -26,8 +26,8 @@ accounts; and persistent playground storage.
   playground samples, and MCP-accessible files.
 - Transaction journals, source snapshots, patch plans, OpenAPI snapshots, and
   repair receipts.
-- API keys and credentials for optional model providers, Hugging Face,
-  Cloudflare, PyPI/TestPyPI, Kaggle, and GitHub Actions.
+- API keys and credentials for optional model providers, Azure OIDC,
+  PyPI/TestPyPI, Hugging Face (retired fallback), Kaggle, and GitHub Actions.
 - Model training datasets, evaluation reports, benchmark evidence, and model
   cards.
 - The PyPI `dataforge_07*` distribution namespace and GitHub release tags.
@@ -118,8 +118,8 @@ Controls:
 
 - Use PyPI/TestPyPI Trusted Publishing through GitHub OIDC instead of stored
   tokens.
-- Real PyPI workflow refuses prerelease versions.
-- TestPyPI fresh-install smoke must pass before real PyPI.
+- All PyPI workflows (core and satellite via `_publish-package.yml`) refuse prerelease versions and separate build/smoke from `id-token: write` upload.
+- Core `publish-dataforge.yml` requires a passing TestPyPI rehearsal on the same `main` commit before real PyPI; satellite packages support TestPyPI rehearsal via `workflow_dispatch`.
 - Dependency audit and SBOM generation are part of the backend gate when tools
   are available, and can be made required for release.
 - Release artifacts should include hashes and provenance evidence.
@@ -154,8 +154,8 @@ Release gates:
 ## Open Risks
 
 - No design-partner validation has been claimed yet.
-- The hosted playground depends on free-tier Cloudflare and Hugging Face
-  availability; production SLOs are not claimed.
+- The hosted playground runs on Azure Container Apps (`kindsand-04870c41.eastus2.azurecontainerapps.io`);
+  Cloudflare Workers and HF Space are retired fallbacks. Production SLOs are not claimed.
 - Warehouse apply/revert outside DuckDB is intentionally blocked.
 - Broader PII detection is incomplete and tracked as future work.
 - MCP security still depends on the local host configuring allowed roots

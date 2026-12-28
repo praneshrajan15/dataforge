@@ -769,7 +769,7 @@ experiments:
 - `archive/training/configs/grpo_05b.yaml` targets `DataForge-0.5B-SFT` -> `DataForge-0.5B-GRPO`.
 - `archive/training/configs/grpo_05b_v2.yaml` preserves the verified v1 stack while
   starting a balanced-recall improvement cycle toward strict macro F1 `>=0.25`;
-  it uses Kaggle OAuth via `C:\Users\Pranesh\.kaggle\credentials.json` and
+  it uses Kaggle OAuth via `<home>\.kaggle\credentials.json` and
   keeps public model updates blocked until the v2 gate passes.
 - `archive/training/configs/sft_05b_v5.yaml` defines the completed private SFT
   repair-curriculum diagnostic candidate over `expert_v5_repair_curriculum.jsonl`;

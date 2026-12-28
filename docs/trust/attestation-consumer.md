@@ -80,7 +80,7 @@ integrity property that makes it safe; what is missing is the decision to publis
   writing down who *would* use something is not adoption.
 - **Not that publishing the vectors would create a consumer.** It removes one obstacle. The audit
   finding that there is no design partner stands, and
-  `docs/trust/design-partner-evidence.md` remains red.
+  `Design Partner Gate` in `CONTRIBUTORS.md` remains not met (no `design-partner-evidence.md` file exists).
 - **Not that the format is inadequate for these consumers.** For four of the five rows the technical
   surface is already sufficient and the gap is distribution or documentation. Only the regulated
   pipeline is blocked on something the format deliberately excludes — trust roots, out of scope per
