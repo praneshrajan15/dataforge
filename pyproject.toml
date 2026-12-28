@@ -107,7 +107,7 @@ dev = [
     # moving target: ruff 0.16 began formatting Python code blocks inside Markdown, which
     # broke the side-package format check with no code change, and CI resolved mypy 2.3 while
     # a developer machine sat on 1.20. A gate that depends on which day it ran is not a gate.
-    "ruff>=0.16.2,<0.17",
+    "ruff>=0.16.2,<0.18",
     "mypy>=2.3,<3",
     "pandas-stubs>=2.2",
     "types-PyYAML",
