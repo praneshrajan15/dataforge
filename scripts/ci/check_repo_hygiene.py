@@ -89,6 +89,19 @@ def check_repo_hygiene(root: Path = REPO_ROOT) -> list[str]:
             if rule_id not in covered_rule_ids and predicate not in covered_vectors:
                 errors.append(f"dataforge/safety/adversarial/: missing fixture for rule {rule_id} ({predicate})")
 
+    # 6. Keep duplicated UNO calculate.py bodies synchronized across standalone packages.
+    calc_core = root / "dataforge" / "reports" / "autonomous" / "calculate.py"
+    calc_pkg = root / "packages" / "reporting-engine" / "src" / "reporting_engine" / "calculate.py"
+    if calc_core.exists() and calc_pkg.exists():
+        def _recalc_body(p: Path) -> str:
+            raw = p.read_text(encoding="utf-8")
+            marker = "def recalculate("
+            body = raw[raw.index(marker) :] if marker in raw else raw
+            return body.replace("NoConnectException", "ConnectionUnavailableError")
+
+        if _recalc_body(calc_core) != _recalc_body(calc_pkg):
+            errors.append("calculate.py drift: autonomous/calculate.py and reporting_engine/calculate.py diverge")
+
     return errors
 
 
