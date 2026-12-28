@@ -123,7 +123,10 @@ def test_escalation_and_batch_rules_cover_constitution() -> None:
         confidence=0.9,
         provenance="deterministic",
     )
-    assert filter_.evaluate_batch([conflict_a, conflict_b], SafetyContext()).verdict == SafetyVerdict.DENY
+    assert (
+        filter_.evaluate_batch([conflict_a, conflict_b], SafetyContext()).verdict
+        == SafetyVerdict.DENY
+    )
     high_vol = [
         ProposedFix(
             fix=CellFix(row=i, column="city", old_value="a", new_value="b", detector_id="typo"),

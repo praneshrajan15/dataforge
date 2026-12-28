@@ -37,8 +37,13 @@ def test_causal_mixed_type_independence_reaches_alpha_005() -> None:
 
 
 def test_verifier_kind_and_receipt_verdict_truthfulness() -> None:
-    assert _verifier_kind_for_result("DirectVerifier rejected value", used_differential=False) == "direct"
-    assert _verifier_kind_for_result("verifiers disagreed", used_differential=True) == "differential"
+    assert (
+        _verifier_kind_for_result("DirectVerifier rejected value", used_differential=False)
+        == "direct"
+    )
+    assert (
+        _verifier_kind_for_result("verifiers disagreed", used_differential=True) == "differential"
+    )
     assert _verifier_kind_for_result("unsat core", used_differential=False) == "smt"
 
     issue = Issue(

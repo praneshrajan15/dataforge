@@ -49,7 +49,9 @@ def revert_transaction(
     """
     with repair_stage_span("revert"):
         log_path = (
-            log_path if log_path is not None else find_transaction_log(txn_id, search_root=search_root)
+            log_path
+            if log_path is not None
+            else find_transaction_log(txn_id, search_root=search_root)
         )
         audit_report = verify_transaction_log(txn_id, log_path=log_path)
         # LEGACY_UNVERIFIED is admitted deliberately, and the reason is that revert is a

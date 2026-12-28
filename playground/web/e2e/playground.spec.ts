@@ -1,4 +1,4 @@
-﻿import AxeBuilder from "@axe-core/playwright";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -116,7 +116,6 @@ function verifyScenarioPayload() {
 }
 
 function verifyFixesPayload() {
-  const sourceHash = "d".repeat(64);
   return {
     source: {
       name: "hospital_10rows.csv",

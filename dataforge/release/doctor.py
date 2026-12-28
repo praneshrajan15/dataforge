@@ -180,7 +180,12 @@ def _check_kaggle_cli_clean_config(
 def _check_cloudflare() -> DoctorCheck:
     npx = shutil.which("npx") or shutil.which("npx.cmd")
     if npx is None:
-        return DoctorCheck("cloudflare", False, "Retired fallback: npx/wrangler not available (primary host is Azure Container Apps).", {})
+        return DoctorCheck(
+            "cloudflare",
+            False,
+            "Retired fallback: npx/wrangler not available (primary host is Azure Container Apps).",
+            {},
+        )
     env_file_path = ""
     try:
         with tempfile.NamedTemporaryFile(delete=False) as env_file:

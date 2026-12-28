@@ -116,7 +116,9 @@ def test_api_security_headers_request_id_and_chunked_cap(monkeypatch: Any) -> No
 
 def test_size_cap_middleware_blocks_chunked_body_without_content_length() -> None:
     mod = _load_app_module()
-    middleware = mod.SizeCapMiddleware(app=mod.app, max_file_bytes=16, max_multipart_overhead_bytes=0)
+    middleware = mod.SizeCapMiddleware(
+        app=mod.app, max_file_bytes=16, max_multipart_overhead_bytes=0
+    )
 
     class _FakeRequest:
         headers: dict[str, str] = {}

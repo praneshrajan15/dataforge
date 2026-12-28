@@ -95,7 +95,9 @@ def load_config(
     """
     profile_block = _read_profile_block(profiles_path=profiles_path, profile_name=profile_name)
     profile_mode = profile_block.get("mode") if profile_block else None
-    configured_mode = mode if mode is not None else (profile_mode if profile_mode is not None else "dry_run")
+    configured_mode = (
+        mode if mode is not None else (profile_mode if profile_mode is not None else "dry_run")
+    )
     raw_target = profile_block.get("target_path") if profile_block else None
     configured_target = Path(str(raw_target)) if raw_target is not None else target_path
     env_target = os.environ.get("DATAFORGE_DBT_TARGET_PATH")

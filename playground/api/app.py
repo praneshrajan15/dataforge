@@ -959,7 +959,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         call_next: RequestResponseEndpoint,
     ) -> Response:
         raw_request_id = request.headers.get("x-request-id", "")
-        request_id = raw_request_id if _REQUEST_ID_RE.fullmatch(raw_request_id) else uuid.uuid4().hex
+        request_id = (
+            raw_request_id if _REQUEST_ID_RE.fullmatch(raw_request_id) else uuid.uuid4().hex
+        )
         request.state.dataforge_request_id = request_id
         started = time.perf_counter()
         try:

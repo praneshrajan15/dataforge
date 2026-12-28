@@ -2,7 +2,7 @@
 
 - **Status:** Proposed (documentation only; no packaging changes in this revision)
 - **Date:** 2026-12-27
-- **Governing policy:** [PRODUCT.md](../../../PRODUCT.md#product-decisions), [support.json](../../operator/support.json)
+- **Governing policy:** [PRODUCT.md](https://github.com/praneshrajan15/dataforge/blob/main/PRODUCT.md#product-decisions), [support.json](https://github.com/praneshrajan15/dataforge/blob/main/docs/operator/support.json)
 
 ## Problem
 

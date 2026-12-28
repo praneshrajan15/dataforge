@@ -63,14 +63,18 @@ configure_fastapi_observability(app, service_name="dataforge-openenv")
 
 _MAX_SESSIONS = 64
 _registry_lock = RLock()
-_default_env = DataForgeEnv()
+_default_env: DataForgeEnv | None = DataForgeEnv()
 _sessions: dict[str, DataForgeEnv] = {}
 
 
 def _get_env(episode_id: str | None) -> DataForgeEnv:
     """Resolve an environment by episode id, preserving legacy no-id behavior."""
+    global _default_env
     if not episode_id:
-        return _default_env
+        with _registry_lock:
+            if _default_env is None:
+                _default_env = DataForgeEnv()
+            return _default_env
     with _registry_lock:
         try:
             env = _sessions.pop(episode_id)

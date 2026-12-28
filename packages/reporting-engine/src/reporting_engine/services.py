@@ -26,7 +26,9 @@ def render(formats: list[str], values: dict[str, Any]) -> dict[str, Any]:
         out = io.StringIO()
         safe_rows = [
             [
-                f"'{cell}" if isinstance(cell, str) and cell[:1] in {"=", "+", "-", "@", "\t", "\r"} else cell
+                f"'{cell}"
+                if isinstance(cell, str) and cell[:1] in {"=", "+", "-", "@", "\t", "\r"}
+                else cell
                 for cell in row
             ]
             for row in data

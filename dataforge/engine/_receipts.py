@@ -122,7 +122,9 @@ def _proof_obligations(attempt_groups: list[list[RepairAttempt]]) -> list[ProofO
         for attempt in attempts:
             issue = attempt.issue
             if attempt.status in {"denied", "escalated"}:
-                verifier: Literal["smt", "direct", "differential", "sql", "safety", "repairer"] = "safety"
+                verifier: Literal["smt", "direct", "differential", "sql", "safety", "repairer"] = (
+                    "safety"
+                )
             elif attempt.status == "attempted_not_fixed" and attempt.fix is None:
                 verifier = "repairer"
             else:

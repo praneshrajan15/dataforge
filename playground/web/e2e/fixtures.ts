@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Shared e2e fixtures.
  *
  * `analyzePayload` was defined inside playground.spec.ts, so the density perf spec could not
@@ -7,6 +7,8 @@
  * no indication that the fixture was the cause. A response shape this large needs one
  * definition; a second one is a second thing to get wrong.
  */
+import { createHash } from "node:crypto";
+
 export const sampleCsv = [
   "provider_number,hospital_name,city,state,zip_code,phone_number,rating,mortality_rate,readmission_rate,er_wait_time",
   "PRV001,General Hospital,Springfield,IL,62701,2175550101,4.2,0.023,0.145,28",
@@ -20,7 +22,7 @@ export const sampleCsv = [
   "PRV008,Presence St. Joseph,Joliet,IL,60435,8155550909,4.0,0.026,0.151,30",
   "PRV009,Edward Hospital,Naperville,IL,60540,6305551010,3.7,0.029,0.160,34",
 ].join("\n");
-export const sourceHash = "a".repeat(64);
+export const sourceHash = createHash("sha256").update(sampleCsv).digest("hex");
 
 export function analyzePayload(accepted = false) {
   return {
