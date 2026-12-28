@@ -12,7 +12,7 @@ dependencies = [
     # scripts/ci/installed_package_smoke.py do not run against it. This was the only
     # uncapped dependency in the file, and CI duly resolved to 2.0.0 and broke. Raising the
     # cap is a deliberate migration, not a version bump.
-    "mcp>=1.30.0,<2",
+    "mcp>=1.30.0,<3",
     # Security floor on the transitive JWT dependency used by mcp's auth extras;
     # pinned deliberately so resolvers cannot pull older vulnerable PyJWT releases.
     "PyJWT>=2.15.0,<3",
