@@ -13,14 +13,15 @@ import type {
   WorkflowEvent,
 } from "./types";
 
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 25_000;
+const AGENT_REQUEST_TIMEOUT_MS = 130_000;
 
 /**
  * A stream has no single response to time out, so it is bounded by IDLE time instead: the
  * clock resets on every chunk. Before this, `analyzeStream` called bare `fetch` with no
  * timeout at all, so a hung stream hung forever and the Cancel button was the only way out.
- * Generous relative to the 20s request timeout because a long analysis legitimately goes
- * quiet between stages.
+ * Generous relative to the 20s backend timeout because a long analysis legitimately goes
+ * quiet between stages; agent runs get headroom over the 120s backend agent budget.
  */
 const STREAM_IDLE_TIMEOUT_MS = 45_000;
 
@@ -123,7 +124,7 @@ export class DataForgeClient {
     return this.requestJson<AnalyzeResponse>(
       `/api/analyze${params}`,
       { method: "POST", body: formData },
-      REQUEST_TIMEOUT_MS,
+      repairMode === "agent" ? AGENT_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
       signal,
     );
   }
@@ -149,6 +150,9 @@ export class DataForgeClient {
       formData.append("allow_entity_consensus", "true");
     }
 
+    const idleTimeoutMs =
+      repairMode === "agent" ? AGENT_REQUEST_TIMEOUT_MS : STREAM_IDLE_TIMEOUT_MS;
+
     // An idle-bounded controller wraps the caller's signal, so the stream is cancellable by
     // the user AND cannot hang forever. Previously this was a bare `fetch`.
     const idle = new AbortController();
@@ -159,7 +163,7 @@ export class DataForgeClient {
       idleTimer = window.setTimeout(() => {
         idleTimedOut = true;
         idle.abort();
-      }, STREAM_IDLE_TIMEOUT_MS);
+      }, idleTimeoutMs);
     };
     const forwardAbort = () => idle.abort();
     options.signal?.addEventListener("abort", forwardAbort);
@@ -169,7 +173,7 @@ export class DataForgeClient {
       if (idleTimedOut && !(options.signal?.aborted ?? false)) {
         throw new ApiProblemError(
           timeoutProblem(
-            `The workflow stream went quiet for more than ${Math.round(STREAM_IDLE_TIMEOUT_MS / 1000)} seconds. Nothing was applied.`,
+            `The workflow stream went quiet for more than ${Math.round(idleTimeoutMs / 1000)} seconds. Nothing was applied.`,
           ),
         );
       }
@@ -200,7 +204,7 @@ export class DataForgeClient {
       const response = await fetchWithTimeout(
         backendPath(this.backendUrl, `/api/analyze/stream${params}`),
         { method: "POST", body: formData },
-        STREAM_IDLE_TIMEOUT_MS,
+        idleTimeoutMs,
         idle.signal,
       );
       if (!response.ok) {

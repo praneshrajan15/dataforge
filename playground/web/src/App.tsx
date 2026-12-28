@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Application root.
  *
  * Owns all run state and the hand-rolled History router, and nothing else: every page,
@@ -299,9 +299,9 @@ function App() {
     }
   }
 
-  async function chooseSample(sampleName: string, goToRun = true) {
+  async function chooseSample(sampleName: string, goToRun = true): Promise<boolean> {
     if (!sampleName || busy) {
-      return;
+      return false;
     }
     try {
       const file = await client.sample(sampleName);
@@ -309,9 +309,11 @@ function App() {
         fileInputRef.current.value = "";
       }
       await adoptFile(file, "sample", sampleName, goToRun);
+      return true;
     } catch (error) {
       setDatasetState("error");
       setProblem(problemFromUnknown(error));
+      return false;
     }
   }
 
@@ -356,12 +358,14 @@ function App() {
       return;
     }
     void (async () => {
-      await chooseSample(shared.sample as string, false);
-      // Applied after the dataset, because adopting one clears the accepted set.
-      if (shared.constraints !== undefined) {
-        setAcceptedConstraintIds(shared.constraints);
+      const loaded = await chooseSample(shared.sample as string, false);
+      if (loaded) {
+        // Applied after the dataset, because adopting one clears the accepted set.
+        if (shared.constraints !== undefined) {
+          setAcceptedConstraintIds(shared.constraints);
+        }
+        setPendingSharedRun(shared.constraints ?? []);
       }
-      setPendingSharedRun(shared.constraints ?? []);
       setUrlSyncEnabled(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, on first readiness.
@@ -633,6 +637,7 @@ function App() {
             {unknownPath === null && route.id === "receipt" ? (
               <ReceiptPage
                 analysis={latestAnalysis}
+                sourceFile={dataset?.file ?? null}
                 evidenceText={evidenceText}
                 copyState={copyState}
                 selectedEvidence={selectedEvidence}

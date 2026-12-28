@@ -2,9 +2,10 @@
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 import psycopg
@@ -82,12 +83,64 @@ def create(identity: Identity, dsn: str) -> FastAPI:
     Principal = Annotated[Actor, Depends(auth)]  # noqa: N806
     humans = ("Report.Admin", "Report.Steward", "Report.Editor", "Report.Observer")
 
+    from queue import Empty, Full, LifoQueue
+
+    max_attempts = max(1, int(os.getenv("REPORT_TASK_MAX_ATTEMPTS", "5")))
+    pool_max = max(1, int(os.getenv("REPORT_DB_POOL_SIZE", "8")))
+    idle_conns: LifoQueue[Any] = LifoQueue(maxsize=pool_max)
+
+    @contextmanager
+    def pooled_connection(*, connect_timeout: int = 5, row_factory: Any = None) -> Iterator:
+        conn = None
+        if row_factory is dict_row:
+            try:
+                candidate = idle_conns.get_nowait()
+                if not candidate.closed and not candidate.broken:
+                    conn = candidate
+                else:
+                    candidate.close()
+            except Empty:
+                conn = None
+        if conn is None:
+            conn = psycopg.connect(dsn, connect_timeout=connect_timeout, row_factory=row_factory)
+        discard = False
+        try:
+            with conn.transaction():
+                yield conn
+        except Exception:
+            discard = True
+            raise
+        finally:
+            if row_factory is not dict_row or discard or conn.closed or conn.broken:
+                conn.close()
+            else:
+                try:
+                    idle_conns.put_nowait(conn)
+                except Full:
+                    conn.close()
+
+    def _canonical_progress(progress: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not progress:
+            return None
+        normalized = dict(progress)
+        raw_until = normalized.get("valid_until")
+        if isinstance(raw_until, str):
+            with suppress(ValueError):
+                normalized["valid_until"] = datetime.fromisoformat(
+                    raw_until.replace("Z", "+00:00")
+                ).astimezone(UTC)
+        return normalized
+
     @app.middleware("http")
     async def headers(request, call_next):
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip()
+        if request.url.scheme == "https" or forwarded_proto == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
             "connect-src 'self' https://login.microsoftonline.com; frame-src 'self' https://login.microsoftonline.com"
@@ -98,7 +151,7 @@ def create(identity: Identity, dsn: str) -> FastAPI:
     def db_for(actor: Actor, *, ready: bool = True) -> Iterator:
         # Serialize pause and revocation with job transitions for this organization.
         try:
-            with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as db:
+            with pooled_connection(connect_timeout=5, row_factory=dict_row) as db:
                 db.execute("SET LOCAL statement_timeout = '5s'")
                 if not ready and "Report.Admin" in actor.roles:
                     db.execute(
@@ -134,7 +187,7 @@ def create(identity: Identity, dsn: str) -> FastAPI:
     @app.get("/readyz")
     def ready():
         try:
-            with psycopg.connect(dsn, connect_timeout=3) as db:
+            with pooled_connection(connect_timeout=3) as db:
                 db.execute("SET LOCAL statement_timeout='2s'")
                 db.execute("SELECT tenant,scope,request,progress FROM coordination.task LIMIT 0")
                 db.execute("SELECT automatic,cadence FROM coordination.binding LIMIT 0")
@@ -160,8 +213,9 @@ def create(identity: Identity, dsn: str) -> FastAPI:
     @app.get("/api/status")
     def status(actor: Principal):
         actor.require(*humans)
-        with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as db:
+        with pooled_connection(connect_timeout=5, row_factory=dict_row) as db:
             db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            db.execute("SET LOCAL statement_timeout = '5s'")
             org = db.execute(
                 "SELECT paused FROM coordination.org WHERE tenant=%s", (actor.tenant,)
             ).fetchone()
@@ -289,11 +343,21 @@ def create(identity: Identity, dsn: str) -> FastAPI:
                 (scheduled, actor.tenant, scope),
             ).rowcount:
                 event(db, actor, "scheduled", scope, scheduled)
+            poison = db.execute(
+                """UPDATE coordination.task SET result='unresolved', finished=clock_timestamp()
+                WHERE tenant=%s AND scope=%s AND result IS NULL
+                AND deadline IS NOT NULL AND deadline<=clock_timestamp()
+                AND attempts>=%s RETURNING request""",
+                (actor.tenant, scope, max_attempts),
+            ).fetchall()
+            for dead in poison:
+                event(db, actor, "max_attempts_exceeded", scope, dead["request"])
             request = db.execute(
                 """SELECT request FROM coordination.task WHERE tenant=%s AND scope=%s
-                AND result IS NULL AND (deadline IS NULL OR deadline<=clock_timestamp())
+                AND result IS NULL AND attempts<%s
+                AND (deadline IS NULL OR deadline<=clock_timestamp())
                 ORDER BY queued,request LIMIT 1 FOR UPDATE SKIP LOCKED""",
-                (actor.tenant, scope),
+                (actor.tenant, scope, max_attempts),
             ).fetchone()
             if not request:
                 return None
@@ -358,7 +422,7 @@ def create(identity: Identity, dsn: str) -> FastAPI:
                     if (
                         detail
                         and previous
-                        and previous["progress"] == detail
+                        and _canonical_progress(previous["progress"]) == _canonical_progress(detail)
                         and previous["result"] == item.result
                     ):
                         action = "verified_again"

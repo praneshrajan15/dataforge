@@ -122,4 +122,19 @@ describe("data identity", () => {
     expect(result.ok).toBe(false);
     expect(result.failures.map((f) => f.name)).toContain("data_identity");
   });
+
+  it("returns a failed signature check on malformed Ed25519 public key", async () => {
+    const valid = file.vectors["valid-deterministic-applied"].document;
+    const payload = btoa(JSON.stringify(valid));
+    const envelope = {
+      payloadType: PAYLOAD_TYPE,
+      payload,
+      signatures: [{ sig: btoa("x".repeat(64)) }],
+    };
+    const result = await verifyAttestation(envelope, {
+      publicKeyRaw: new Uint8Array([1, 2, 3]),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.failures.map((f) => f.name)).toContain("signature");
+  });
 });

@@ -910,13 +910,21 @@ export async function verifyDsseSignature(
     return { check: check("signature", false, "envelope carries no signatures"), statement: null };
   }
 
-  const key = await crypto.subtle.importKey(
-    "raw",
-    publicKeyRaw as BufferSource,
-    { name: "Ed25519" },
-    false,
-    ["verify"],
-  );
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey(
+      "raw",
+      publicKeyRaw as BufferSource,
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+  } catch {
+    return {
+      check: check("signature", false, "invalid Ed25519 public key or WebCrypto unavailable"),
+      statement: null,
+    };
+  }
   const preauth = pae(PAYLOAD_TYPE, body);
 
   for (const entry of signatures) {

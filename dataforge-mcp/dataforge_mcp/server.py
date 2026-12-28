@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -245,6 +245,49 @@ def create_server(
     return mcp
 
 
+def _is_loopback_host(host: str) -> bool:
+    """Return True only for loopback bind addresses."""
+    return host.strip().lower() in {"127.0.0.1", "localhost", "::1"}
+
+
+def _wrap_http_bearer_auth(server: Any, token: str) -> None:
+    """Require Authorization: Bearer <token> on HTTP transport requests."""
+    import hmac
+
+    expected = f"Bearer {token}".encode()
+    app = getattr(server, "streamable_http_app", None)
+    if callable(app):
+        original_factory = app
+
+        def _authenticated_app() -> Any:
+            asgi_app = original_factory()
+
+            async def _middleware(scope: Any, receive: Any, send: Any) -> None:
+                if scope.get("type") == "http":
+                    headers = dict(scope.get("headers") or ())
+                    auth = headers.get(b"authorization", b"")
+                    if not hmac.compare_digest(auth, expected):
+                        await send(
+                            {
+                                "type": "http.response.start",
+                                "status": 401,
+                                "headers": [(b"content-type", b"application/json")],
+                            }
+                        )
+                        await send(
+                            {
+                                "type": "http.response.body",
+                                "body": b'{"error":"unauthorized"}',
+                            }
+                        )
+                        return
+                await asgi_app(scope, receive, send)
+
+            return _middleware
+
+        server.streamable_http_app = _authenticated_app
+
+
 def serve(
     *,
     transport: TransportLiteral = "stdio",
@@ -255,9 +298,23 @@ def serve(
     approval_root: Path | None = None,
     invoice_authorization: Path | None = None,
     invoice_report_authorization: Path | None = None,
+    allow_non_loopback_http: bool = False,
 ) -> None:
     """Run the DataForge MCP server."""
+    import logging
+    import os
+
     configure_mcp_security(enable_apply=enable_apply, allowed_roots=allowed_roots)
+    if transport == "streamable-http":
+        http_token = os.environ.get("DATAFORGE_MCP_HTTP_TOKEN", "").strip()
+        if not _is_loopback_host(host) and (not allow_non_loopback_http or not http_token):
+            raise ValueError(
+                "Refusing non-loopback streamable-http bind without "
+                "--allow-non-loopback-http and DATAFORGE_MCP_HTTP_TOKEN."
+            )
+        logging.getLogger(__name__).warning(
+            "streamable-http MCP transport is unqualified per docs/operator/support.json."
+        )
     if invoice_authorization is not None and (
         approval_root is None or enable_apply or transport != "stdio" or not allowed_roots
     ):
@@ -277,6 +334,10 @@ def serve(
         invoice_authorization=invoice_authorization,
         invoice_report_authorization=invoice_report_authorization,
     )
+    if transport == "streamable-http":
+        http_token = os.environ.get("DATAFORGE_MCP_HTTP_TOKEN", "").strip()
+        if http_token:
+            _wrap_http_bearer_auth(server, http_token)
     server.run(transport=transport)
 
 
@@ -319,6 +380,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Enable invoice report verification using this operator-owned authorization file.",
     )
+    serve_parser.add_argument(
+        "--allow-non-loopback-http",
+        action="store_true",
+        help="Allow non-loopback streamable-http bind when DATAFORGE_MCP_HTTP_TOKEN is also set.",
+    )
     return parser
 
 
@@ -344,6 +410,7 @@ def main(argv: list[str] | None = None) -> None:
                 approval_root=args.approval_root,
                 invoice_authorization=args.invoice_authorization,
                 invoice_report_authorization=args.invoice_report_authorization,
+                allow_non_loopback_http=args.allow_non_loopback_http,
             )
         except ValueError as exc:
             parser.error(str(exc))

@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import tempfile
 import time
 import uuid
@@ -114,20 +115,41 @@ class _LimiterLike(Protocol):
     def limit(self, limit_value: str) -> Callable[[_CallableT], _CallableT]: ...
 
 
-class _FallbackStorage:
-    """Small in-memory windowed counter used when slowapi is unavailable."""
+_FALLBACK_MAX_KEYS = 4096
 
-    def __init__(self) -> None:
-        self._hits: dict[tuple[str, str], list[float]] = defaultdict(list)
+
+class _FallbackStorage:
+    """Bounded in-memory windowed counter used when slowapi is unavailable."""
+
+    def __init__(self, max_keys: int = _FALLBACK_MAX_KEYS) -> None:
+        self._hits: dict[tuple[str, str], list[float]] = {}
+        self._max_keys = max_keys
+        self._calls = 0
 
     def reset(self) -> None:
         """Clear all fallback counters."""
         self._hits.clear()
+        self._calls = 0
+
+    def _evict_expired(self, now: float, window_seconds: float) -> None:
+        stale_keys = [
+            existing_key
+            for existing_key, seen_list in self._hits.items()
+            if not any(now - seen < window_seconds for seen in seen_list)
+        ]
+        for stale_key in stale_keys:
+            del self._hits[stale_key]
 
     def allow(self, key: tuple[str, str], *, limit: int, window_seconds: float) -> bool:
         """Record a hit and return whether it fits inside the window."""
         now = time.monotonic()
-        hits = [seen for seen in self._hits[key] if now - seen < window_seconds]
+        self._calls += 1
+        if len(self._hits) >= self._max_keys or self._calls % 256 == 0:
+            self._evict_expired(now, window_seconds)
+        if key not in self._hits and len(self._hits) >= self._max_keys:
+            # Fail closed on extreme IP cardinality instead of growing unboundedly.
+            return False
+        hits = [seen for seen in self._hits.get(key, ()) if now - seen < window_seconds]
         hits.append(now)
         self._hits[key] = hits
         return len(hits) <= limit
@@ -835,6 +857,35 @@ class WorkflowEvent(BaseModel):
     problem: dict[str, Any] | None = None
 
 
+_MAX_METRIC_ROUTES = 64
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+MAX_FORM_JSON_BYTES = 256 * 1024
+MAX_ACCEPTED_CONSTRAINT_IDS = 500
+
+
+def _safe_upload_name(raw_name: str | None) -> str:
+    """Return a safe single-segment CSV basename with no traversal or shell metacharacters."""
+    base = Path((raw_name or "").replace("\\", "/")).name
+    if base in {"", ".", ".."}:
+        return "upload.csv"
+    cleaned = _SAFE_FILENAME_RE.sub("_", base).strip("._")
+    if not cleaned:
+        return "upload.csv"
+    if not cleaned.lower().endswith(".csv"):
+        cleaned = f"{cleaned[:120]}.csv"
+    return cleaned[:128]
+
+
+def _metric_route_label(request: Request) -> str:
+    """Return the matched FastAPI route template rather than raw attacker-controlled path."""
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", None)
+    if isinstance(route_path, str) and route_path:
+        return route_path
+    return "UNMATCHED"
+
+
 class _RequestMetrics:
     """Tiny in-process request counters for free-tier health reporting."""
 
@@ -852,7 +903,10 @@ class _RequestMetrics:
         with self._lock:
             self._requests_total += 1
             self._latencies_ms.append(duration_ms)
-            self._routes[f"{method} {path}"] += 1
+            route_key = f"{method} {path}"
+            if route_key not in self._routes and len(self._routes) >= _MAX_METRIC_ROUTES:
+                route_key = f"{method} OTHER"
+            self._routes[route_key] += 1
             if 400 <= status_code < 500:
                 self._responses_4xx += 1
             elif status_code >= 500:
@@ -904,7 +958,8 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
-        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        raw_request_id = request.headers.get("x-request-id", "")
+        request_id = raw_request_id if _REQUEST_ID_RE.fullmatch(raw_request_id) else uuid.uuid4().hex
         request.state.dataforge_request_id = request_id
         started = time.perf_counter()
         try:
@@ -913,7 +968,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             duration_ms = (time.perf_counter() - started) * 1000
             request_metrics.record(
                 method=request.method,
-                path=request.url.path,
+                path=_metric_route_label(request),
                 status_code=500,
                 duration_ms=duration_ms,
             )
@@ -931,7 +986,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         duration_ms = (time.perf_counter() - started) * 1000
         request_metrics.record(
             method=request.method,
-            path=request.url.path,
+            path=_metric_route_label(request),
             status_code=response.status_code,
             duration_ms=duration_ms,
         )
@@ -948,6 +1003,10 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             },
         )
         return response
+
+
+class _BodyTooLargeError(Exception):
+    """Raised when a streamed request body exceeds SizeCapMiddleware's limit."""
 
 
 class SizeCapMiddleware(BaseHTTPMiddleware):
@@ -983,12 +1042,52 @@ class SizeCapMiddleware(BaseHTTPMiddleware):
                     error="invalid_content_length",
                     request_id=_request_id(request),
                 )
+            if length < 0:
+                return problem_response(
+                    status=400,
+                    type_="https://dataforge.local/problems/invalid_content_length",
+                    title="Invalid Content Length",
+                    detail="The Content-Length header must be non-negative.",
+                    instance=str(request.url.path),
+                    error="invalid_content_length",
+                    request_id=_request_id(request),
+                )
             if length > self.max_body_bytes:
                 logger.warning(
                     "Rejected request: Content-Length %d exceeds max body %d",
                     length,
                     self.max_body_bytes,
                 )
+                return problem_response(
+                    status=413,
+                    type_="https://dataforge.local/problems/file_too_large",
+                    title="File Too Large",
+                    detail="The uploaded request body exceeds the playground limit.",
+                    instance=str(request.url.path),
+                    error="file_too_large",
+                    max_bytes=self.max_file_bytes,
+                    request_id=_request_id(request),
+                )
+        # Enforce the byte ceiling on streamed/chunked bodies with no Content-Length too.
+        if request.method in {"POST", "PUT", "PATCH"}:
+            original_receive = request._receive
+            total_received = 0
+            limit = self.max_body_bytes
+
+            async def _bounded_receive() -> dict[str, Any]:
+                nonlocal total_received
+                message = await original_receive()
+                if message.get("type") == "http.request":
+                    body = message.get("body", b"")
+                    total_received += len(body)
+                    if total_received > limit:
+                        raise _BodyTooLargeError()
+                return cast(dict[str, Any], message)
+
+            request._receive = _bounded_receive
+            try:
+                return await call_next(request)
+            except _BodyTooLargeError:
                 return problem_response(
                     status=413,
                     type_="https://dataforge.local/problems/file_too_large",
@@ -1011,17 +1110,24 @@ class FallbackRateLimitMiddleware(BaseHTTPMiddleware):
         call_next: RequestResponseEndpoint,
     ) -> Response:
         """Apply a 10/minute in-memory fallback to mutating playground endpoints."""
+        rate_limit_spec: tuple[str, int] | None = None
         if request.method == "POST" and request.url.path in {
             "/api/analyze",
             "/api/analyze/stream",
             "/api/profile",
             "/api/repair",
+            "/api/verify-fixes",
         }:
+            rate_limit_spec = (request.url.path, 10)
+        elif request.method == "GET" and request.url.path.startswith("/api/verify-scenarios/"):
+            rate_limit_spec = ("/api/verify-scenarios/{name}", 30)
+        if rate_limit_spec is not None:
+            bucket, max_hits = rate_limit_spec
             storage = limiter._storage
-            key = (get_remote_address(request), request.url.path)
+            key = (get_remote_address(request), bucket)
             if isinstance(storage, _FallbackStorage) and not storage.allow(
                 key,
-                limit=10,
+                limit=max_hits,
                 window_seconds=60.0,
             ):
                 return problem_response(
@@ -1229,13 +1335,13 @@ def _upload_problem(
 
 def _validate_upload_file(file: UploadFile) -> None:
     """Reject clearly unsupported upload metadata before reading bytes."""
-    upload_name = Path(file.filename or "upload.csv").name
+    raw_name = Path((file.filename or "upload.csv").replace("\\", "/")).name
     content_type = (file.content_type or "").split(";", maxsplit=1)[0].strip().lower()
-    if not upload_name.lower().endswith(".csv") and content_type not in ACCEPTED_UPLOAD_TYPES:
+    if not raw_name.lower().endswith(".csv") or content_type not in ACCEPTED_UPLOAD_TYPES:
         raise _upload_problem(
             status_code=415,
             error="unsupported_file_type",
-            message="Upload a CSV file with a .csv extension or text/csv content type.",
+            message="Upload a CSV file with a .csv extension and text/csv content type.",
             accepted_types=sorted(ACCEPTED_UPLOAD_TYPES - {""}),
         )
 
@@ -1269,6 +1375,12 @@ def _csv_to_df(data: bytes) -> pd.DataFrame:
             keep_default_na=False,
             na_filter=False,
         )
+    except UnicodeDecodeError as exc:
+        raise _upload_problem(
+            status_code=400,
+            error="invalid_encoding",
+            message="CSV must be valid UTF-8 text.",
+        ) from exc
     except EmptyDataError as exc:
         raise _upload_problem(
             status_code=400,
@@ -1718,6 +1830,12 @@ def _parse_external_fixes(raw: str | None) -> list[ExternalFix]:
             message="Provide at least one proposed fix as a JSON array of "
             "{row, column, new_value, expected_old_value?} objects.",
         )
+    if len(raw.encode("utf-8")) > MAX_FORM_JSON_BYTES:
+        raise _upload_problem(
+            status_code=413,
+            error="fixes_too_large",
+            message="fixes JSON payload exceeds the allowed size limit.",
+        )
     try:
         payload: Any = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -1759,15 +1877,20 @@ def _parse_external_fixes(raw: str | None) -> list[ExternalFix]:
             if has_where:
                 if not isinstance(raw_where, dict) or not raw_where:
                     raise ValueError("'where' must be a non-empty JSON object.")
-                where_dict = {str(k): str(v) for k, v in raw_where.items()}
+                if not all(isinstance(k, str) and isinstance(v, str) for k, v in raw_where.items()):
+                    raise ValueError("'where' keys and values must be strings.")
+                where_dict = dict(raw_where)
+            column = spec["column"]
+            new_value = spec["new_value"]
+            expected_old = spec.get("expected_old_value")
+            if not isinstance(column, str) or not isinstance(new_value, str):
+                raise ValueError("'column' and 'new_value' must be strings.")
+            if expected_old is not None and not isinstance(expected_old, str):
+                raise ValueError("'expected_old_value' must be a string or null.")
             fix_kwargs: dict[str, Any] = {
-                "column": str(spec["column"]),
-                "new_value": str(spec["new_value"]),
-                "expected_old_value": (
-                    None
-                    if spec.get("expected_old_value") is None
-                    else str(spec["expected_old_value"])
-                ),
+                "column": column,
+                "new_value": new_value,
+                "expected_old_value": expected_old,
             }
             if has_row:
                 row = spec["row"]
@@ -1795,6 +1918,12 @@ def _parse_accepted_constraint_ids(raw: str | None) -> list[str]:
     """Parse the JSON form field for accepted inferred constraints."""
     if raw is None or not raw.strip():
         return []
+    if len(raw.encode("utf-8")) > MAX_FORM_JSON_BYTES:
+        raise _upload_problem(
+            status_code=413,
+            error="accepted_constraint_ids_too_large",
+            message="accepted_constraint_ids JSON payload exceeds the allowed size limit.",
+        )
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -1810,6 +1939,12 @@ def _parse_accepted_constraint_ids(raw: str | None) -> list[str]:
             message="accepted_constraint_ids must be a JSON array of candidate ids.",
         )
 
+    if len(payload) > MAX_ACCEPTED_CONSTRAINT_IDS:
+        raise _upload_problem(
+            status_code=400,
+            error="too_many_accepted_constraint_ids",
+            message=f"At most {MAX_ACCEPTED_CONSTRAINT_IDS} constraint ids may be submitted.",
+        )
     accepted: list[str] = []
     seen: set[str] = set()
     for candidate_id in payload:
@@ -1909,7 +2044,8 @@ def _risk_summary(
 
 def _apply_handoff(source_name: str, receipt: RepairReceiptView) -> ApplyHandoff:
     """Build a local CLI handoff without enabling hosted mutation."""
-    source_ref = f"path/to/{source_name}"
+    safe_name = _safe_upload_name(source_name)
+    source_ref = shlex.quote(f"path/to/{safe_name}")
     dry_run_command = f"dataforge repair {source_ref} --dry-run"
     apply_command = f"dataforge repair {source_ref} --apply"
     if receipt.accepted_constraint_ids:
@@ -1923,7 +2059,7 @@ def _apply_handoff(source_name: str, receipt: RepairReceiptView) -> ApplyHandoff
             f"dataforge repair {source_ref} --constraints constraints.json "
             "--trust-mined-constraints --apply"
         )
-    txn_ref = receipt.txn_id or "<txn-id>"
+    txn_ref = shlex.quote(receipt.txn_id) if receipt.txn_id else "<txn-id>"
     return ApplyHandoff(
         source_name=source_name,
         dry_run_command=dry_run_command,
@@ -1941,7 +2077,8 @@ def _verify_apply_handoff(
     source_name: str, receipt: RepairReceiptView, *, confirm_escalations: bool
 ) -> ApplyHandoff:
     """Build the local ``verify-apply`` CLI handoff for externally-proposed fixes."""
-    source_ref = f"path/to/{source_name}"
+    safe_name = _safe_upload_name(source_name)
+    source_ref = shlex.quote(f"path/to/{safe_name}")
     constraints = " --constraints constraints.json" if receipt.accepted_constraint_ids else ""
     dry_run_command = (
         f"dataforge verify-apply {source_ref} --fixes fixes.json{constraints} --dry-run"
@@ -1949,7 +2086,7 @@ def _verify_apply_handoff(
     apply_command = f"dataforge verify-apply {source_ref} --fixes fixes.json{constraints} --apply"
     if confirm_escalations:
         apply_command += " --confirm-escalations"
-    txn_ref = receipt.txn_id or "<txn-id>"
+    txn_ref = shlex.quote(receipt.txn_id) if receipt.txn_id else "<txn-id>"
     return ApplyHandoff(
         source_name=source_name,
         dry_run_command=dry_run_command,
@@ -2238,12 +2375,13 @@ def _verify_fixes_upload(
         constraints_payload = dump_constraint_review_artifact(constraints_artifact).encode("utf-8")
         constraints_sha256 = hashlib.sha256(constraints_payload).hexdigest()
 
+        resolved_schema = _declared_schema_for_sample(declared_schema) if declared_schema else None
         result = verify_and_apply(
             VerifyAndApplyRequest(
                 source_path=upload_path,
                 fixes=fixes,
                 mode="dry_run",
-                schema=_declared_schema_for_sample(declared_schema) if declared_schema else None,
+                schema=resolved_schema,
                 constraints=constraints_artifact,
                 constraints_artifact_sha256=constraints_sha256,
                 proposer=proposer,
@@ -2266,7 +2404,7 @@ def _verify_fixes_upload(
         ),
         proposer=proposer,
         proposed_count=len(fixes),
-        authoritative_schema=bool(declared_schema),
+        authoritative_schema=resolved_schema is not None,
         would_apply=_fix_views(result.fixes),
         exact_batch=_exact_csv_batch(fixes, result.fixes, source_bytes, source_sha256),
         receipt=receipt,
@@ -2857,7 +2995,7 @@ async def analyze(
     mode = _normalize_repair_mode(repair_mode)
 
     source_bytes = await _read_upload(file)
-    upload_name = Path(file.filename or "upload.csv").name
+    upload_name = _safe_upload_name(file.filename)
     logger.info(
         "Analyze request: filename=%s bytes=%d advanced=%s mode=%s",
         upload_name,
@@ -2907,7 +3045,7 @@ async def analyze_stream(
     advanced_requested = request.query_params.get("advanced", "false").lower() == "true"
     mode = _normalize_repair_mode(repair_mode)
     source_bytes = await _read_upload(file)
-    upload_name = Path(file.filename or "upload.csv").name
+    upload_name = _safe_upload_name(file.filename)
     accepted_ids = _parse_accepted_constraint_ids(accepted_constraint_ids)
     run_id = uuid.uuid4().hex
     timeout_seconds = AGENT_REQUEST_TIMEOUT_SECONDS if mode == "agent" else REQUEST_TIMEOUT_SECONDS
@@ -3033,7 +3171,7 @@ async def verify_fixes(
     rejected with honest reasons, and the receipt re-verifies as a certificate.
     """
     source_bytes = await _read_upload(file)
-    upload_name = Path(file.filename or "upload.csv").name
+    upload_name = _safe_upload_name(file.filename)
     external_fixes = _parse_external_fixes(fixes)
     accepted_ids = _parse_accepted_constraint_ids(accepted_constraint_ids)
     clean_proposer = (proposer or "external-agent").strip()[:120] or "external-agent"
@@ -3074,7 +3212,8 @@ async def verify_fixes(
 
 
 @app.get("/api/verify-scenarios/{name}", response_model=VerifyScenarioView)
-async def get_verify_scenario(name: str) -> VerifyScenarioView:
+@limiter.limit("30/minute")
+async def get_verify_scenario(request: Request, name: str) -> VerifyScenarioView:
     """Return a curated 'untrusted agent' batch for a bundled sample.
 
     The batch pairs a realistic mix of correct / corrupting / stale / invalid
@@ -3093,7 +3232,7 @@ async def profile(request: Request, file: UploadFile) -> ProfileResponse:
     _require_advanced_mode(advanced_requested)
 
     source_bytes = await _read_upload(file)
-    upload_name = Path(file.filename or "upload.csv").name
+    upload_name = _safe_upload_name(file.filename)
     logger.info(
         "Profile request: filename=%s bytes=%d advanced=%s",
         upload_name,
@@ -3131,7 +3270,7 @@ async def repair(request: Request, file: UploadFile) -> RepairResponse:
     _require_advanced_mode(advanced_requested)
 
     source_bytes = await _read_upload(file)
-    upload_name = Path(file.filename or "upload.csv").name
+    upload_name = _safe_upload_name(file.filename)
     logger.info(
         "Repair request: filename=%s bytes=%d advanced=%s",
         upload_name,
@@ -3198,6 +3337,7 @@ DOCS_PREFIX = "/docs"
 # the bytes, or they silently stop existing.
 _BASELINE_SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }
@@ -3224,6 +3364,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         for header, value in _BASELINE_SECURITY_HEADERS.items():
             response.headers.setdefault(header, value)
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip()
+        if request.url.scheme == "https" or forwarded_proto == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
         # The CSP is scoped to documents. Applying it to JSON would add bytes to every API
         # response for no security gain, since a JSON body is not a script host.
         if response.headers.get("content-type", "").startswith("text/html"):
@@ -3266,8 +3411,7 @@ if (DOCS_DIST / "index.html").is_file():
     docs_csp = docs_csp.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
     app.mount(DOCS_PREFIX, StaticFiles(directory=DOCS_DIST, html=True), name="public-docs")
 
-if docs_csp or (WEB_DIST.is_dir() and WEB_INDEX.is_file()):
-    app.add_middleware(SecurityHeadersMiddleware, docs_csp=docs_csp)
+app.add_middleware(SecurityHeadersMiddleware, docs_csp=docs_csp)
 
 if WEB_DIST.is_dir() and WEB_INDEX.is_file():
 

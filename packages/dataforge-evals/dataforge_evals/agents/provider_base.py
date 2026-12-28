@@ -178,19 +178,52 @@ class ChatProviderAgent(ABC):
                         f"request timed out after {self._http_timeout_s:.1f} seconds",
                         provider=self.provider,
                     ) from exc
+                except httpx.RequestError as exc:
+                    raise ProviderError(
+                        f"request transport failed: {type(exc).__name__}",
+                        provider=self.provider,
+                    ) from exc
                 if response.status_code != 429:
-                    response.raise_for_status()
-                    return dict(response.json())
+                    if response.status_code >= 400:
+                        raise ProviderError(
+                            f"provider returned HTTP {response.status_code}",
+                            provider=self.provider,
+                        )
+                    try:
+                        parsed = response.json()
+                    except ValueError as exc:
+                        raise ProviderError(
+                            "provider returned invalid JSON response",
+                            provider=self.provider,
+                        ) from exc
+                    if not isinstance(parsed, dict):
+                        raise ProviderError(
+                            "provider returned non-object JSON response",
+                            provider=self.provider,
+                        )
+                    return dict(parsed)
                 if attempt == self._max_retries - 1:
-                    response.raise_for_status()
+                    raise ProviderError(
+                        f"provider returned HTTP 429 after {self._max_retries} attempts",
+                        provider=self.provider,
+                    )
+                retry_after_raw = response.headers.get("Retry-After", "").strip()
+                wait_seconds = delay
+                if retry_after_raw:
+                    try:
+                        parsed_wait = float(retry_after_raw)
+                        if 0.0 <= parsed_wait <= 60.0:
+                            wait_seconds = max(wait_seconds, parsed_wait)
+                    except ValueError:
+                        pass
                 logger.warning(
                     "HTTP 429 from %s - waiting %.0f seconds for quota reset (attempt %d/%d)",
                     self.provider,
-                    delay,
+                    wait_seconds,
                     attempt + 1,
                     self._max_retries,
                 )
-                time.sleep(delay)
+                time.sleep(wait_seconds)
                 delay *= 2
         raise ProviderError(
             f"request exhausted {self._max_retries} retries",

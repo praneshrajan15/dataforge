@@ -10,6 +10,7 @@ import { ClipboardCopy, Download, Link2 } from "lucide-react";
 
 export function ReceiptPage({
   analysis,
+  sourceFile,
   evidenceText,
   copyState,
   selectedEvidence,
@@ -25,6 +26,7 @@ export function ReceiptPage({
   onNavigate,
 }: {
   analysis: AnalyzeResponse | null;
+  sourceFile?: File | null;
   evidenceText: string;
   copyState: "idle" | "copied" | "failed";
   selectedEvidence: SelectedEvidence | null;
@@ -68,7 +70,7 @@ export function ReceiptPage({
             </button>
           ) : null}
         </div>
-        <ReceiptLens analysis={analysis} onSelect={onSelect} />
+        <ReceiptLens analysis={analysis} sourceFile={sourceFile} onSelect={onSelect} />
         <RawEvidenceLens analysis={analysis} evidenceText={evidenceText} />
         {copyState === "failed" && evidenceText ? <CopyFallback evidenceText={evidenceText} /> : null}
         {!analysis ? <EmptyPagePrompt title="Run analysis to unlock receipt" onNavigate={onNavigate} /> : null}

@@ -28,12 +28,18 @@ class TransactionRevertError(Exception):
     """Raised when a transaction cannot be safely reverted."""
 
 
-def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> RepairTransaction:
+def revert_transaction(
+    txn_id: str,
+    *,
+    search_root: Path | None = None,
+    log_path: Path | None = None,
+) -> RepairTransaction:
     """Revert a previously applied transaction by restoring its source snapshot.
 
     Args:
         txn_id: Canonical transaction identifier.
         search_root: Optional root directory used to locate the transaction log.
+        log_path: Optional already-resolved transaction log path (avoids TOCTOU re-lookup).
 
     Returns:
         The replayed transaction state after appending the revert event.
@@ -42,8 +48,10 @@ def revert_transaction(txn_id: str, *, search_root: Path | None = None) -> Repai
         TransactionRevertError: If the transaction is not revertible or hash checks fail.
     """
     with repair_stage_span("revert"):
-        log_path = find_transaction_log(txn_id, search_root=search_root)
-        audit_report = verify_transaction_log(txn_id, log_path=log_path)
+        resolved_log = (
+            log_path if log_path is not None else find_transaction_log(txn_id, search_root=search_root)
+        )
+        audit_report = verify_transaction_log(txn_id, log_path=resolved_log)
         # LEGACY_UNVERIFIED is admitted deliberately, and the reason is that revert is a
         # RECOVERY operation rather than a mutation that needs a premise. Refusing a v1 log
         # here would not withhold a write; it would strand a user with a modified file and

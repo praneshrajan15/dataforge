@@ -1,5 +1,5 @@
 /** The trust surface: verdict, portable certificate, held-for-review, and proof asymmetry. */
-import { verifyStatement } from "../attestation/verify";
+import { verifyAttestation, verifyStatement } from "../attestation/verify";
 import { EvidenceNote, VerificationStrengthBadge } from "../components/primitives";
 import { motionSprings, panelVariants } from "../motion";
 import { PROOF_ATTRIBUTION_ASYMMETRY, formatLabel, heldItemKey, humanizeReviewReason, parseUnsatCore, shortHash, strengthOf } from "../observatory";
@@ -8,7 +8,7 @@ import type { AttestationVerificationView, CandidateRepair, CausalCluster, Certi
 import { failureKey } from "../ui/helpers";
 import { AlertTriangle, BadgeCheck, CheckCircle2, Download, MinusCircle, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export function TrustVerdictPanel({ verdict, stale = false }: { verdict: TrustVerdict; stale?: boolean }) {
   if (verdict.level === "pending") {
@@ -153,21 +153,52 @@ export function CertificatePanel({
 export function AttestationPanel({
   attestation,
   sourceSha256,
+  sourceFile,
   sourceName,
   onDownloadAttestation,
 }: {
   attestation: AttestationVerificationView;
   sourceSha256: string;
+  sourceFile?: File | null;
   sourceName: string;
   onDownloadAttestation: () => void;
 }) {
   // Run the independent TypeScript implementation of SPEC_repair_attestation.md right in
-  // the browser against the in-toto v1 Statement and the local source digest, rather than
-  // trusting the server's `attestation.ok` boolean.
-  const browserResult = useMemo(
+  // the browser via async WebCrypto verifyAttestation against local File bytes when
+  // available, falling back to synchronous statement verification only against the
+  // server-reported digest (disclosed explicitly so self-consistency is not mistaken for
+  // independent local file binding).
+  const syncResult = useMemo(
     () => verifyStatement(attestation.statement, { dataSha256: sourceSha256 }),
     [attestation.statement, sourceSha256],
   );
+  const [asyncResult, setAsyncResult] = useState<ReturnType<typeof verifyStatement> | null>(null);
+  useEffect(() => {
+    if (!sourceFile) {
+      setAsyncResult(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const bytes = new Uint8Array(await sourceFile.arrayBuffer());
+        const verified = await verifyAttestation(attestation.statement, { dataBytes: bytes });
+        if (!cancelled) {
+          setAsyncResult(verified);
+        }
+      } catch {
+        if (!cancelled) {
+          setAsyncResult(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [attestation.statement, sourceFile]);
+
+  const localBytesChecked = asyncResult !== null;
+  const browserResult = asyncResult ?? syncResult;
   const serverAgreed = browserResult.ok === attestation.ok;
   const overallOk = browserResult.ok && serverAgreed;
   const executed = browserResult.checks.filter((entry) => !entry.skipped);
@@ -181,11 +212,12 @@ export function AttestationPanel({
       ? "Server and browser attestation verifiers disagreed"
       : `Browser verified ${executedPassed}/${executed.length} normative checks`;
 
+  const modeLabel = localBytesChecked ? "client-verified" : "server-digest only";
   const chipLabel = !overallOk
     ? "review"
     : skippedCount > 0
-      ? `client-verified · ${skippedCount} skipped`
-      : "client-verified";
+      ? `${modeLabel} · ${skippedCount} skipped`
+      : modeLabel;
 
   const filename = `dataforge-attestation-${shortHash(sourceSha256)}.intoto.json`;
 

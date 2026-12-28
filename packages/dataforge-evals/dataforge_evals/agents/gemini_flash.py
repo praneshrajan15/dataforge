@@ -55,15 +55,27 @@ class GeminiFlashAgent(ChatProviderAgent):
 
     @property
     def endpoint(self) -> str:
-        """Return the Gemini generateContent endpoint with embedded API key."""
+        """Return the Gemini generateContent endpoint without embedding secrets in the URL."""
+        import re
+        from urllib.parse import quote
+
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", self._model):
+            raise ProviderError(
+                f"invalid Gemini model identifier: {self._model!r}",
+                provider=self.provider,
+            )
+        encoded_model = quote(self._model, safe="")
         return (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self._model}:generateContent?key={self._api_key}"
+            f"{encoded_model}:generateContent"
         )
 
     def headers(self) -> dict[str, str]:
-        """Return Gemini HTTP headers (API key is in the URL, not a header)."""
-        return {"Content-Type": "application/json"}
+        """Return Gemini HTTP headers with the API key sent out of the URL."""
+        return {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._api_key,
+        }
 
     def quota_units(self, *, calls: int, prompt_tokens: int, completion_tokens: int) -> float:
         """Gemini quota: fraction of daily request allocation.
