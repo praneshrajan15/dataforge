@@ -1,7 +1,7 @@
 name: Report recovery
 on:
   push:
-    branches: [codex/report-recovery, codex/session-8-business-understanding, main]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

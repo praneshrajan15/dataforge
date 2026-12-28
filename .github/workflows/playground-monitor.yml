@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: "*/15 * * * *"
 
+permissions:
+  contents: read
+
 concurrency:
   group: playground-monitor
   cancel-in-progress: true
@@ -12,21 +15,93 @@ concurrency:
 jobs:
   monitor:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install monitor dependencies
-        run: python -m pip install -e . httpx
+        run: python -m pip install --no-cache-dir -e . "httpx>=0.27,<1"
 
-      - name: Run Playground monitor
+      - name: Run Playground monitor without webhook secret
+        id: check
         env:
-          PLAYGROUND_ALERT_WEBHOOK_URL: ${{ github.event_name == 'schedule' && secrets.PLAYGROUND_ALERT_WEBHOOK_URL || '' }}
           DATAFORGE_EXPECTED_BUILD_SHA: ${{ github.sha }}
-        run: python scripts/playground/monitor_playground.py --json
+        run: |
+          set +e
+          python scripts/playground/monitor_playground.py --json > monitor-report.json
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat monitor-report.json
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: playground-monitor-report
+          path: monitor-report.json
+          if-no-files-found: error
+
+  alert:
+    needs: monitor
+    if: github.event_name == 'schedule' && needs.monitor.outputs.ok != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: playground-monitor-report
+          path: .
+
+      - name: Send failure alert using stdlib only
+        env:
+          PLAYGROUND_ALERT_WEBHOOK_URL: ${{ secrets.PLAYGROUND_ALERT_WEBHOOK_URL }}
+        run: |
+          python -I - <<'PY'
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          webhook = os.environ.get("PLAYGROUND_ALERT_WEBHOOK_URL", "").strip()
+          if not webhook:
+              raise SystemExit(1)
+          parsed = urllib.parse.urlsplit(webhook)
+          if parsed.scheme != "https":
+              raise SystemExit("Alert webhook must use HTTPS")
+          report = json.loads(Path("monitor-report.json").read_text(encoding="utf-8"))
+          payload = {
+              "ok": bool(report.get("ok")),
+              "frontend_url": report.get("frontend_url", ""),
+              "backend_url": report.get("backend_url", ""),
+              "failed_checks": [c.get("name") for c in report.get("checks", []) if not c.get("ok")],
+          }
+          req = urllib.request.Request(
+              webhook,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=10) as resp:
+              resp.read()
+          raise SystemExit(1)
+          PY

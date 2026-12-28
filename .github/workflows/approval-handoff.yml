@@ -1,8 +1,6 @@
 name: Approval handoff and native comparison
 
 on:
-  push:
-    branches: ["codex/dataforge-write-safety"]
   pull_request:
     branches: [main]
     paths:
@@ -24,11 +22,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -60,7 +60,7 @@ jobs:
           curl -fsS "$DATAFORGE_HANDOFF_API/api/health" > /dev/null
           npx playwright test e2e/playground.spec.ts --project chromium --project mobile --workers 1 \
             -g 'guardrail (downloads|verifies)'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: approval-handoff-browser
@@ -68,11 +68,13 @@ jobs:
           if-no-files-found: ignore
 
   comparison:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Compare published DataForge with native SQL
@@ -80,7 +82,7 @@ jobs:
           python -m pip install 'dataforge_07==0.1.1' 'duckdb==1.5.5'
           python -I scripts/ci/measure_batch_review.py --repeats 5 \
             --output artifacts/batch-review-comparison.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: batch-review-comparison

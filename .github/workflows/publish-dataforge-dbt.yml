@@ -9,58 +9,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dataforge-dbt-pypi
+  cancel-in-progress: false
+
 jobs:
-  publish:
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Refuse prerelease versions on PyPI
-        run: |
-          python - <<'PY'
-          import tomllib
-          from pathlib import Path
-
-          version = tomllib.loads(Path("packages/dataforge-dbt/pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-          if any(marker in version for marker in ("a", "b", "rc", ".dev")):
-              raise SystemExit(f"Refusing to publish prerelease version {version!r} to PyPI.")
-          PY
-
-      - name: Build package
-        run: |
-          python -m pip install --upgrade pip build
-          python -m build packages/dataforge-dbt --sdist --wheel --outdir packages/dataforge-dbt/dist
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: packages/dataforge-dbt/dist
-
-  pypi-smoke:
-    needs: publish
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Fresh install from PyPI
-        run: |
-          python -m venv .registry-dbt
-          .registry-dbt/bin/python -I scripts/ci/registry_approval_smoke.py \
-            pypi dataforge-07-dbt --by-name --wait-for-index --output-dir registry-evidence
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dataforge-07-dbt-pypi-smoke
-          path: registry-evidence/
+  release:
+    uses: ./.github/workflows/_publish-package.yml
+    with:
+      package_dir: packages/dataforge-dbt
+      package_name: dataforge_07_dbt
+      dist_name: dataforge-07-dbt
+      tag_prefix: dataforge-dbt-v
+      target: pypi
+      smoke_mode: registry_approval_smoke

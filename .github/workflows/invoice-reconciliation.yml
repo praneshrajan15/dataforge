@@ -1,9 +1,8 @@
 name: Invoice reconciliation
 
 on:
-  push:
-    branches: ["codex/invoice-reconciliation"]
   pull_request:
+    branches: [main]
     paths:
       - "dataforge/invoice_reconciliation.py"
       - "dataforge/invoice_proof.py"
@@ -29,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-2022]
         python: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
@@ -39,10 +38,10 @@ jobs:
       OMP_NUM_THREADS: "1"
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Install the candidate core and MCP distributions
@@ -62,7 +61,7 @@ jobs:
         run: >-
           python tests/integration/invoice_close_pilot.py --measure --pairs 6
           --output invoice-close.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: reconciliation-${{ matrix.os }}-${{ matrix.python }}

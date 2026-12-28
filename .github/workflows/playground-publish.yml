@@ -23,6 +23,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.revision == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: playground-prod
     permissions:
       contents: read
       id-token: write

@@ -2,7 +2,7 @@ name: Installed safety qualification
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/session-8-business-understanding]
+    branches: [main]
 permissions:
   contents: read
 jobs:
