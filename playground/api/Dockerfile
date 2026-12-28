@@ -71,7 +71,6 @@ RUN pip install --no-cache-dir -r /build/requirements.txt
 COPY pyproject.toml /build/dataforge_src/pyproject.toml
 COPY README.md /build/dataforge_src/README.md
 COPY dataforge/ /build/dataforge_src/dataforge/
-COPY constitutions/ /build/dataforge_src/constitutions/
 RUN pip install --no-cache-dir /build/dataforge_src && pip check
 
 # ============================================================
@@ -85,9 +84,6 @@ RUN useradd -m -u 1000 user
 # Copy installed Python packages from builder
 COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
 COPY --from=builder /usr/local/bin /usr/local/bin
-
-# Copy constitutions to the site-packages-relative path SafetyFilter expects.
-COPY --from=builder /build/dataforge_src/constitutions /usr/local/lib/python3.12/site-packages/constitutions
 
 # Copy application code
 COPY playground/api/app.py /home/user/app/app.py
@@ -113,7 +109,8 @@ EXPOSE 7860
 # Environment
 ENV PORT=7860
 ENV DATAFORGE_PLAYGROUND_DEV=0
+ENV FORWARDED_ALLOW_IPS=127.0.0.1
 
 # Start uvicorn with single worker (slowapi in-memory limiter contract)
-# and honor PORT for the host's runtime assignment.
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1 --timeout-keep-alive 5"]
+# and honor PORT and proxy headers (trusted proxy IPs configured via FORWARDED_ALLOW_IPS).
+CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1 --timeout-keep-alive 5 --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1}"]

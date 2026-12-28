@@ -33,7 +33,7 @@ help:
 	@echo "  sft-preflight Validate SFT JSONL/config before launching Kaggle"
 	@echo "  coverage      Run tests with coverage using pyproject.toml policy"
 	@echo "  coverage-gate Run tests and FAIL under the 82% coverage floor"
-	@echo "  mutation-gate Run the 32 auto-apply mutants and FAIL if any survives"
+	@echo "  mutation-gate Run auto-apply safety mutants and FAIL if any survives"
 	@echo "  bench         Run pytest-benchmark suites"
 	@echo "  bench-free    Run the real-world benchmark scripts and regenerate reports"
 	@echo "  mutation      Run mutmut on dataforge/ (target: >=85%)"
@@ -50,7 +50,7 @@ setup-all:
 
 lint:
 	$(PYTHON) -m ruff check dataforge tests scripts/bench scripts/ci scripts/perf scripts/playground scripts/data scripts/model scripts/preflight scripts/remote scripts/publish_model.py scripts/measure_payload_split.py scripts/measure_trust_ledger.py playground/api/app.py
-	$(PYTHON) -m ruff format --check dataforge tests scripts/bench scripts/ci scripts/perf scripts/playground scripts/data scripts/model scripts/preflight scripts/remote scripts/publish_model.py scripts/measure_payload_split.py playground/api/app.py
+	$(PYTHON) -m ruff format --check dataforge tests scripts/bench scripts/ci scripts/perf scripts/playground scripts/data scripts/model scripts/preflight scripts/remote scripts/publish_model.py scripts/measure_payload_split.py scripts/measure_trust_ledger.py playground/api/app.py
 	$(PYTHON) scripts/ci/generate_domain_vocabulary.py --check
 	$(PYTHON) scripts/ci/generate_attestation_vectors.py --check
 	$(PYTHON) scripts/ci/generate_attestation_schema.py --check
@@ -154,7 +154,7 @@ coverage-gate:
 # would stay green until someone re-ran this by hand.
 #
 # Note this is NOT the `mutation` target below: that one runs mutmut over all of dataforge/
-# as an exploratory metric. This runs 26 hand-written mutants that each target a specific
+# as an exploratory metric. This runs hand-written mutants that each target a specific
 # safety guard and name the test that must notice.
 mutation-gate:
 	$(PYTHON) scripts/ci/mutate_autoapply_guards.py

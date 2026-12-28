@@ -213,6 +213,12 @@ pre-registration.
   verifiers disagreed"*. Recorded rather than widened: admitting the value raises a separate question
   — whether `verdicts_accepting` should then reject it — and that is a design decision this
   measurement did not ask.
+  - **Resolved 2026-12-27:** Widened `independent_verification` to
+    `{"agreed", "disagreed", "not_run"}` across the Python reference verifier, JSON Schema,
+    TypeScript verifier, clean-room Java 17 (`armD/Verify.java`), and `SPEC_repair_attestation.md`,
+    with `verdicts_accepting` failing closed on applied runs when `independent_verification` is
+    `"disagreed"` (exercised by `reject-independent-verification-disagreed`). Historical results in
+    `eval/results/specification_sufficiency.json` remain untouched.
 - **Numbers in `specs/` are still policed by `spec_correspondence.py`, not `claim_coverage.py`.**
   `spec_correspondence.py` binds the check names and the vocabularies, while `claim_coverage.py`'s
   corpus excludes `specs/`, `docs/STRATEGY.md` and `THREAT_MODEL.md` because widening it moves a

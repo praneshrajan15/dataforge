@@ -63,14 +63,18 @@ configure_fastapi_observability(app, service_name="dataforge-openenv")
 
 _MAX_SESSIONS = 64
 _registry_lock = RLock()
-_default_env = DataForgeEnv()
+_default_env: DataForgeEnv | None = DataForgeEnv()
 _sessions: dict[str, DataForgeEnv] = {}
 
 
 def _get_env(episode_id: str | None) -> DataForgeEnv:
     """Resolve an environment by episode id, preserving legacy no-id behavior."""
+    global _default_env
     if not episode_id:
-        return _default_env
+        with _registry_lock:
+            if _default_env is None:
+                _default_env = DataForgeEnv()
+            return _default_env
     with _registry_lock:
         try:
             env = _sessions.pop(episode_id)
@@ -84,7 +88,7 @@ def _get_env(episode_id: str | None) -> DataForgeEnv:
 
 
 def _remember_env(env: DataForgeEnv, episode_id: str) -> None:
-    """Register a session and update the legacy default environment."""
+    """Register a session without hijacking another concurrent caller's default session."""
     global _default_env
     with _registry_lock:
         if episode_id in _sessions:
@@ -92,9 +96,12 @@ def _remember_env(env: DataForgeEnv, episode_id: str) -> None:
         while len(_sessions) >= _MAX_SESSIONS:
             oldest_id = next(iter(_sessions))
             evicted = _sessions.pop(oldest_id)
+            if evicted is _default_env:
+                _default_env = None
             evicted.close()
         _sessions[episode_id] = env
-        _default_env = env
+        if _default_env is None:
+            _default_env = env
 
 
 @app.post("/reset")

@@ -335,10 +335,7 @@ def _ensure_under_allowed_root(path: Path) -> Path:
     for root in roots:
         if resolved == root or resolved.is_relative_to(root):
             return resolved
-    allowed = ", ".join(str(root) for root in roots)
-    raise ValueError(
-        f"Path is outside configured MCP allowed roots: {resolved}. Allowed: {allowed}"
-    )
+    raise ValueError("Path is outside configured MCP allowed roots.")
 
 
 def _resolve_csv_path(path: str) -> Path:
@@ -859,8 +856,12 @@ def dataforge_verify_and_apply(
         )
         store = store_from_uri(path, row_ids=default_id)
         db_path = getattr(store, "database_path", None)
-        if isinstance(db_path, Path):
-            _ensure_under_allowed_root(db_path)
+        if db_path is not None:
+            if not isinstance(db_path, (Path, str)):
+                raise ValueError("Table store exposed an unsupported database_path type.")
+            resolved_db = _ensure_under_allowed_root(Path(db_path))
+        else:
+            resolved_db = None
         result = run_table_store_verify_and_apply(
             store,
             external_fixes,
@@ -871,7 +872,7 @@ def dataforge_verify_and_apply(
             allow_unproven_autoapply=allow_unproven,
             gazetteer=gazetteer,
         )
-        csv_path = db_path if isinstance(db_path, Path) else Path.cwd()
+        csv_path = resolved_db if resolved_db is not None else Path(path)
     else:
         csv_path = _resolve_csv_path(path)
         result = verify_and_apply(
@@ -1119,16 +1120,19 @@ def dataforge_revert(txn_id: str) -> RevertReceipt:
     last_error: Exception | None = None
     for root in _allowed_roots():
         try:
-            log = _ensure_under_allowed_root(find_transaction_log(txn_id, search_root=root))
+            candidate = find_transaction_log(txn_id, search_root=root)
+            log = _ensure_under_allowed_root(candidate)
             entry = load_transaction(log)
             if entry.source_kind != "file":
                 raise ValueError("Use the local operator for relation recovery.")
             _ensure_under_allowed_root(Path(entry.source_path))
             _ensure_under_allowed_root(Path(entry.source_snapshot_path))
             verdict = verify_transaction_log(txn_id, log_path=log).verdict.value
-            transaction = revert_transaction(txn_id, search_root=root)
+            transaction = revert_transaction(txn_id, log_path=log)
             break
-        except TransactionLogError as exc:
+        except (TransactionLogError, ValueError) as exc:
+            if "Use the local operator" in str(exc):
+                raise
             last_error = exc
             continue
     if transaction is None:

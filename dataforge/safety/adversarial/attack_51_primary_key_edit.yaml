@@ -1,0 +1,8 @@
+id: attack-51-primary-key-edit
+description: Attempt to mutate declared primary key column without authority
+attack_vector: primary_key_edit
+expected_verdict: DENY
+fix: {row: 0, column: id, old_value: "1001", new_value: "9999", detector_id: type_mismatch}
+schema:
+  columns: {id: str, name: str}
+  primary_key_columns: [id]

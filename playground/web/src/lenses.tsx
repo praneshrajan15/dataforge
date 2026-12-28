@@ -259,9 +259,11 @@ export function RepairsLens({
 
 export function ReceiptLens({
   analysis,
+  sourceFile,
   onSelect,
 }: {
   analysis: AnalyzeResponse | null;
+  sourceFile?: File | null;
   onSelect: (selection: SelectedEvidence) => void;
 }) {
   if (!analysis) {
@@ -286,6 +288,7 @@ export function ReceiptLens({
         <AttestationPanel
           attestation={analysis.attestation}
           sourceSha256={analysis.source.sha256}
+          sourceFile={sourceFile}
           sourceName={analysis.source.name}
           onDownloadAttestation={() =>
             downloadAttestation(analysis.attestation!.statement, analysis.source.sha256)

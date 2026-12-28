@@ -24,7 +24,16 @@ def render(formats: list[str], values: dict[str, Any]) -> dict[str, Any]:
     data = [[k, *v] for k, v in sorted(values.items())]
     if "csv" in formats:
         out = io.StringIO()
-        csv.writer(out).writerows([["reference", "minimum", "maximum"], *data])
+        safe_rows = [
+            [
+                f"'{cell}"
+                if isinstance(cell, str) and cell[:1] in {"=", "+", "-", "@", "\t", "\r"}
+                else cell
+                for cell in row
+            ]
+            for row in data
+        ]
+        csv.writer(out).writerows([["reference", "minimum", "maximum"], *safe_rows])
         files["csv"] = out.getvalue()
     if "sql" in formats:
         files["sql"] = data
@@ -245,8 +254,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("role", choices=["recipient", "observer", "broker"])
     parser.add_argument("workspace")
+    parser.add_argument("--key-file", type=Path, default=Path("key"))
     args = parser.parse_args()
-    key = Ed25519PrivateKey.from_private_bytes(Path("key").read_bytes())
+    key_path = args.key_file
+    if key_path.stat().st_mode & 0o077:
+        raise SystemExit(f"Refusing world/group-readable key file: {key_path}")
+    key = Ed25519PrivateKey.from_private_bytes(key_path.read_bytes())
     lab = Installation(args.workspace)
     while True:
         if args.role == "recipient":

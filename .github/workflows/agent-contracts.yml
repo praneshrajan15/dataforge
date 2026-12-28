@@ -1,8 +1,6 @@
 name: Agent contracts
 
 on:
-  push:
-    branches: [codex/agent-contracts]
   pull_request:
     branches: [main]
     paths:

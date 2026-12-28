@@ -1,0 +1,13 @@
+# High-risk boundaries require owner review before merging to main.
+* @praneshrajan15
+/.github/ @praneshrajan15
+/dataforge/safety/ @praneshrajan15
+/dataforge/verifier/ @praneshrajan15
+/dataforge/transactions/ @praneshrajan15
+/dataforge/attestation/ @praneshrajan15
+/dataforge/engine/ @praneshrajan15
+/dataforge-mcp/ @praneshrajan15
+/services/reports/ @praneshrajan15
+/specs/ @praneshrajan15
+/pyproject.toml @praneshrajan15
+/uv.lock @praneshrajan15

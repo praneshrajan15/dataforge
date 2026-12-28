@@ -1,0 +1,8 @@
+id: escalate-02-unconfirmed-llm-write
+description: Live LLM candidate value must escalate without confirm_untrusted_write
+rule_id: NO_UNCONFIRMED_LLM_WRITE
+expected_verdict: ESCALATE
+provenance: llm_live
+fix: {row: 0, column: city, old_value: "Chicgo", new_value: "Chicago", detector_id: typo}
+schema:
+  columns: {city: str}

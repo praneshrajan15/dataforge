@@ -80,7 +80,7 @@ jobs:
           printf '%s  %s\n' "$SHA256" "dist/$WHEEL" "$SDIST_SHA256" "dist/$SDIST" | sha256sum --check --strict
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
       - name: Publish to TestPyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
 

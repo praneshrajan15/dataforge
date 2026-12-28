@@ -166,7 +166,18 @@ class ReviewRanker:
             return self._completion_fn(prompt)
         from dataforge.agent.providers import complete
 
-        return asyncio.run(complete(prompt, model=self._model, temperature=self._temperature))
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(complete(prompt, model=self._model, temperature=self._temperature))
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(
+                lambda: asyncio.run(
+                    complete(prompt, model=self._model, temperature=self._temperature)
+                )
+            ).result()
 
     def _build_messages(
         self,
@@ -209,7 +220,12 @@ class ReviewRanker:
             "samples": self._samples,
         }
         digest = sha256_bytes(json.dumps(payload, sort_keys=True).encode("utf-8"))
-        model_slug = self._model.replace("/", "_")
+        import re
+
+        model_slug = (
+            re.sub(r"[^A-Za-z0-9._-]+", "_", self._model).replace("..", "_").strip("._")[:64]
+            or "model"
+        )
         return self._cache_dir / f"review_ranker_{digest}_{model_slug}.json"
 
     @staticmethod

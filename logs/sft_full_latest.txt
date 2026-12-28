@@ -1,3 +1,0 @@
-pid=12468
-out=C:\Users\Pranesh\OneDrive\Music\OpenEnv RL\data_quality_env\logs\sft_full_20260513_121101.out.log
-err=C:\Users\Pranesh\OneDrive\Music\OpenEnv RL\data_quality_env\logs\sft_full_20260513_121101.err.log

@@ -1,7 +1,7 @@
 name: Playground container
 on:
   push:
-    branches: [main, codex/session-8-business-understanding]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_call:

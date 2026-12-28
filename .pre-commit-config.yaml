@@ -37,4 +37,10 @@ repos:
         types: [python]
         require_serial: true
         # Mirrors pyproject's mypy exclude: these trees are not type-checked at all.
-        exclude: '^(training|playground|\.hf-space-repo|\.hf-space-stage|\.hf-space-stage-plan)/'
+        exclude: '^(archive|playground|\.hf-space-repo|\.hf-space-stage|\.hf-space-stage-plan)/'
+      - id: check-workflows
+        name: workflow security and pin check
+        entry: python scripts/ci/check_workflows.py
+        language: system
+        files: '^\.github/workflows/.*\.ya?ml$'
+        pass_filenames: false

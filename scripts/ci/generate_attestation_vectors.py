@@ -489,6 +489,15 @@ def build_vectors() -> dict[str, dict[str, Any]]:
         expect_failures=["verdicts_accepting"],
     )
 
+    disagreed_verdict = _base_predicate()
+    disagreed_verdict["verdicts"]["independent_verification"] = "disagreed"
+    add(
+        "reject-independent-verification-disagreed",
+        _statement(disagreed_verdict),
+        expect_ok=False,
+        expect_failures=["verdicts_accepting"],
+    )
+
     # Signed vectors. The signature check is verified only when a key is supplied, so the
     # unsigned-report path is a vector too.
     key = Ed25519PrivateKey.from_private_bytes(TEST_SEED)

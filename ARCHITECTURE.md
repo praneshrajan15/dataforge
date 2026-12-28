@@ -284,7 +284,7 @@ Optional extras and scoped dependencies:
 - `eval`: plotting libraries for evaluation summaries.
 - `playground`: FastAPI, Uvicorn, multipart upload, and rate limiting.
 - `openenv`: OpenEnv protocol dependency.
-- `dataforge-mcp/`: source directory for the separate planned
+- `dataforge-mcp/`: source directory for the separate
   `dataforge_07_mcp` PyPI distribution with MCP dependencies.
 - `playground-model/`: Gradio and model-demo dependencies only.
 
@@ -307,9 +307,9 @@ visualisation layer adds **none**.
 
 ## Release Boundaries
 
-- `dataforge_07` is the final PyPI/TestPyPI core CLI/library distribution. It is
-  not published yet; release tags should be created only after local gates and
-  PyPI trusted-publisher configuration are verified. It intentionally keeps the
+- `dataforge_07` is the published PyPI/TestPyPI core CLI/library distribution
+  (`0.1.6` recorded in `docs/evidence/pypi/publish_report.json`); release tags
+  should be created only after local gates and PyPI trusted-publisher checks pass. It intentionally keeps the
   `dataforge` Python import namespace and CLI for the 0.1 line. The legacy
   `data_quality_env` package was DELETED on 2026-08-27, having been frozen
   compatibility material for the original OpenEnv RL hackathon environment that
@@ -317,8 +317,9 @@ visualisation layer adds **none**.
   import `data_quality_env`, so the name cannot return through the wheel, and
   `tests/regression/test_env.py` asserts it is not importable from the source tree
   either.
-- `dataforge_07_mcp` is the planned nested standalone distribution for
-  `dataforge-mcp-v*` release tags after PyPI publication evidence is verified.
+- `dataforge_07_mcp` is the nested standalone distribution published via
+  `dataforge-mcp-v*` release tags (`0.1.2` recorded in
+  `docs/evidence/pypi/publish_report.json`; source version `0.1.4` awaiting tag release).
 - The release URL for the Playground is the Azure Container App's
   [Playground route](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/playground/).
 - SFT datasets and checkpoints are Hugging Face artifacts verified by

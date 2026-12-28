@@ -171,19 +171,10 @@ def reset_spend_meter() -> None:
 
 
 def _is_retryable(exc: BaseException) -> bool:
-    """Return whether a provider failure is worth retrying.
+    """Return whether a provider failure is worth retrying."""
+    from dataforge.agent._http_shared import is_retryable_http_error
 
-    The previous policy retried *every* ``HTTPStatusError`` -- including 400/401/404,
-    which will never succeed on retry and just triple the latency of a
-    misconfiguration -- while not retrying timeouts at all, even though a slow
-    reasoning deployment timing out mid-run was the documented failure mode that
-    killed earlier paid runs. This mirrors the bench clients' correct policy.
-    """
-    if isinstance(exc, httpx.TimeoutException):
-        return True
-    if isinstance(exc, httpx.HTTPStatusError):
-        return exc.response.status_code in {429, 500, 502, 503, 504}
-    return False
+    return is_retryable_http_error(exc, include_timeouts=True)
 
 
 # ── Provider dispatch ─────────────────────────────────────────────────────

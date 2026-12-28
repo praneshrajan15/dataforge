@@ -126,7 +126,7 @@ class TestAgentCli:
             AgentRepairRequest(source_path=csv_path, mode="dry_run", policy="deterministic")
         )
         assert result.held_fixes
-        assert result.held_fixes[0].review_reason == "failed_conformal_threshold"
+        assert result.held_fixes[0].review_reason == "floor_cannot_verify"
         receipt = result.to_receipt()
         assert receipt.suggested_fixes
-        assert receipt.suggested_fixes[0].review_reason == "failed_conformal_threshold"
+        assert receipt.suggested_fixes[0].review_reason == "floor_cannot_verify"

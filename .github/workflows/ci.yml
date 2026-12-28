@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, codex/session-8-business-understanding]
+    branches: [main]
   pull_request:
     branches: [main]
   schedule:
@@ -107,6 +107,7 @@ jobs:
               check python scripts/perf/measure_verifier_work.py --check ;;
             contracts)
               check python -I scripts/ci/check_workflows.py
+              check python scripts/ci/check_repo_hygiene.py
               check python scripts/ci/test_map_coverage.py --check
               check make gate-population
               check make claim-coverage

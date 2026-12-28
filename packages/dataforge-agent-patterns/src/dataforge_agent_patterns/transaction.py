@@ -83,9 +83,17 @@ class ReversibleTransaction:
         Raises:
             IndexError: If no transaction is available.
         """
-        undo = self._undo_stack.pop()
-        self._records.pop()
-        undo()
+        import threading
+
+        lock = getattr(self, "_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._lock = lock
+        with lock:
+            undo = self._undo_stack[-1]
+            undo()
+            self._undo_stack.pop()
+            self._records.pop()
 
     def rollback_all(self) -> None:
         """Rollback all transactions in reverse order."""

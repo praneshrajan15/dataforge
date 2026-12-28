@@ -1,6 +1,5 @@
 {
   "_comment": "Source-to-test mapping. Used by scripts/test_mapped.py.",
-  "_unmapped_full_suite_comment": "Modules with no specific test mapping. Editing one runs the FULL suite (see scripts/test_mapped.py fallback), so a gap costs speed, not correctness. Listed explicitly so a NEW module forces a decision rather than silently joining this list. Shrink it by adding real mappings; never by deleting a line.",
   "_unmapped_full_suite": [
     "dataforge/__main__.py",
     "dataforge/agent/backends/local.py",
@@ -96,342 +95,96 @@
     "dataforge/reports/series.py",
     "dataforge/reports/stage.py"
   ],
-  "dataforge/cli/investigate.py": {
+  "_unmapped_full_suite_comment": "Modules with no specific test mapping. Editing one runs the FULL suite (see scripts/test_mapped.py fallback), so a gap costs speed, not correctness. Listed explicitly so a NEW module forces a decision rather than silently joining this list. Shrink it by adding real mappings; never by deleting a line.",
+  "archive/training/DATASET_README.md": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_sft_trajectories.py",
+      "tests/unit/test_sft_release_verifier.py"
     ]
   },
-  "dataforge/evidence/coverage.py": {
+  "archive/training/MODEL_CARD_TEMPLATE.md": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_publish_model.py",
+      "tests/unit/test_sft_notebook_contract.py"
     ]
   },
-  "dataforge/evidence/broker.py": {
+  "archive/training/configs/grpo_05b.yaml": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_grpo_configs.py"
     ]
   },
-  "dataforge/evidence/chains.py": {
+  "archive/training/configs/grpo_15b.yaml": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_grpo_configs.py"
     ]
   },
-  "dataforge/evidence/forks.py": {
+  "archive/training/configs/model_family.yaml": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_model_family_manifest.py",
+      "tests/unit/test_model_family_verifier.py"
     ]
   },
-  "dataforge/evidence/routes.py": {
+  "archive/training/configs/sft_05b.yaml": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_sft_notebook_contract.py"
     ]
   },
-  "dataforge/evidence/inquiry.py": {
+  "archive/training/gigpo_advantage.py": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_model_family_manifest.py"
     ]
   },
-  "dataforge/evidence/streams.py": {
+  "archive/training/grpo_config.py": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_grpo_configs.py"
     ]
   },
-  "dataforge/evidence/strategy.py": {
+  "archive/training/grpo_contract.py": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_dataforge_grpo_reward.py",
+      "tests/unit/test_grpo_contract_parity.py"
     ]
   },
-  "dataforge/evidence/authority.py": {
+  "archive/training/grpo_readiness.py": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_grpo_readiness.py"
     ]
   },
-  "dataforge/evidence/decision.py": {
+  "archive/training/kaggle/grpo_kaggle.ipynb": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_grpo_notebook_contract.py"
     ]
   },
-  "dataforge/evidence/discovery.py": {
+  "archive/training/kaggle/sft_warmup_kaggle.ipynb": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_sft_notebook_contract.py"
     ]
   },
-  "dataforge/evidence/documents.py": {
+  "archive/training/rewards/dataforge_reward.py": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
+      "tests/unit/test_dataforge_grpo_reward.py",
+      "tests/unit/test_grpo_contract_parity.py"
     ]
   },
-  "dataforge/evidence/effect.py": {
+  "dataforge-mcp/dataforge_mcp/server.py": {
     "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
-    ]
-  },
-  "dataforge/evidence/requests.py": {
-    "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
-    ]
-  },
-  "dataforge/evidence/receiver.py": {
-    "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
-    ]
-  },
-  "dataforge/evidence/history.py": {
-    "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
-    ]
-  },
-  "dataforge/cli/evidence.py": {
-    "direct_tests": [
-      "tests/unit/test_dispatch_evidence.py"
-    ]
-  },
-  "dataforge/approved_batch.py": {
-    "direct_tests": [
-      "tests/integration/test_approved_batch.py",
-      "tests/unit/test_dispatch_evidence.py",
-      "tests/integration/test_invoice_reconciliation.py",
-      "tests/integration/test_invoice_proof.py"
-    ]
-  },
-  "dataforge/cli/reconcile_csv.py": {
-    "direct_tests": [
-      "tests/integration/test_invoice_reconciliation.py",
-      "tests/integration/test_invoice_proof.py",
-      "tests/integration/test_write_surfaces_emit_proof.py"
-    ]
-  },
-  "dataforge/cli/verify_invoice_report.py": {
-    "direct_tests": [
-      "tests/integration/test_invoice_report.py",
-      "tests/integration/test_invoice_report_sqlite.py"
-    ]
-  },
-  "dataforge/invoice_reconciliation.py": {
-    "direct_tests": [
-      "tests/integration/test_invoice_reconciliation.py",
-      "tests/integration/test_invoice_proof.py",
-      "tests/integration/test_invoice_report.py"
-    ]
-  },
-  "dataforge/invoice_proof.py": {
-    "direct_tests": [
-      "tests/integration/test_invoice_proof.py"
-    ]
-  },
-  "dataforge/invoice_report.py": {
-    "direct_tests": [
-      "tests/integration/test_invoice_report.py",
-      "tests/integration/test_invoice_report_sqlite.py"
-    ]
-  },
-  "dataforge/stores/approved_duckdb.py": {
-    "direct_tests": [
-      "tests/integration/test_approved_batch.py"
-    ]
-  },
-  "dataforge/detectors/base.py": {
-    "direct_tests": [
-      "tests/unit/test_base.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/detectors/type_mismatch.py": {
-    "direct_tests": [
-      "tests/unit/test_type_mismatch.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/detectors/decimal_shift.py": {
-    "direct_tests": [
-      "tests/unit/test_decimal_shift.py",
-      "tests/unit/test_numeric_roles.py",
-      "tests/unit/test_evidence_blanks.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/detectors/fd_violation.py": {
-    "direct_tests": [
-      "tests/unit/test_fd_violation.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/detectors/__init__.py": {
-    "direct_tests": [
-      "tests/unit/test_base.py",
-      "tests/unit/test_cli_profile.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/domain/premise.py": {
-    "direct_tests": [
-      "tests/property/test_premise_round_trip.py",
-      "tests/unit/test_authority_enforcement_correspondence.py"
-    ],
-    "regression_tests": [
-      "tests/unit/test_attestation_vectors.py",
-      "tests/unit/test_attestation.py"
-    ]
-  },
-  "dataforge/schema_inference.py": {
-    "direct_tests": [
-      "tests/unit/test_schema_inference.py",
-      "tests/unit/test_cli_profile.py",
-      "tests/unit/test_cli_constraints.py",
-      "tests/unit/test_engine_repair.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/__init__.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_profile.py",
-      "tests/unit/test_cli_repair.py",
-      "tests/unit/test_cli_constraints.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/constraints.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_constraints.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/common.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_common.py",
-      "tests/unit/test_cli_profile.py",
-      "tests/unit/test_cli_repair.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/profile.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_profile.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/repair.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_repair.py",
-      "tests/integration/test_write_surfaces_emit_proof.py"
-    ],
-    "property_tests": [
-      "tests/property/test_revert_is_bytes_identical.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/revert.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_repair.py"
-    ],
-    "property_tests": [
-      "tests/property/test_revert_is_bytes_identical.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/engine/repair.py": {
-    "direct_tests": [
-      "tests/unit/test_engine_repair.py",
-      "tests/unit/test_cli_repair.py"
-    ],
-    "integration_tests": [
-      "tests/integration/test_playground_smoke.py",
       "dataforge-mcp/tests/test_tools.py"
     ],
-    "property_tests": [
-      "tests/property/test_revert_is_bytes_identical.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/engine/__init__.py": {
-    "direct_tests": [
-      "tests/unit/test_engine_repair.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/http/problem.py": {
     "integration_tests": [
-      "tests/integration/test_playground_smoke.py",
-      "tests/integration/test_openenv_spec.py"
+      "dataforge-mcp/tests/test_server_integration.py"
     ]
   },
-  "dataforge/observability.py": {
+  "dataforge-mcp/dataforge_mcp/tools.py": {
     "direct_tests": [
-      "tests/unit/test_engine_repair.py",
-      "tests/unit/test_observability.py"
+      "dataforge-mcp/tests/test_tools.py"
     ],
     "integration_tests": [
-      "tests/integration/test_playground_smoke.py",
-      "tests/integration/test_openenv_spec.py"
+      "dataforge-mcp/tests/test_server_integration.py"
     ]
   },
-  "dataforge/ui/profile_view.py": {
+  "dataforge/agent/_http_shared.py": {
     "direct_tests": [
-      "tests/unit/test_cli_profile.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/ui/outcome.py": {
-    "direct_tests": [
-      "tests/unit/test_outcome_render.py",
-      "tests/unit/test_cli_repair.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/schema_scaffold.py": {
-    "direct_tests": [
-      "tests/unit/test_schema_scaffold.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/schema.py": {
-    "direct_tests": [
-      "tests/unit/test_schema_scaffold.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/ui/repair_diff.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_repair.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
+      "tests/unit/test_providers.py"
     ]
   },
   "dataforge/agent/messages.py": {
@@ -449,250 +202,43 @@
       "tests/regression/test_env.py"
     ]
   },
-  "dataforge/repairers/blank_evidence.py": {
+  "dataforge/agent/scratchpad.py": {
     "direct_tests": [
-      "tests/unit/test_evidence_blanks.py"
-    ]
-  },
-  "dataforge/repairers/base.py": {
-    "direct_tests": [
-      "tests/unit/test_repairers.py"
+      "tests/unit/test_scratchpad.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
     ]
   },
-  "dataforge/repairers/__init__.py": {
+  "dataforge/agent/tool_actions.py": {
     "direct_tests": [
-      "tests/unit/test_repairers.py",
-      "tests/unit/test_cli_repair.py"
+      "tests/unit/test_tool_actions.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
     ]
   },
-  "dataforge/repairers/type_mismatch.py": {
+  "dataforge/approved_batch.py": {
     "direct_tests": [
-      "tests/unit/test_repairers.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
+      "tests/integration/test_approved_batch.py",
+      "tests/unit/test_dispatch_evidence.py",
+      "tests/integration/test_invoice_reconciliation.py",
+      "tests/integration/test_invoice_proof.py"
     ]
   },
-  "dataforge/repairers/decimal_shift.py": {
+  "dataforge/attestation/__init__.py": {
     "direct_tests": [
-      "tests/unit/test_repairers.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/repairers/fd_violation.py": {
-    "direct_tests": [
-      "tests/unit/test_repairers.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/fd_index.py": {
-    "direct_tests": [
-      "tests/unit/test_verifier_locality.py",
-      "tests/unit/test_fd_repair_attribution.py",
-      "tests/unit/test_repairers.py"
-    ],
-    "property_tests": [
-      "tests/property/test_verifier_equivalence.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/limits.py": {
-    "direct_tests": [
-      "tests/unit/test_input_limits.py",
-      "tests/unit/test_cli_repair.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/safety/cumulative.py": {
-    "direct_tests": [
-      "tests/unit/test_cumulative_budget.py",
-      "tests/unit/test_engine_repair.py",
-      "tests/integration/test_repair_pipeline.py"
-    ],
-    "benchmark_tests": [
-      "tests/benchmarks/bench_safety_filter.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/safety/disposition.py": {
-    "direct_tests": [
-      "tests/unit/test_batch_disposition.py",
-      "tests/unit/test_safety_filter.py",
-      "tests/unit/test_engine_repair.py",
-      "tests/integration/test_repair_pipeline.py",
-      "tests/integration/test_autoapply_decision_table.py"
-    ],
-    "benchmark_tests": [
-      "tests/benchmarks/bench_safety_filter.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/safety/filter.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_repair.py",
-      "tests/unit/test_safety_filter.py",
-      "tests/integration/test_repair_pipeline.py",
-      "tests/adversarial/test_constitution_robustness.py"
-    ],
-    "benchmark_tests": [
-      "tests/benchmarks/bench_safety_filter.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/safety/constitution.py": {
-    "direct_tests": [
-      "tests/unit/test_safety_constitution.py",
-      "tests/unit/test_safety_filter.py",
-      "tests/adversarial/test_constitution_robustness.py"
-    ],
-    "benchmark_tests": [
-      "tests/benchmarks/bench_safety_filter.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/verifier/gate.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_repair.py",
-      "tests/unit/test_smt_verifier.py",
-      "tests/integration/test_repair_pipeline.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/verifier/schema.py": {
-    "direct_tests": [
-      "tests/unit/test_base.py",
-      "tests/unit/test_cli_common.py",
-      "tests/unit/test_safety_filter.py",
-      "tests/unit/test_smt_verifier.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/verifier/smt.py": {
-    "direct_tests": [
-      "tests/unit/test_smt_verifier.py",
-      "tests/integration/test_repair_pipeline.py"
-    ],
-    "benchmark_tests": [
-      "tests/benchmarks/bench_smt.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/verifier/direct.py": {
-    "direct_tests": [
-      "tests/unit/test_direct_verifier.py",
-      "tests/unit/test_differential_verifier.py",
-      "tests/property/test_verifier_equivalence.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/verifier/differential.py": {
-    "direct_tests": [
-      "tests/unit/test_differential_verifier.py",
-      "tests/property/test_verifier_equivalence.py",
-      "tests/unit/test_certificate.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/verifier/result.py": {
-    "direct_tests": [
-      "tests/unit/test_smt_verifier.py",
-      "tests/unit/test_direct_verifier.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/verifier/explain.py": {
-    "direct_tests": [
-      "tests/unit/test_smt_verifier.py",
-      "tests/integration/test_repair_pipeline.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/transactions/txn.py": {
-    "direct_tests": [
-      "tests/unit/test_transactions.py"
-    ],
-    "property_tests": [
-      "tests/property/test_revert_is_bytes_identical.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/transactions/log.py": {
-    "direct_tests": [
-      "tests/unit/test_transactions.py",
-      "tests/unit/test_cli_repair.py"
-    ],
-    "property_tests": [
-      "tests/property/test_revert_is_bytes_identical.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/transactions/revert.py": {
-    "direct_tests": [
-      "tests/unit/test_transactions.py",
-      "tests/unit/test_cli_repair.py"
-    ],
-    "property_tests": [
-      "tests/property/test_revert_is_bytes_identical.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/datasets/registry.py": {
-    "direct_tests": [
-      "tests/unit/test_bench_real_world.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/datasets/real_world.py": {
-    "direct_tests": [
-      "tests/unit/test_bench_real_world.py",
-      "tests/unit/test_bench_runner.py"
+      "tests/unit/test_attestation_vectors.py",
+      "tests/unit/test_attestation_schema.py"
     ],
     "integration_tests": [
-      "tests/integration/test_bench_workflow.py"
+      "tests/integration/test_attestation_reaches_consumers.py"
+    ]
+  },
+  "dataforge/bench/__init__.py": {
+    "direct_tests": [
+      "tests/unit/test_bench_core.py",
+      "tests/unit/test_bench_runner.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
@@ -732,6 +278,14 @@
       "tests/regression/test_env.py"
     ]
   },
+  "dataforge/bench/report.py": {
+    "direct_tests": [
+      "tests/integration/test_bench_workflow.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
   "dataforge/bench/runner.py": {
     "direct_tests": [
       "tests/unit/test_bench_runner.py",
@@ -744,100 +298,9 @@
       "tests/regression/test_env.py"
     ]
   },
-  "dataforge/bench/report.py": {
+  "dataforge/causal/__init__.py": {
     "direct_tests": [
-      "tests/integration/test_bench_workflow.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "scripts/bench/refresh_benchmark_table.py": {
-    "direct_tests": [
-      "tests/unit/test_grpo_benchmark_refresh.py"
-    ]
-  },
-  "dataforge/bench/__init__.py": {
-    "direct_tests": [
-      "tests/unit/test_bench_core.py",
-      "tests/unit/test_bench_runner.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/cli/bench.py": {
-    "direct_tests": [
-      "tests/unit/test_cli_bench.py"
-    ],
-    "integration_tests": [
-      "tests/integration/test_bench_workflow.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/agent/tool_actions.py": {
-    "direct_tests": [
-      "tests/unit/test_tool_actions.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/agent/scratchpad.py": {
-    "direct_tests": [
-      "tests/unit/test_scratchpad.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/env/reward.py": {
-    "direct_tests": [
-      "tests/unit/test_reward.py",
-      "tests/unit/test_reward_design_parity.py"
-    ],
-    "property_tests": [
-      "tests/property/test_reward_bounds.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/env/observation.py": {
-    "direct_tests": [
-      "tests/unit/test_observation.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/env/environment.py": {
-    "direct_tests": [
-      "tests/unit/test_sql_query.py"
-    ],
-    "integration_tests": [
-      "tests/integration/test_openenv_spec.py"
-    ],
-    "property_tests": [
-      "tests/property/test_reward_bounds.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/env/server.py": {
-    "integration_tests": [
-      "tests/integration/test_openenv_spec.py"
-    ],
-    "regression_tests": [
-      "tests/regression/test_env.py"
-    ]
-  },
-  "dataforge/env/__init__.py": {
-    "direct_tests": [
-      "tests/integration/test_openenv_spec.py"
+      "tests/unit/test_causal_root_cause.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
@@ -867,17 +330,19 @@
       "tests/regression/test_env.py"
     ]
   },
-  "dataforge/causal/__init__.py": {
+  "dataforge/cli/__init__.py": {
     "direct_tests": [
-      "tests/unit/test_causal_root_cause.py"
+      "tests/unit/test_cli_profile.py",
+      "tests/unit/test_cli_repair.py",
+      "tests/unit/test_cli_constraints.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
     ]
   },
-  "scripts/data/collect_sft_trajectories.py": {
+  "dataforge/cli/bench.py": {
     "direct_tests": [
-      "tests/unit/test_sft_trajectories.py"
+      "tests/unit/test_cli_bench.py"
     ],
     "integration_tests": [
       "tests/integration/test_bench_workflow.py"
@@ -886,218 +351,18 @@
       "tests/regression/test_env.py"
     ]
   },
-  "scripts/data/validate_sft_readiness.py": {
+  "dataforge/cli/common.py": {
     "direct_tests": [
-      "tests/unit/test_sft_readiness.py"
-    ]
-  },
-  "scripts/data/audit_real_world_sources.py": {
-    "direct_tests": [
-      "tests/unit/test_real_world_source_audit.py"
-    ]
-  },
-  "scripts/model/verify_sft_release.py": {
-    "direct_tests": [
-      "tests/unit/test_sft_release_verifier.py"
-    ]
-  },
-  "scripts/model/verify_grpo_release.py": {
-    "direct_tests": [
-      "tests/unit/test_grpo_release_verifier.py"
-    ]
-  },
-  "scripts/model/grpo_readiness_report.py": {
-    "direct_tests": [
-      "tests/unit/test_grpo_readiness.py"
-    ]
-  },
-  "scripts/model/verify_gigpo_release.py": {
-    "direct_tests": [
-      "tests/unit/test_gigpo_release_verifier.py"
-    ]
-  },
-  "scripts/model/verify_model_family.py": {
-    "direct_tests": [
-      "tests/unit/test_model_family_verifier.py"
-    ]
-  },
-  "scripts/model/repair_hf_model_card_metadata.py": {
-    "direct_tests": [
-      "tests/unit/test_model_family_verifier.py"
-    ]
-  },
-  "scripts/model/publish_dataset_readme.py": {
-    "direct_tests": [
-      "tests/unit/test_sft_release_verifier.py"
-    ]
-  },
-  "scripts/publish_model.py": {
-    "direct_tests": [
-      "tests/unit/test_publish_model.py"
-    ]
-  },
-  "scripts/test_mapped.py": {
-    "direct_tests": [
-      "tests/unit/test_test_mapped.py"
-    ]
-  },
-  "archive/training/configs/sft_05b.yaml": {
-    "direct_tests": [
-      "tests/unit/test_sft_notebook_contract.py"
-    ]
-  },
-  "archive/training/configs/grpo_05b.yaml": {
-    "direct_tests": [
-      "tests/unit/test_grpo_configs.py"
-    ]
-  },
-  "archive/training/configs/grpo_15b.yaml": {
-    "direct_tests": [
-      "tests/unit/test_grpo_configs.py"
-    ]
-  },
-  "archive/training/configs/model_family.yaml": {
-    "direct_tests": [
-      "tests/unit/test_model_family_manifest.py",
-      "tests/unit/test_model_family_verifier.py"
-    ]
-  },
-  "archive/training/grpo_config.py": {
-    "direct_tests": [
-      "tests/unit/test_grpo_configs.py"
-    ]
-  },
-  "archive/training/grpo_contract.py": {
-    "direct_tests": [
-      "tests/unit/test_dataforge_grpo_reward.py",
-      "tests/unit/test_grpo_contract_parity.py"
-    ]
-  },
-  "archive/training/grpo_readiness.py": {
-    "direct_tests": [
-      "tests/unit/test_grpo_readiness.py"
-    ]
-  },
-  "dataforge/release/model_family.py": {
-    "direct_tests": [
-      "tests/unit/test_model_family_manifest.py",
-      "tests/unit/test_model_family_verifier.py",
-      "tests/unit/test_full_vision_gate.py"
-    ]
-  },
-  "archive/training/rewards/dataforge_reward.py": {
-    "direct_tests": [
-      "tests/unit/test_dataforge_grpo_reward.py",
-      "tests/unit/test_grpo_contract_parity.py"
-    ]
-  },
-  "archive/training/gigpo_advantage.py": {
-    "direct_tests": [
-      "tests/unit/test_model_family_manifest.py"
-    ]
-  },
-  "archive/training/kaggle/sft_warmup_kaggle.ipynb": {
-    "direct_tests": [
-      "tests/unit/test_sft_notebook_contract.py"
-    ]
-  },
-  "archive/training/kaggle/grpo_kaggle.ipynb": {
-    "direct_tests": [
-      "tests/unit/test_grpo_notebook_contract.py"
-    ]
-  },
-  "archive/training/MODEL_CARD_TEMPLATE.md": {
-    "direct_tests": [
-      "tests/unit/test_publish_model.py",
-      "tests/unit/test_sft_notebook_contract.py"
-    ]
-  },
-  "archive/training/DATASET_README.md": {
-    "direct_tests": [
-      "tests/unit/test_sft_trajectories.py",
-      "tests/unit/test_sft_release_verifier.py"
-    ]
-  },
-  "playground-model/app.py": {
-    "direct_tests": [
-      "tests/unit/test_model_space_contract.py"
-    ]
-  },
-  "playground-model/README.md": {
-    "direct_tests": [
-      "tests/unit/test_model_space_contract.py"
-    ]
-  },
-  "playground-model/requirements.txt": {
-    "direct_tests": [
-      "tests/unit/test_model_space_contract.py"
-    ]
-  },
-  "dataforge-mcp/dataforge_mcp/tools.py": {
-    "direct_tests": [
-      "dataforge-mcp/tests/test_tools.py"
+      "tests/unit/test_cli_common.py",
+      "tests/unit/test_cli_profile.py",
+      "tests/unit/test_cli_repair.py"
     ],
-    "integration_tests": [
-      "dataforge-mcp/tests/test_server_integration.py"
+    "regression_tests": [
+      "tests/regression/test_env.py"
     ]
   },
-  "dataforge-mcp/dataforge_mcp/server.py": {
+  "dataforge/cli/constraints.py": {
     "direct_tests": [
-      "dataforge-mcp/tests/test_tools.py"
-    ],
-    "integration_tests": [
-      "dataforge-mcp/tests/test_server_integration.py"
-    ]
-  },
-  "scripts/ci/openapi_contract.py": {
-    "direct_tests": [
-      "tests/integration/test_playground_smoke.py",
-      "tests/integration/test_openenv_spec.py"
-    ]
-  },
-  "scripts/ci/backend_gate.py": {
-    "direct_tests": [
-      "tests/integration/test_playground_smoke.py",
-      "dataforge-mcp/tests/test_tools.py"
-    ]
-  },
-  "dataforge/witness.py": {
-    "direct_tests": [
-      "tests/unit/test_entailment_witness.py"
-    ]
-  },
-  "dataforge/measure_on_my_table.py": {
-    "direct_tests": [
-      "tests/unit/test_measure_on_my_table.py"
-    ],
-    "integration_tests": [
-      "tests/integration/test_measure_on_my_table_cli.py"
-    ]
-  },
-  "dataforge/cli/measure.py": {
-    "direct_tests": [
-      "tests/unit/test_user_facing_numbers.py"
-    ],
-    "integration_tests": [
-      "tests/integration/test_measure_on_my_table_cli.py",
-      "tests/integration/test_surface_uniformity.py"
-    ]
-  },
-  "dataforge/attestation/__init__.py": {
-    "direct_tests": [
-      "tests/unit/test_attestation_vectors.py",
-      "tests/unit/test_attestation_schema.py"
-    ],
-    "integration_tests": [
-      "tests/integration/test_attestation_reaches_consumers.py"
-    ]
-  },
-  "dataforge/premise_quality.py": {
-    "direct_tests": [
-      "tests/unit/test_premise_quality.py"
-    ],
-    "integration_tests": [
-      "tests/unit/test_schema_inference.py",
       "tests/unit/test_cli_constraints.py"
     ],
     "regression_tests": [
@@ -1115,19 +380,31 @@
       "tests/integration/test_surface_uniformity.py"
     ]
   },
-  "dataforge/safety/conservation.py": {
+  "dataforge/cli/evidence.py": {
     "direct_tests": [
-      "tests/unit/test_conservation.py"
+      "tests/unit/test_dispatch_evidence.py"
     ]
   },
-  "dataforge/gazetteer.py": {
+  "dataforge/cli/investigate.py": {
     "direct_tests": [
-      "tests/unit/test_gazetteer.py"
+      "tests/unit/test_dispatch_evidence.py"
     ]
   },
-  "dataforge/triage_clusters.py": {
+  "dataforge/cli/measure.py": {
     "direct_tests": [
-      "tests/unit/test_triage_clusters.py"
+      "tests/unit/test_user_facing_numbers.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_measure_on_my_table_cli.py",
+      "tests/integration/test_surface_uniformity.py"
+    ]
+  },
+  "dataforge/cli/profile.py": {
+    "direct_tests": [
+      "tests/unit/test_cli_profile.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
     ]
   },
   "dataforge/cli/quickstart.py": {
@@ -1136,20 +413,20 @@
       "tests/integration/test_surface_uniformity.py"
     ]
   },
-  "dataforge/repairers/llm_corrector.py": {
+  "dataforge/cli/reconcile_csv.py": {
     "direct_tests": [
-      "tests/unit/test_corrector_structured.py",
-      "tests/unit/test_corrector_clue_delta.py"
+      "tests/integration/test_invoice_reconciliation.py",
+      "tests/integration/test_invoice_proof.py",
+      "tests/integration/test_write_surfaces_emit_proof.py"
     ]
   },
-  "dataforge/spend.py": {
+  "dataforge/cli/repair.py": {
     "direct_tests": [
-      "tests/unit/test_spend.py"
-    ]
-  },
-  "dataforge/sql_sandbox.py": {
-    "direct_tests": [
-      "tests/unit/test_sql_sandbox.py"
+      "tests/unit/test_cli_repair.py",
+      "tests/integration/test_write_surfaces_emit_proof.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
@@ -1162,6 +439,404 @@
     ],
     "property_tests": [],
     "regression_tests": []
+  },
+  "dataforge/cli/revert.py": {
+    "direct_tests": [
+      "tests/unit/test_cli_repair.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/cli/schema.py": {
+    "direct_tests": [
+      "tests/unit/test_schema_scaffold.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/cli/verify_invoice_report.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_report.py",
+      "tests/integration/test_invoice_report_sqlite.py"
+    ]
+  },
+  "dataforge/datasets/real_world.py": {
+    "direct_tests": [
+      "tests/unit/test_bench_real_world.py",
+      "tests/unit/test_bench_runner.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_bench_workflow.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/datasets/registry.py": {
+    "direct_tests": [
+      "tests/unit/test_bench_real_world.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/detectors/__init__.py": {
+    "direct_tests": [
+      "tests/unit/test_base.py",
+      "tests/unit/test_cli_profile.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/detectors/base.py": {
+    "direct_tests": [
+      "tests/unit/test_base.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/detectors/decimal_shift.py": {
+    "direct_tests": [
+      "tests/unit/test_decimal_shift.py",
+      "tests/unit/test_numeric_roles.py",
+      "tests/unit/test_evidence_blanks.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/detectors/fd_violation.py": {
+    "direct_tests": [
+      "tests/unit/test_fd_violation.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/detectors/type_mismatch.py": {
+    "direct_tests": [
+      "tests/unit/test_type_mismatch.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/domain/premise.py": {
+    "direct_tests": [
+      "tests/property/test_premise_round_trip.py",
+      "tests/unit/test_authority_enforcement_correspondence.py"
+    ],
+    "regression_tests": [
+      "tests/unit/test_attestation_vectors.py",
+      "tests/unit/test_attestation.py"
+    ]
+  },
+  "dataforge/engine/__init__.py": {
+    "direct_tests": [
+      "tests/unit/test_engine_repair.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/engine/_receipts.py": {
+    "direct_tests": [
+      "tests/unit/test_engine_repair.py",
+      "tests/unit/test_phase3_fixes.py"
+    ]
+  },
+  "dataforge/engine/repair.py": {
+    "direct_tests": [
+      "tests/unit/test_engine_repair.py",
+      "tests/unit/test_cli_repair.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_playground_smoke.py",
+      "dataforge-mcp/tests/test_tools.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/env/__init__.py": {
+    "direct_tests": [
+      "tests/integration/test_openenv_spec.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/env/environment.py": {
+    "direct_tests": [
+      "tests/unit/test_sql_query.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_openenv_spec.py"
+    ],
+    "property_tests": [
+      "tests/property/test_reward_bounds.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/env/observation.py": {
+    "direct_tests": [
+      "tests/unit/test_observation.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/env/reward.py": {
+    "direct_tests": [
+      "tests/unit/test_reward.py",
+      "tests/unit/test_reward_design_parity.py"
+    ],
+    "property_tests": [
+      "tests/property/test_reward_bounds.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/env/server.py": {
+    "integration_tests": [
+      "tests/integration/test_openenv_spec.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/evidence/authority.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/broker.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/chains.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/coverage.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/decision.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/discovery.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/documents.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/effect.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/forks.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/history.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/inquiry.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/receiver.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/requests.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/routes.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/strategy.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/evidence/streams.py": {
+    "direct_tests": [
+      "tests/unit/test_dispatch_evidence.py"
+    ]
+  },
+  "dataforge/fd_index.py": {
+    "direct_tests": [
+      "tests/unit/test_verifier_locality.py",
+      "tests/unit/test_fd_repair_attribution.py",
+      "tests/unit/test_repairers.py"
+    ],
+    "property_tests": [
+      "tests/property/test_verifier_equivalence.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/gazetteer.py": {
+    "direct_tests": [
+      "tests/unit/test_gazetteer.py"
+    ]
+  },
+  "dataforge/http/problem.py": {
+    "integration_tests": [
+      "tests/integration/test_playground_smoke.py",
+      "tests/integration/test_openenv_spec.py"
+    ]
+  },
+  "dataforge/invoice_proof.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_proof.py"
+    ]
+  },
+  "dataforge/invoice_reconciliation.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_reconciliation.py",
+      "tests/integration/test_invoice_proof.py",
+      "tests/integration/test_invoice_report.py"
+    ]
+  },
+  "dataforge/invoice_report.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_report.py",
+      "tests/integration/test_invoice_report_sqlite.py"
+    ]
+  },
+  "dataforge/limits.py": {
+    "direct_tests": [
+      "tests/unit/test_input_limits.py",
+      "tests/unit/test_cli_repair.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/measure_on_my_table.py": {
+    "direct_tests": [
+      "tests/unit/test_measure_on_my_table.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_measure_on_my_table_cli.py"
+    ]
+  },
+  "dataforge/observability.py": {
+    "direct_tests": [
+      "tests/unit/test_engine_repair.py",
+      "tests/unit/test_observability.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_playground_smoke.py",
+      "tests/integration/test_openenv_spec.py"
+    ]
+  },
+  "dataforge/premise_quality.py": {
+    "direct_tests": [
+      "tests/unit/test_premise_quality.py"
+    ],
+    "integration_tests": [
+      "tests/unit/test_schema_inference.py",
+      "tests/unit/test_cli_constraints.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/release/model_family.py": {
+    "direct_tests": [
+      "tests/unit/test_model_family_manifest.py",
+      "tests/unit/test_model_family_verifier.py",
+      "tests/unit/test_full_vision_gate.py"
+    ]
+  },
+  "dataforge/repairers/__init__.py": {
+    "direct_tests": [
+      "tests/unit/test_repairers.py",
+      "tests/unit/test_cli_repair.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/repairers/base.py": {
+    "direct_tests": [
+      "tests/unit/test_repairers.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/repairers/blank_evidence.py": {
+    "direct_tests": [
+      "tests/unit/test_evidence_blanks.py"
+    ]
+  },
+  "dataforge/repairers/decimal_shift.py": {
+    "direct_tests": [
+      "tests/unit/test_repairers.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/repairers/fd_violation.py": {
+    "direct_tests": [
+      "tests/unit/test_repairers.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/repairers/llm_corrector.py": {
+    "direct_tests": [
+      "tests/unit/test_corrector_structured.py",
+      "tests/unit/test_corrector_clue_delta.py"
+    ]
+  },
+  "dataforge/repairers/type_mismatch.py": {
+    "direct_tests": [
+      "tests/unit/test_repairers.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
   },
   "dataforge/reports/blob.py": {
     "direct_tests": [
@@ -1259,11 +934,120 @@
     "property_tests": [],
     "regression_tests": []
   },
+  "dataforge/safety/conservation.py": {
+    "direct_tests": [
+      "tests/unit/test_conservation.py"
+    ]
+  },
+  "dataforge/safety/constitution.py": {
+    "benchmark_tests": [
+      "tests/benchmarks/bench_safety_filter.py"
+    ],
+    "direct_tests": [
+      "tests/unit/test_safety_constitution.py",
+      "tests/unit/test_safety_filter.py",
+      "tests/adversarial/test_constitution_robustness.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/safety/cumulative.py": {
+    "benchmark_tests": [
+      "tests/benchmarks/bench_safety_filter.py"
+    ],
+    "direct_tests": [
+      "tests/unit/test_cumulative_budget.py",
+      "tests/unit/test_engine_repair.py",
+      "tests/integration/test_repair_pipeline.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/safety/disposition.py": {
+    "benchmark_tests": [
+      "tests/benchmarks/bench_safety_filter.py"
+    ],
+    "direct_tests": [
+      "tests/unit/test_batch_disposition.py",
+      "tests/unit/test_safety_filter.py",
+      "tests/unit/test_engine_repair.py",
+      "tests/integration/test_repair_pipeline.py",
+      "tests/integration/test_autoapply_decision_table.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/safety/filter.py": {
+    "benchmark_tests": [
+      "tests/benchmarks/bench_safety_filter.py"
+    ],
+    "direct_tests": [
+      "tests/unit/test_cli_repair.py",
+      "tests/unit/test_safety_filter.py",
+      "tests/integration/test_repair_pipeline.py",
+      "tests/adversarial/test_constitution_robustness.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/schema_inference.py": {
+    "direct_tests": [
+      "tests/unit/test_schema_inference.py",
+      "tests/unit/test_cli_profile.py",
+      "tests/unit/test_cli_constraints.py",
+      "tests/unit/test_engine_repair.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/schema_scaffold.py": {
+    "direct_tests": [
+      "tests/unit/test_schema_scaffold.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/spend.py": {
+    "direct_tests": [
+      "tests/unit/test_spend.py"
+    ]
+  },
+  "dataforge/sql_sandbox.py": {
+    "direct_tests": [
+      "tests/unit/test_sql_sandbox.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/stores/approved_duckdb.py": {
+    "direct_tests": [
+      "tests/integration/test_approved_batch.py"
+    ]
+  },
   "dataforge/transactions/conservation.py": {
     "direct_tests": [
       "tests/unit/test_transactions.py",
       "tests/integration/test_approved_batch.py",
       "tests/integration/test_surface_uniformity.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/transactions/log.py": {
+    "direct_tests": [
+      "tests/unit/test_transactions.py",
+      "tests/unit/test_cli_repair.py"
     ],
     "property_tests": [
       "tests/property/test_revert_is_bytes_identical.py"
@@ -1285,6 +1069,18 @@
       "tests/regression/test_env.py"
     ]
   },
+  "dataforge/transactions/revert.py": {
+    "direct_tests": [
+      "tests/unit/test_transactions.py",
+      "tests/unit/test_cli_repair.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
   "dataforge/transactions/strict_json.py": {
     "direct_tests": [
       "tests/unit/test_transactions.py",
@@ -1296,6 +1092,221 @@
     ],
     "regression_tests": [
       "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/transactions/txn.py": {
+    "direct_tests": [
+      "tests/unit/test_transactions.py"
+    ],
+    "property_tests": [
+      "tests/property/test_revert_is_bytes_identical.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/triage_clusters.py": {
+    "direct_tests": [
+      "tests/unit/test_triage_clusters.py"
+    ]
+  },
+  "dataforge/ui/outcome.py": {
+    "direct_tests": [
+      "tests/unit/test_outcome_render.py",
+      "tests/unit/test_cli_repair.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/ui/profile_view.py": {
+    "direct_tests": [
+      "tests/unit/test_cli_profile.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/ui/repair_diff.py": {
+    "direct_tests": [
+      "tests/unit/test_cli_repair.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/verifier/differential.py": {
+    "direct_tests": [
+      "tests/unit/test_differential_verifier.py",
+      "tests/property/test_verifier_equivalence.py",
+      "tests/unit/test_certificate.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/verifier/direct.py": {
+    "direct_tests": [
+      "tests/unit/test_direct_verifier.py",
+      "tests/unit/test_differential_verifier.py",
+      "tests/property/test_verifier_equivalence.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/verifier/explain.py": {
+    "direct_tests": [
+      "tests/unit/test_smt_verifier.py",
+      "tests/integration/test_repair_pipeline.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/verifier/gate.py": {
+    "direct_tests": [
+      "tests/unit/test_cli_repair.py",
+      "tests/unit/test_smt_verifier.py",
+      "tests/integration/test_repair_pipeline.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/verifier/result.py": {
+    "direct_tests": [
+      "tests/unit/test_smt_verifier.py",
+      "tests/unit/test_direct_verifier.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/verifier/schema.py": {
+    "direct_tests": [
+      "tests/unit/test_base.py",
+      "tests/unit/test_cli_common.py",
+      "tests/unit/test_safety_filter.py",
+      "tests/unit/test_smt_verifier.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/verifier/smt.py": {
+    "benchmark_tests": [
+      "tests/benchmarks/bench_smt.py"
+    ],
+    "direct_tests": [
+      "tests/unit/test_smt_verifier.py",
+      "tests/integration/test_repair_pipeline.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "dataforge/witness.py": {
+    "direct_tests": [
+      "tests/unit/test_entailment_witness.py"
+    ]
+  },
+  "playground-model/README.md": {
+    "direct_tests": [
+      "tests/unit/test_model_space_contract.py"
+    ]
+  },
+  "playground-model/app.py": {
+    "direct_tests": [
+      "tests/unit/test_model_space_contract.py"
+    ]
+  },
+  "playground-model/requirements.txt": {
+    "direct_tests": [
+      "tests/unit/test_model_space_contract.py"
+    ]
+  },
+  "scripts/bench/refresh_benchmark_table.py": {
+    "direct_tests": [
+      "tests/unit/test_grpo_benchmark_refresh.py"
+    ]
+  },
+  "scripts/ci/backend_gate.py": {
+    "direct_tests": [
+      "tests/integration/test_playground_smoke.py",
+      "dataforge-mcp/tests/test_tools.py"
+    ]
+  },
+  "scripts/ci/openapi_contract.py": {
+    "direct_tests": [
+      "tests/integration/test_playground_smoke.py",
+      "tests/integration/test_openenv_spec.py"
+    ]
+  },
+  "scripts/data/audit_real_world_sources.py": {
+    "direct_tests": [
+      "tests/unit/test_real_world_source_audit.py"
+    ]
+  },
+  "scripts/data/collect_sft_trajectories.py": {
+    "direct_tests": [
+      "tests/unit/test_sft_trajectories.py"
+    ],
+    "integration_tests": [
+      "tests/integration/test_bench_workflow.py"
+    ],
+    "regression_tests": [
+      "tests/regression/test_env.py"
+    ]
+  },
+  "scripts/data/validate_sft_readiness.py": {
+    "direct_tests": [
+      "tests/unit/test_sft_readiness.py"
+    ]
+  },
+  "scripts/model/grpo_readiness_report.py": {
+    "direct_tests": [
+      "tests/unit/test_grpo_readiness.py"
+    ]
+  },
+  "scripts/model/publish_dataset_readme.py": {
+    "direct_tests": [
+      "tests/unit/test_sft_release_verifier.py"
+    ]
+  },
+  "scripts/model/repair_hf_model_card_metadata.py": {
+    "direct_tests": [
+      "tests/unit/test_model_family_verifier.py"
+    ]
+  },
+  "scripts/model/verify_gigpo_release.py": {
+    "direct_tests": [
+      "tests/unit/test_gigpo_release_verifier.py"
+    ]
+  },
+  "scripts/model/verify_grpo_release.py": {
+    "direct_tests": [
+      "tests/unit/test_grpo_release_verifier.py"
+    ]
+  },
+  "scripts/model/verify_model_family.py": {
+    "direct_tests": [
+      "tests/unit/test_model_family_verifier.py"
+    ]
+  },
+  "scripts/model/verify_sft_release.py": {
+    "direct_tests": [
+      "tests/unit/test_sft_release_verifier.py"
+    ]
+  },
+  "scripts/publish_model.py": {
+    "direct_tests": [
+      "tests/unit/test_publish_model.py"
+    ]
+  },
+  "scripts/test_mapped.py": {
+    "direct_tests": [
+      "tests/unit/test_test_mapped.py"
     ]
   }
 }

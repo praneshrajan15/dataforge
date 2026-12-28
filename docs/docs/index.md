@@ -25,7 +25,7 @@ it does not claim design-partner or customer validation evidence yet.
 - `dataforge profile`, `dataforge repair`, `dataforge revert`,
   `dataforge watch`, `dataforge audit`, `dataforge bench`, and
   `dataforge constraints review`.
-- Eleven issue families. Two of them, `fd_violation` and `missing_value`, may
+- Twelve issue families (11 default plus 1 opt-in). Two of them, `fd_violation` and `missing_value`, may
   auto-apply a repair and only from a declared functional dependency; the rest are
   detection-only or calibration-bound. See [detectors](detectors.md).
 - Reviewable `constraint_review_v1` artifacts with explicit accept/reject

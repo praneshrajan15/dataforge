@@ -13,6 +13,8 @@ dependencies = [
     # uncapped dependency in the file, and CI duly resolved to 2.0.0 and broke. Raising the
     # cap is a deliberate migration, not a version bump.
     "mcp>=1.30.0,<2",
+    # Security floor on the transitive JWT dependency used by mcp's auth extras;
+    # pinned deliberately so resolvers cannot pull older vulnerable PyJWT releases.
     "PyJWT>=2.15.0,<3",
 ]
 classifiers = [
@@ -23,9 +25,9 @@ classifiers = [
 keywords = ["data-quality", "dataforge", "mcp", "model-context-protocol"]
 
 [project.urls]
-Homepage = "https://github.com/Praneshrajan137/dataforge"
-Repository = "https://github.com/Praneshrajan137/dataforge"
-Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
+Homepage = "https://github.com/praneshrajan15/dataforge"
+Repository = "https://github.com/praneshrajan15/dataforge"
+Documentation = "https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/"
 
 [project.optional-dependencies]
 dev = [

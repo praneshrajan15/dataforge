@@ -9,73 +9,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dataforge-evals-pypi
+  cancel-in-progress: false
+
 jobs:
-  publish:
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Refuse prerelease versions on PyPI
-        run: |
-          python - <<'PY'
-          import tomllib
-          from pathlib import Path
-
-          version = tomllib.loads(Path("packages/dataforge-evals/pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-          if any(marker in version for marker in ("a", "b", "rc", ".dev")):
-              raise SystemExit(f"Refusing to publish prerelease version {version!r} to PyPI.")
-          PY
-
-      - name: Build package
-        run: |
-          python -m pip install --upgrade pip build
-          python -m build packages/dataforge-evals --sdist --wheel --outdir packages/dataforge-evals/dist
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: packages/dataforge-evals/dist
-
-  pypi-smoke:
-    needs: publish
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Fresh install from PyPI
-        run: |
-          python -m pip install --upgrade pip
-          PACKAGE_VERSION="$(python - <<'PY'
-          import tomllib
-          from pathlib import Path
-
-          print(tomllib.loads(Path("packages/dataforge-evals/pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])
-          PY
-          )"
-          for attempt in 1 2 3 4 5; do
-            python -m pip install "dataforge_07_evals==${PACKAGE_VERSION}" && break
-            if [ "$attempt" = "5" ]; then
-              exit 1
-            fi
-            sleep 30
-          done
-          python scripts/ci/installed_package_smoke.py \
-            --package dataforge_07_evals \
-            --output dataforge_07_evals-pypi-smoke.json
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dataforge-07-evals-pypi-smoke
-          path: dataforge_07_evals-pypi-smoke.json
+  release:
+    uses: ./.github/workflows/_publish-package.yml
+    with:
+      package_dir: packages/dataforge-evals
+      package_name: dataforge_07_evals
+      tag_prefix: dataforge-evals-v
+      target: pypi
+      smoke_mode: installed_package_smoke

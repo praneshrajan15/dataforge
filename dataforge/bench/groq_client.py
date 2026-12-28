@@ -10,6 +10,18 @@ from typing import Protocol, cast
 
 import httpx
 
+from dataforge.agent._http_shared import (
+    extract_openai_reasoning_tokens as _reasoning_tokens,
+)
+from dataforge.agent._http_shared import (
+    is_rate_limit_error as _shared_is_rate_limit_error,
+)
+from dataforge.agent._http_shared import (
+    is_retryable_http_error as _shared_is_retryable_http_error,
+)
+from dataforge.agent._http_shared import (
+    parse_retry_after_seconds as _retry_after_s,
+)
 from dataforge.spend import CostCapExceededError, ModelPrice, SpendMeter
 
 __all__ = [
@@ -55,51 +67,13 @@ def _build_meter(
 
 
 def _is_rate_limit_error(exc: BaseException) -> bool:
-    """Return whether an exception is an HTTP 429 response."""
-    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
+    """Return whether an HTTP error is a rate-limit response (HTTP 429)."""
+    return _shared_is_rate_limit_error(exc)
 
 
 def _is_retryable_provider_error(exc: BaseException) -> bool:
-    """Return whether an HTTP error is worth retrying for teacher collection.
-
-    Includes transient server errors (500/502/503/504) alongside rate limits
-    (429). A transient 500 aborted a long paid ranking run before this was added;
-    these are safe to retry for our stateless read-like completions.
-    """
-    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in {
-        429,
-        500,
-        502,
-        503,
-        504,
-    }
-
-
-def _retry_after_s(exc: httpx.HTTPStatusError, *, fallback_s: float) -> float:
-    """Return provider retry-after delay when present."""
-    raw_retry_after = exc.response.headers.get("retry-after")
-    if raw_retry_after is None:
-        return fallback_s
-    try:
-        return max(float(raw_retry_after), fallback_s)
-    except ValueError:
-        return fallback_s
-
-
-def _reasoning_tokens(usage: object) -> int:
-    """Return hidden reasoning tokens from an OpenAI-style usage payload.
-
-    Reasoning models bill these as completion tokens but report them separately
-    under ``completion_tokens_details``. They were previously invisible, which
-    made it impossible to see why a small answer cost so much.
-    """
-    if not isinstance(usage, dict):
-        return 0
-    details = usage.get("completion_tokens_details")
-    if not isinstance(details, dict):
-        return 0
-    value = details.get("reasoning_tokens", 0)
-    return int(value) if isinstance(value, int | float) else 0
+    """Return whether an HTTP error is worth retrying for teacher collection."""
+    return _shared_is_retryable_http_error(exc, include_timeouts=False)
 
 
 @dataclass(frozen=True, kw_only=True)

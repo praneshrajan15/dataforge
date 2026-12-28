@@ -6,67 +6,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dataforge-evals-testpypi
+  cancel-in-progress: false
+
 jobs:
-  publish-testpypi:
-    runs-on: ubuntu-latest
-    environment: testpypi
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build package
-        run: |
-          python -m pip install --upgrade pip build
-          python -m build packages/dataforge-evals --sdist --wheel --outdir packages/dataforge-evals/dist
-
-      - name: Smoke built package
-        run: |
-          python -m pip install --find-links packages/dataforge-evals/dist dataforge_07_evals
-          python scripts/ci/installed_package_smoke.py \
-            --package dataforge_07_evals \
-            --output dataforge_07_evals-built-smoke.json
-
-      - name: Publish to TestPyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: packages/dataforge-evals/dist
-          repository-url: https://test.pypi.org/legacy/
-
-  smoke-testpypi:
-    needs: publish-testpypi
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Fresh install from TestPyPI
-        run: |
-          python -m pip install --upgrade pip
-          PACKAGE_VERSION="$(python - <<'PY'
-          import tomllib
-          from pathlib import Path
-
-          print(tomllib.loads(Path("packages/dataforge-evals/pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])
-          PY
-          )"
-          python -m pip install \
-            --index-url https://test.pypi.org/simple/ \
-            --extra-index-url https://pypi.org/simple/ \
-            "dataforge_07_evals==${PACKAGE_VERSION}"
-          python scripts/ci/installed_package_smoke.py \
-            --package dataforge_07_evals \
-            --output dataforge_07_evals-testpypi-smoke.json
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dataforge-07-evals-testpypi-smoke
-          path: dataforge_07_evals-testpypi-smoke.json
+  release:
+    uses: ./.github/workflows/_publish-package.yml
+    with:
+      package_dir: packages/dataforge-evals
+      package_name: dataforge_07_evals
+      tag_prefix: dataforge-evals-v
+      target: testpypi
+      smoke_mode: installed_package_smoke

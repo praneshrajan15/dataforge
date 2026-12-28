@@ -129,8 +129,15 @@ def _run_causal_learn_pc(
         for j, target in enumerate(columns):
             if i >= j or i >= arr.shape[0] or j >= arr.shape[1]:
                 continue
-            if arr[i, j] != 0 or arr[j, i] != 0:
+            ij, ji = arr[i, j], arr[j, i]
+            if ij == 0 and ji == 0:
+                continue
+            if ij == -1 and ji == 1:
                 edges.append((source, target))
+            elif ij == 1 and ji == -1:
+                edges.append((target, source))
+            # Symmetric undirected/ambiguous marks (e.g. -1/-1 or 1/1) have no causal
+            # orientation in the CPDAG, so skip forcing an arbitrary column-order arrow.
     return edges, None
 
 
@@ -189,20 +196,14 @@ def _hsic_p_value(left: pd.Series[Any], right: pd.Series[Any]) -> float:
 
 
 def _mutual_information_p_value(left: pd.Series[Any], right: pd.Series[Any]) -> float:
-    """Return a bounded pseudo p-value from binned mutual information."""
+    """Return a G-test (log-likelihood ratio) independence p-value for mixed-type pairs."""
     left_codes = _codes(left)
     right_codes = _codes(right)
     table = pd.crosstab(left_codes, right_codes)
-    total = float(table.to_numpy().sum())
-    if total == 0.0 or table.shape[0] < 2 or table.shape[1] < 2:
+    if table.shape[0] < 2 or table.shape[1] < 2:
         return 1.0
-    joint = table.to_numpy(dtype=float) / total
-    px = joint.sum(axis=1, keepdims=True)
-    py = joint.sum(axis=0, keepdims=True)
-    expected = px @ py
-    mask = joint > 0
-    mi = float((joint[mask] * np.log(joint[mask] / expected[mask])).sum())
-    return float(np.exp(-mi))
+    _, p_value, _, _ = chi2_contingency(table, lambda_="log-likelihood")
+    return float(p_value)
 
 
 def _codes(series: pd.Series[Any]) -> np.ndarray[Any, Any]:

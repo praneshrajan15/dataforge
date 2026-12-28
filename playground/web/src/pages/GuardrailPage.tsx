@@ -508,6 +508,7 @@ export function GuardrailPage({
             <AttestationPanel
               attestation={result.attestation}
               sourceSha256={result.source.sha256}
+              sourceFile={file}
               sourceName={result.source.name}
               onDownloadAttestation={() =>
                 downloadAttestation(result.attestation!.statement, result.source.sha256)

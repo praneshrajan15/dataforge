@@ -484,13 +484,9 @@ export function verifyStatement(
     if (typeof verdicts.safety !== "string" || !safetyVerdicts.has(verdicts.safety)) {
       vocabularyProblems.push(`safety verdict ${JSON.stringify(verdicts.safety)}`);
     }
-    if (
-      verdicts.independent_verification !== "agreed" &&
-      verdicts.independent_verification !== "not_run"
-    ) {
-      vocabularyProblems.push(
-        `independent_verification ${JSON.stringify(verdicts.independent_verification)}`,
-      );
+    const iv = verdicts.independent_verification;
+    if (iv !== "agreed" && iv !== "disagreed" && iv !== "not_run") {
+      vocabularyProblems.push(`independent_verification ${JSON.stringify(iv)}`);
     }
   } else {
     vocabularyProblems.push("verdicts is not an object");
@@ -614,10 +610,12 @@ export function verifyStatement(
     checks.push(
       check(
         "verdicts_accepting",
-        verdicts.verifier === "accept" && verdicts.safety === "allow",
+        verdicts.verifier === "accept" &&
+          verdicts.safety === "allow" &&
+          verdicts.independent_verification !== "disagreed",
         `verifier=${JSON.stringify(verdicts.verifier)} safety=${JSON.stringify(
           verdicts.safety,
-        )}`,
+        )} independent_verification=${JSON.stringify(verdicts.independent_verification)}`,
       ),
     );
   }
@@ -910,13 +908,21 @@ export async function verifyDsseSignature(
     return { check: check("signature", false, "envelope carries no signatures"), statement: null };
   }
 
-  const key = await crypto.subtle.importKey(
-    "raw",
-    publicKeyRaw as BufferSource,
-    { name: "Ed25519" },
-    false,
-    ["verify"],
-  );
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey(
+      "raw",
+      publicKeyRaw as BufferSource,
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+  } catch {
+    return {
+      check: check("signature", false, "invalid Ed25519 public key or WebCrypto unavailable"),
+      statement: null,
+    };
+  }
   const preauth = pae(PAYLOAD_TYPE, body);
 
   for (const entry of signatures) {

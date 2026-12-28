@@ -181,7 +181,7 @@ MUST NOT re-parse the envelope after signature verification to obtain the payloa
 | `held[]` | object[] | yes | Held proposals, each with a `review_reason` from the closed vocabulary. |
 | `verdicts.verifier` | `VerifierVerdict` | yes | |
 | `verdicts.safety` | `SafetyVerdict` | yes | |
-| `verdicts.independent_verification` | `"agreed" \| "not_run"` | yes | |
+| `verdicts.independent_verification` | `"agreed" \| "disagreed" \| "not_run"` | yes | `"disagreed"` is accepted by `vocabulary_closed` and rejected by `verdicts_accepting` when `applied` is true. |
 | `journal.txn_id` | string \| null | yes | |
 | `journal.head_sha256` | hex(64) \| null | yes | Binds the hash chain INTO the signed payload. Previously the receipt referenced the journal only by name. |
 | `revert_command` | string \| null | yes | Required when `applied`. |
@@ -382,11 +382,13 @@ An absent `authority.premise` yields the empty set. That is not the same as pass
    `schema_complete` and exercised by `reject-invalid-journal-head-sha256` (see
    [docs/trust/specification-sufficiency.md](../docs/trust/specification-sufficiency.md)).
 8. `verdicts_accepting` - **two branches, and both are normative.** When `applied`: verifier
-   is `accept` **and** safety is `allow`. When not `applied`: safety is not `deny`, and the
-   verifier verdict is **not consulted at all**, because a dry run reaches no verifier. Until
-   2026-09-16 this item read only "verifier `accept`, safety `allow`", which made the
-   committed `valid-dry-run` vector — whose verifier verdict is `not_run` — unreachable for
-   any faithful implementation. Both clean-room arms rejected it.
+   is `accept`, safety is `allow`, **and** `independent_verification` is not `disagreed`.
+   When not `applied`: safety is not `deny`, and the verifier verdict is **not consulted at all**,
+   because a dry run reaches no verifier. Until 2026-09-16 this item read only "verifier `accept`,
+   safety `allow`", which made the committed `valid-dry-run` vector — whose verifier verdict is
+   `not_run` — unreachable for any faithful implementation. Both clean-room arms rejected it.
+   Updated 2026-12-27 to admit `"disagreed"` in `vocabulary_closed` and fail closed here on
+   applied runs.
 9. `strength_is_earned` - for every fix, the recorded strength must not exceed the derived
    one. **The derivation, published here rather than described (2026-09-16):**
 

@@ -14,21 +14,10 @@ LOCAL_INFERENCE_ENV = "DATAFORGE_ALLOW_LOCAL_MODEL_INFERENCE"
 
 
 def resolve_default_model_id() -> str:
-    """Resolve the default HF model id for local SFT evaluation."""
+    """Resolve the default HF model id for local SFT evaluation without network I/O."""
     configured = os.environ.get("DATAFORGE_EVAL_MODEL", "").strip()
     if configured:
         return configured
-    token = os.environ.get("HF_TOKEN", "").strip()
-    if token:
-        try:
-            from huggingface_hub import HfApi
-
-            whoami = HfApi(token=token).whoami(token=token)
-            name = whoami.get("name") if isinstance(whoami, dict) else None
-            if isinstance(name, str) and name:
-                return f"{name}/DataForge-0.5B-SFT"
-        except Exception:
-            pass
     return DEFAULT_HF_MODEL_ID
 
 

@@ -38,8 +38,9 @@ class SMTVerifiedAction:
         True
     """
 
-    def __init__(self, constraints: Sequence[Constraint]) -> None:
+    def __init__(self, constraints: Sequence[Constraint], *, timeout_ms: int = 5000) -> None:
         self._constraints = tuple(constraints)
+        self._timeout_ms = timeout_ms
 
     def verify(self, action: Mapping[str, int | bool]) -> SMTVerdict:
         """Verify a structured action.
@@ -51,11 +52,12 @@ class SMTVerifiedAction:
             SMTVerdict.
         """
         try:
-            from z3 import Bool, BoolVal, Int, Solver, sat  # type: ignore[import-untyped]
+            from z3 import Bool, BoolVal, Int, Solver, sat, unsat  # type: ignore[import-untyped]
         except Exception as exc:
             return SMTVerdict(satisfiable=False, reason=f"z3 unavailable: {exc}")
 
         solver = Solver()
+        solver.set("timeout", self._timeout_ms)
         variables: dict[str, Any] = {}
         for name, value in action.items():
             if isinstance(value, bool):
@@ -69,6 +71,9 @@ class SMTVerifiedAction:
         for constraint in self._constraints:
             solver.add(constraint(variables))
 
-        if solver.check() == sat:
+        result = solver.check()
+        if result == sat:
             return SMTVerdict(satisfiable=True, reason="satisfiable")
-        return SMTVerdict(satisfiable=False, reason="unsatisfiable")
+        if result == unsat:
+            return SMTVerdict(satisfiable=False, reason="unsatisfiable")
+        return SMTVerdict(satisfiable=False, reason="unknown")

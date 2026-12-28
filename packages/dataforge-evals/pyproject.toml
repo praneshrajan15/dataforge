@@ -26,9 +26,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Praneshrajan137/dataforge"
-Repository = "https://github.com/Praneshrajan137/dataforge"
-Documentation = "https://dataforge.praneshrajan15.workers.dev/playground"
+Homepage = "https://github.com/praneshrajan15/dataforge"
+Repository = "https://github.com/praneshrajan15/dataforge"
+Documentation = "https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/docs/"
 
 [project.optional-dependencies]
 dataforge = ["dataforge_07>=0.1.0"]

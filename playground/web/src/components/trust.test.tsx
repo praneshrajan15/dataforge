@@ -254,10 +254,48 @@ describe("AttestationPanel", () => {
     expect(
       screen.getByRole("heading", { name: "Browser verified 11/11 normative checks" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("client-verified · 1 skipped")).toBeInTheDocument();
+    expect(screen.getByText("server-digest only · 1 skipped")).toBeInTheDocument();
     const skippedLabel = screen.getByText("witness is coherent (skipped)");
     expect(skippedLabel.closest("li")?.className).toContain("certificate-check--skipped");
     expect(skippedLabel.closest("li")?.className).not.toContain("certificate-check--ok");
+  });
+
+  it("hashes local sourceFile bytes in the browser and flags mismatches", async () => {
+    const csv = new TextEncoder().encode("id,city\n1,Paris\n");
+    const digest = await crypto.subtle.digest("SHA-256", csv);
+    const sha = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    const file = new File([csv], "hospital_10rows.csv", { type: "text/csv" });
+    const attestation: AttestationVerificationView = {
+      ok: true,
+      checks: [],
+      statement: validDryRunStatement(sha),
+    };
+    const { rerender } = render(
+      <AttestationPanel
+        attestation={attestation}
+        sourceSha256={sha}
+        sourceFile={file}
+        sourceName="hospital_10rows.csv"
+        onDownloadAttestation={() => {}}
+      />,
+    );
+    expect(await screen.findByText("client-verified · 1 skipped")).toBeInTheDocument();
+
+    const tampered = new File(["id,city\n1,Lyon\n"], "hospital_10rows.csv", { type: "text/csv" });
+    rerender(
+      <AttestationPanel
+        attestation={attestation}
+        sourceSha256={sha}
+        sourceFile={tampered}
+        sourceName="hospital_10rows.csv"
+        onDownloadAttestation={() => {}}
+      />,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Browser verifier refused 1 normative check(s)" }),
+    ).toBeInTheDocument();
   });
 
   it("refuses a forged authority claim in the browser EVEN WHEN the server claims ok=true", () => {
