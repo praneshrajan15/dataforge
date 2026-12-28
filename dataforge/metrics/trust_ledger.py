@@ -28,7 +28,6 @@ number cannot be quoted without it.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Final
 
@@ -56,27 +55,9 @@ def clopper_pearson_upper(failures: int, trials: int, confidence: float = 0.95) 
     if failures >= trials:
         return 1.0
     alpha = 1.0 - confidence
-    if failures == 0:
-        return float(1.0 - alpha ** (1.0 / trials))
+    from dataforge.conformal import _clopper_pearson_upper
 
-    def tail_at_most(probability: float) -> float:
-        total = 0.0
-        for count in range(failures + 1):
-            total += (
-                math.comb(trials, count)
-                * probability**count
-                * (1.0 - probability) ** (trials - count)
-            )
-        return total
-
-    low, high = 0.0, 1.0
-    for _ in range(200):
-        mid = (low + high) / 2.0
-        if tail_at_most(mid) > alpha:
-            low = mid
-        else:
-            high = mid
-    return high
+    return _clopper_pearson_upper(failures, trials, alpha)
 
 
 @dataclass(frozen=True)

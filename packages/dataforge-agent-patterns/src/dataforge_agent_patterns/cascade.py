@@ -76,12 +76,8 @@ class CausalCascadeDetector:
             )
             if not has_upstream:
                 roots.append(action)
-            if any(other != action and self._reachable(action, other) for other in selected):
+            else:
                 downstream.add(action)
-        for root in roots:
-            downstream.update(
-                action for action in selected if action != root and self._reachable(root, action)
-            )
         return CascadeVerdict(
             cascading=bool(downstream),
             roots=tuple(roots),

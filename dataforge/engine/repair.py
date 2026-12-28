@@ -295,7 +295,7 @@ class ProofObligation(BaseModel):
     """Verifier/safety obligation emitted for a repair attempt."""
 
     obligation_id: str = Field(min_length=1)
-    verifier: Literal["smt", "sql", "safety", "repairer"]
+    verifier: Literal["smt", "direct", "differential", "sql", "safety", "repairer"]
     status: ProofStatus
     reason: str = Field(min_length=1)
     unsat_core: tuple[str, ...] = Field(default_factory=tuple)
@@ -375,7 +375,7 @@ class RepairReceipt(BaseModel):
     valid_rows: list[int] = Field(default_factory=list)
     safety_verdict: str = Field(default="allow", min_length=1)
     verifier_verdict: str = Field(default="not_run", min_length=1)
-    independent_verification: Literal["agreed", "not_run"] = "not_run"
+    independent_verification: Literal["agreed", "disagreed", "not_run"] = "not_run"
     candidate_provenance: list[str] = Field(default_factory=list)
     root_causes: list[RootCause] = Field(default_factory=list)
     candidate_repairs: list[CandidateRepair] = Field(default_factory=list)
@@ -2044,6 +2044,20 @@ def _root_causes(
     return diagnoses
 
 
+def _verifier_kind_for_result(
+    reason: str,
+    *,
+    used_differential: bool,
+) -> Literal["smt", "direct", "differential"]:
+    """Report which verifier actually produced the decision rather than always blaming SMT."""
+    lowered = reason.lower()
+    if "direct" in lowered and "smt" not in lowered:
+        return "direct"
+    if "disagree" in lowered or used_differential:
+        return "differential"
+    return "smt"
+
+
 def _proof_obligations(attempt_groups: list[list[RepairAttempt]]) -> list[ProofObligation]:
     """Expose every safety/verifier obligation evaluated during repair."""
     obligations: list[ProofObligation] = []
@@ -2051,11 +2065,11 @@ def _proof_obligations(attempt_groups: list[list[RepairAttempt]]) -> list[ProofO
         for attempt in attempts:
             issue = attempt.issue
             if attempt.status in {"denied", "escalated"}:
-                verifier: Literal["smt", "sql", "safety", "repairer"] = "safety"
+                verifier: Literal["smt", "direct", "differential", "sql", "safety", "repairer"] = "safety"
             elif attempt.status == "attempted_not_fixed" and attempt.fix is None:
                 verifier = "repairer"
             else:
-                verifier = "smt"
+                verifier = _verifier_kind_for_result(attempt.reason, used_differential=False)
             status: ProofStatus = (
                 cast(ProofStatus, attempt.status)
                 if attempt.status
@@ -2139,9 +2153,15 @@ def _patch_plan_sha256(source_sha256: str, fixes: list[ProposedFix]) -> str | No
 def _receipt_verifier_verdict(
     fixes: list[ProposedFix],
     failures: list[RepairFailure],
+    attempt_groups: list[list[RepairAttempt]] | None = None,
 ) -> str:
     """Summarize verifier outcomes for the public repair receipt."""
     statuses = {failure.status for failure in failures}
+    if attempt_groups is not None:
+        for group in attempt_groups:
+            for attempt in group:
+                if attempt.status in {"unknown", "rejected"}:
+                    statuses.add(attempt.status)
     if "unknown" in statuses:
         return "unknown"
     if "rejected" in statuses:
@@ -2461,11 +2481,6 @@ def run_repair_pipeline(
     elif accepted_fixes:
         reason = "Dry run completed without mutating the source file."
 
-    if txn_id is not None and transaction is None:
-        # Replaying the log is unnecessary for the public contract here; this
-        # minimal receipt is intentionally enough for API callers.
-        transaction = None
-
     verified_fixes = _verified_fixes(
         accepted_fixes,
         attempt_groups,
@@ -2509,7 +2524,11 @@ def run_repair_pipeline(
             ),
         )
         + _suggestion_candidates(
-            [f for f in plausibility_suggestions if f.provenance == "entity_consensus"],
+            [
+                f
+                for f in plausibility_suggestions
+                if f.provenance == "entity_consensus" and not _held_for_mined_premise(f)
+            ],
             review_reason="unverified_entity_consensus",
             verifier_reason=(
                 "Held for human review: the exact value is the strong cross-row "
@@ -2592,11 +2611,25 @@ def run_repair_pipeline(
             authoritative_columns=sorted(covered_columns),
             valid_rows=list(range(row_count(df))),
             safety_verdict=batch_safety.verdict.value,
-            verifier_verdict=_receipt_verifier_verdict(accepted_fixes, failures),
+            verifier_verdict=_receipt_verifier_verdict(accepted_fixes, failures, attempt_groups),
             independent_verification=(
-                "agreed"
-                if (authoritative_schema_present and request.require_independent_agreement)
-                else "not_run"
+                "disagreed"
+                if any(
+                    "disagree" in attempt.reason.lower()
+                    for group in attempt_groups
+                    for attempt in group
+                    if attempt.status in {"rejected", "unknown", "attempted_not_fixed"}
+                )
+                else (
+                    "agreed"
+                    if (
+                        authoritative_schema_present
+                        and request.require_independent_agreement
+                        and bool(accepted_fixes)
+                        and batch_disposition.allowed
+                    )
+                    else "not_run"
+                )
             ),
             candidate_provenance=sorted({fix.provenance for fix in accepted_fixes}),
             root_causes=root_causes,
@@ -2903,7 +2936,12 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
             proof_obligations.append(
                 ProofObligation(
                     obligation_id=f"row_{preferred.fix.row}_{preferred.fix.column}",
-                    verifier="smt",
+                    verifier=_verifier_kind_for_result(
+                        verifier_result.reason,
+                        used_differential=(
+                            effective_schema is not None and request.require_independent_agreement
+                        ),
+                    ),
                     status=(
                         "rejected"
                         if verifier_result.verdict == VerificationVerdict.REJECT
@@ -2955,7 +2993,12 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
             proof_obligations.append(
                 ProofObligation(
                     obligation_id=f"row_{item.fix.row}_{item.fix.column}",
-                    verifier="smt",
+                    verifier=_verifier_kind_for_result(
+                        result.reason,
+                        used_differential=(
+                            effective_schema is not None and request.require_independent_agreement
+                        ),
+                    ),
                     status=(
                         "rejected" if result.verdict == VerificationVerdict.REJECT else "unknown"
                     ),
@@ -3150,11 +3193,28 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
         authoritative_columns=sorted(covered_columns),
         valid_rows=list(range(total_rows)),
         safety_verdict=batch_safety.verdict.value,
-        verifier_verdict="accept" if auto else "not_run",
+        verifier_verdict=(
+            "accept"
+            if auto
+            else (
+                "unknown"
+                if any(ob.status == "unknown" for ob in proof_obligations)
+                else ("reject" if verifier_rejected else "not_run")
+            )
+        ),
         independent_verification=(
-            "agreed"
-            if (authoritative_schema_present and request.require_independent_agreement and auto)
-            else "not_run"
+            "disagreed"
+            if any("disagree" in ob.reason.lower() for ob in proof_obligations)
+            else (
+                "agreed"
+                if (
+                    authoritative_schema_present
+                    and request.require_independent_agreement
+                    and bool(auto)
+                    and batch_disposition.allowed
+                )
+                else "not_run"
+            )
         ),
         candidate_provenance=sorted({fix.provenance for fix in auto}),
         suggested_fixes=suggestion_candidates,

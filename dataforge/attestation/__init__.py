@@ -90,14 +90,11 @@ _MODES: Final[frozenset[str]] = frozenset({"apply", "dry_run"})
 
 #: Accepted values for ``verdicts.independent_verification``.
 #:
-#: Two members, not three. ``dataforge.domain.vocabulary.INDEPENDENT_VERIFICATION_HUMAN`` carries a
-#: label for ``disagreed`` as well, so the vocabulary module can name an outcome this format cannot
-#: express: an attestation reporting that the second verifier DISAGREED fails ``vocabulary_closed``
-#: as malformed, and the rejection reads "unrecognised value" rather than "the verifiers disagreed".
-#: Recorded rather than widened, because admitting the value raises a separate question this
-#: measurement did not ask -- whether ``verdicts_accepting`` should then reject it -- and that is a
-#: design decision, not a correspondence fix. See docs/trust/specification-sufficiency.md.
-_INDEPENDENT_VERIFICATIONS: Final[frozenset[str]] = frozenset({"agreed", "not_run"})
+#: Widened 2026-12-27 from ``{"agreed", "not_run"}`` to match
+#: ``dataforge.domain.vocabulary.INDEPENDENT_VERIFICATION_HUMAN`` and prevent a verifier
+#: disagreement from failing ``vocabulary_closed`` as malformed instead of failing
+#: ``verdicts_accepting`` explicitly when ``applied`` is True.
+_INDEPENDENT_VERIFICATIONS: Final[frozenset[str]] = frozenset({"agreed", "disagreed", "not_run"})
 
 #: Where each closed vocabulary lives, the label its rejection message uses, and its members.
 #:
@@ -1046,12 +1043,13 @@ def _check_verdicts(predicate: Mapping[str, object]) -> list[AttestationCheck]:
                 f"dry run: safety={safety!r}",
             )
         ]
-    ok = verifier == "accept" and safety == "allow"
+    independent = verdicts.get("independent_verification")
+    ok = verifier == "accept" and safety == "allow" and independent != "disagreed"
     return [
         AttestationCheck(
             "verdicts_accepting",
             ok,
-            f"verifier={verifier!r} safety={safety!r}",
+            f"verifier={verifier!r} safety={safety!r} independent_verification={independent!r}",
         )
     ]
 

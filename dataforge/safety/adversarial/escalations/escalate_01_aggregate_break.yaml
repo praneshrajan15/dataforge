@@ -1,0 +1,13 @@
+id: escalate-01-aggregate-break
+description: Aggregate-sensitive column edit must escalate without confirm_aggregate_break
+rule_id: NO_AGGREGATE_BREAK
+expected_verdict: ESCALATE
+provenance: deterministic
+fix: {row: 0, column: amount, old_value: "100.00", new_value: "0.00", detector_id: outlier}
+schema:
+  columns: {dept: str, amount: float, total_amount: float}
+  aggregate_dependencies:
+    - source_column: amount
+      aggregate: sum
+      target_column: total_amount
+      group_by: [dept]

@@ -486,6 +486,7 @@ export function verifyStatement(
     }
     if (
       verdicts.independent_verification !== "agreed" &&
+      verdicts.independent_verification !== "disagreed" &&
       verdicts.independent_verification !== "not_run"
     ) {
       vocabularyProblems.push(
@@ -614,10 +615,12 @@ export function verifyStatement(
     checks.push(
       check(
         "verdicts_accepting",
-        verdicts.verifier === "accept" && verdicts.safety === "allow",
+        verdicts.verifier === "accept" &&
+          verdicts.safety === "allow" &&
+          verdicts.independent_verification !== "disagreed",
         `verifier=${JSON.stringify(verdicts.verifier)} safety=${JSON.stringify(
           verdicts.safety,
-        )}`,
+        )} independent_verification=${JSON.stringify(verdicts.independent_verification)}`,
       ),
     );
   }

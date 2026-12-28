@@ -199,9 +199,24 @@ class AgentRepairResult(BaseModel):
             CandidateRepair.model_validate(fix.model_dump()) for fix in self.held_fixes
         ]
         provenance = sorted({fix.provenance for fix in self.fixes})
-        verifier_verdict = "accept" if self.fixes else "not_run"
-        independent_verification: Literal["agreed", "not_run"] = (
-            "agreed" if (self.fixes and self.authoritative_schema_present) else "not_run"
+        verifier_verdict = (
+            "accept"
+            if self.fixes
+            else (
+                "reject"
+                if any(item.review_reason == "verifier_rejected" for item in self.held_fixes)
+                else "not_run"
+            )
+        )
+        independent_verification: Literal["agreed", "disagreed", "not_run"] = (
+            "agreed"
+            if (
+                self.fixes
+                and self.authoritative_schema_present
+                and self.safety_verdict == "allow"
+                and not any(item.review_reason == "verifier_rejected" for item in self.held_fixes)
+            )
+            else "not_run"
         )
         return RepairReceipt(
             mode=self.mode,
@@ -574,14 +589,7 @@ def run_agent_repair(
         _verified_fix_payload(
             fix,
             "Held: not proven against an authoritative schema.",
-            review_reason=(
-                "failed_conformal_threshold"
-                if (
-                    fix.provenance == "deterministic"
-                    and fix.fix.detector_id not in CONSTRAINT_CHECKABLE_DETECTORS
-                )
-                else "floor_cannot_verify"
-            ),
+            review_reason="floor_cannot_verify",
             verification_strength=strength_for_fix(fix, covered_columns),
         )
         for fix in held_fixes

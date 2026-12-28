@@ -339,10 +339,12 @@ def generate(
 
 
 def health() -> str:
-    """Return a JSON capability descriptor for the remote policy (no GPU)."""
+    """Return a truthful JSON capability descriptor for the quarantined remote policy."""
     return json.dumps(
         {
-            "status": "ok",
+            "status": "quarantined",
+            "model_loaded": False,
+            "reason": "Checkpoint loading is blocked pending independent shard-path verification.",
             "model_id": MODEL_ID,
             "max_new_tokens_cap": MAX_NEW_TOKENS_CAP,
             "max_messages": MAX_MESSAGES,

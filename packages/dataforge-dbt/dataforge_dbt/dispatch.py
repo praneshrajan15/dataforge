@@ -9,8 +9,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -120,7 +118,11 @@ def dispatch(request: DispatchRequest) -> list[Issue]:
     if request.input_csv is None and request.project_dir is not None:
         return _dispatch_table_store_relation(request, config)
 
-    input_csv = request.input_csv or _export_relation_csv(request)
+    if request.input_csv is None:
+        raise DataForgeDbtDispatchError(
+            "Either --input-csv or --project-dir must be supplied for DataForge dbt dispatch."
+        )
+    input_csv = request.input_csv
     table = _read_input_csv(input_csv)
     if request.column not in table.columns:
         raise DataForgeDbtDispatchError(
@@ -192,15 +194,19 @@ def _apply_approved_batch(argv: list[str]) -> int:
     parser.add_argument("--state-root", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        output = _read_duckdb_output(_resolve_profiles_path(args.profiles_path), args.profile_name)
+        resolved_profiles = _resolve_profiles_path(args.profiles_path)
+        output = _read_duckdb_output(resolved_profiles, args.profile_name)
         database = output.get("path")
         if output.get("type") != "duckdb" or not isinstance(database, str) or not database:
             raise ValueError("Select a dbt-duckdb profile with a database path.")
+        db_path = Path(database)
+        if not db_path.is_absolute():
+            db_path = (resolved_profiles.parent / db_path).resolve()
         status = execute_approved_batch(
             args.digest,
             state_root=args.state_root,
             check_target=True,
-            expected_target=Path(database),
+            expected_target=db_path,
             expected_relation=args.relation,
         )
     except BatchOutcomeUnknownError as exc:
@@ -269,32 +275,6 @@ def _read_input_csv(path: Path) -> TableLike:
 _SAFE_RELATION_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\.\"[^\"]+\")*$")
 
 
-def _export_relation_csv(request: DispatchRequest) -> Path:
-    """Export a dbt relation to a temporary CSV through the configured adapter."""
-    project_dir = request.project_dir
-    if project_dir is None:
-        raise DataForgeDbtDispatchError(
-            "Either --input-csv or --project-dir must be supplied for DataForge dbt dispatch."
-        )
-    profiles_path = _resolve_profiles_path(request.profiles_path)
-    profile_name = request.profile_name or _read_project_profile(project_dir)
-    if request.run_dbt:
-        _run_dbt(project_dir, profiles_path.parent, request.select)
-    output_dir = request.target_path / "dataforge_exports"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    safe_relation = "".join(
-        ch if ch.isalnum() or ch in {"-", "_"} else "_" for ch in request.relation
-    )
-    export_path = output_dir / f"{safe_relation}.csv"
-    _export_duckdb_relation(
-        relation=request.relation,
-        output_path=export_path,
-        profiles_path=profiles_path,
-        profile_name=profile_name,
-    )
-    return export_path
-
-
 def _dispatch_table_store_relation(
     request: DispatchRequest,
     config: Any,
@@ -318,11 +298,14 @@ def _dispatch_table_store_relation(
     database_path = output.get("path")
     if not isinstance(database_path, str) or not database_path:
         raise DataForgeDbtDispatchError("dbt-duckdb profile output is missing path.")
+    resolved_db = Path(database_path)
+    if not resolved_db.is_absolute():
+        resolved_db = (project_dir / resolved_db).resolve()
 
     row_ids = request.row_identity_columns or config.row_identity_columns or ("id",)
     try:
         store = DuckDBStore(
-            database_path=Path(database_path),
+            database_path=resolved_db,
             relation=request.relation,
             row_identity_columns=row_ids,
         )
@@ -506,50 +489,6 @@ def _run_dbt(project_dir: Path, profiles_dir: Path, selector: str | None) -> Non
         )
 
 
-def _export_duckdb_relation(
-    *,
-    relation: str,
-    output_path: Path,
-    profiles_path: Path,
-    profile_name: str,
-) -> None:
-    """Export a relation from a dbt-duckdb profile."""
-    if not _safe_relation(relation):
-        raise DataForgeDbtDispatchError(f"Unsafe relation identifier: {relation}")
-    output = _read_duckdb_output(profiles_path, profile_name)
-    if output.get("type") != "duckdb":
-        raise DataForgeDbtDispatchError(
-            "DataForge dbt relation export currently supports dbt-duckdb profiles only."
-        )
-    database_path = output.get("path")
-    if not isinstance(database_path, str) or not database_path:
-        raise DataForgeDbtDispatchError("dbt-duckdb profile output is missing path.")
-    try:
-        import duckdb
-    except ImportError as exc:
-        raise DataForgeDbtDispatchError(
-            "DuckDB export requires dbt-duckdb or duckdb to be installed."
-        ) from exc
-    try:
-        fd, temp_name = tempfile.mkstemp(suffix=".csv")
-        os.close(fd)
-        temp_output = Path(temp_name)
-        temp_output.unlink(missing_ok=True)
-        with duckdb.connect(database_path, read_only=True) as connection:
-            escaped_output = str(temp_output).replace("'", "''")
-            connection.execute(
-                f"COPY (SELECT * FROM {relation}) TO '{escaped_output}' (HEADER, DELIMITER ',')"
-            )
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        temp_output.replace(output_path)
-    except Exception as exc:
-        with suppress(NameError, FileNotFoundError):
-            temp_output.unlink()
-        raise DataForgeDbtDispatchError(
-            f"Could not export dbt relation '{relation}' from DuckDB: {exc}"
-        ) from exc
-
-
 def _read_duckdb_output(profiles_path: Path, profile_name: str) -> dict[str, Any]:
     """Read the active output block from dbt profiles.yml."""
     payload = yaml.safe_load(profiles_path.read_text(encoding="utf-8"))
@@ -622,11 +561,17 @@ def _write_transaction(
         DataForgeDbtDispatchError: If the transaction file cannot be written.
     """
     transaction_dir.mkdir(parents=True, exist_ok=True)
+    import hashlib
+
     timestamp = datetime.now(UTC)
     safe_relation = "".join(
         ch if ch.isalnum() or ch in {"-", "_"} else "_" for ch in request.relation
     )
-    output_path = transaction_dir / f"dataforge-dbt-{safe_relation}-{timestamp:%Y%m%d%H%M%S}.jsonl"
+    rel_digest = hashlib.sha256(request.relation.encode("utf-8")).hexdigest()[:8]
+    output_path = (
+        transaction_dir
+        / f"dataforge-dbt-{safe_relation}-{rel_digest}-{timestamp:%Y%m%d%H%M%S%f}.jsonl"
+    )
     transaction = DbtTransaction(
         relation=request.relation,
         column=request.column,

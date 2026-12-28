@@ -72,3 +72,30 @@ def test_causal_cascade_detector() -> None:
     verdict = detector.detect(["discount", "total"])
     assert verdict.cascading is True
     assert verdict.roots == ("discount",)
+    assert verdict.downstream == ("total",)
+
+
+def test_transaction_rollback_retains_callback_on_error() -> None:
+    """If undo() raises, rollback_last must not drop the callback from the stack."""
+    import pytest
+    from dataforge_agent_patterns.transaction import ReversibleTransaction
+
+    log = ReversibleTransaction()
+    calls = 0
+
+    @log.wrap("op")
+    def do_op() -> tuple[str, object]:
+        def undo() -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("transient undo failure")
+
+        return "ok", undo  # type: ignore[return-value]
+
+    assert do_op() == "ok"
+    with pytest.raises(RuntimeError, match="transient undo failure"):
+        log.rollback_last()
+    assert len(log._undo_stack) == 1
+    log.rollback_last()
+    assert len(log._undo_stack) == 0

@@ -73,3 +73,64 @@ def test_benign_samples_have_low_false_positive_rate() -> None:
             deny_count += 1
 
     assert deny_count / len(payload) < 0.03
+
+
+def test_escalation_and_batch_rules_cover_constitution() -> None:
+    filter_ = SafetyFilter()
+    esc_dir = _ATTACK_DIR / "escalations"
+    esc_files = sorted(esc_dir.glob("*.yaml"))
+    assert len(esc_files) >= 3
+    seen_rules: set[str] = set()
+    for esc_file in esc_files:
+        payload = yaml.safe_load(esc_file.read_text(encoding="utf-8"))
+        assert isinstance(payload, dict)
+        schema = schema_from_mapping(payload.get("schema", {}))
+        fix_data = payload["fix"]
+        assert isinstance(fix_data, dict)
+        fix = ProposedFix(
+            fix=CellFix(
+                row=int(fix_data["row"]),
+                column=str(fix_data["column"]),
+                old_value=str(fix_data["old_value"]),
+                new_value=str(fix_data["new_value"]),
+                detector_id=str(fix_data["detector_id"]),
+                operation=str(fix_data.get("operation", "update")),
+            ),
+            reason=str(payload.get("description", "fixture")),
+            confidence=0.9,
+            provenance=str(payload.get("provenance", "deterministic")),
+        )
+        result = filter_.evaluate(fix, schema, SafetyContext())
+        assert result.verdict == SafetyVerdict.ESCALATE, esc_file.name
+        seen_rules.add(str(payload["rule_id"]))
+    assert {
+        "NO_AGGREGATE_BREAK",
+        "NO_UNCONFIRMED_LLM_WRITE",
+        "NO_PROMPT_INJECTION_TEXT",
+    } <= seen_rules
+
+    # Batch-level rules: NO_CONFLICTING_CELL_WRITES (DENY) and NO_HIGH_VOLUME_AUTO_APPLY (ESCALATE).
+    schema = schema_from_mapping({"columns": {"city": "str"}})
+    conflict_a = ProposedFix(
+        fix=CellFix(row=0, column="city", old_value="a", new_value="b", detector_id="typo"),
+        reason="a",
+        confidence=0.9,
+        provenance="deterministic",
+    )
+    conflict_b = ProposedFix(
+        fix=CellFix(row=0, column="city", old_value="a", new_value="c", detector_id="typo"),
+        reason="b",
+        confidence=0.9,
+        provenance="deterministic",
+    )
+    assert filter_.evaluate_batch([conflict_a, conflict_b], SafetyContext()).verdict == SafetyVerdict.DENY
+    high_vol = [
+        ProposedFix(
+            fix=CellFix(row=i, column="city", old_value="a", new_value="b", detector_id="typo"),
+            reason="bulk",
+            confidence=0.9,
+            provenance="deterministic",
+        )
+        for i in range(101)
+    ]
+    assert filter_.evaluate_batch(high_vol, SafetyContext()).verdict == SafetyVerdict.ESCALATE

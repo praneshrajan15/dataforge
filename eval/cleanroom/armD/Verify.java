@@ -60,7 +60,7 @@ public class Verify {
             "allow", "deny", "escalate"
     ));
     private static final Set<String> INDEPENDENT_VERIFICATION_VOCAB = new HashSet<>(Arrays.asList(
-            "agreed", "not_run"
+            "agreed", "disagreed", "not_run"
     ));
 
     private static final Set<String> CONFERS_AUTHORITY_TYPES = new HashSet<>(Arrays.asList(
@@ -990,11 +990,12 @@ public class Verify {
         }
         Object verifier = verdicts.get("verifier");
         Object safety = verdicts.get("safety");
+        Object independent = verdicts.get("independent_verification");
         if (applied) {
-            if ("accept".equals(verifier) && "allow".equals(safety)) {
+            if ("accept".equals(verifier) && "allow".equals(safety) && !"disagreed".equals(independent)) {
                 return new CheckResult("verdicts_accepting", "pass", "Applied verdicts accepting");
             }
-            return new CheckResult("verdicts_accepting", "fail", "Applied repair requires verifier=accept and safety=allow");
+            return new CheckResult("verdicts_accepting", "fail", "Applied repair requires verifier=accept, safety=allow, and independent_verification!=disagreed");
         } else {
             if (safety instanceof String && !"deny".equals(safety)) {
                 return new CheckResult("verdicts_accepting", "pass", "Dry-run safety verdict is not deny");

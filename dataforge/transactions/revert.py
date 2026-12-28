@@ -48,10 +48,10 @@ def revert_transaction(
         TransactionRevertError: If the transaction is not revertible or hash checks fail.
     """
     with repair_stage_span("revert"):
-        resolved_log = (
+        log_path = (
             log_path if log_path is not None else find_transaction_log(txn_id, search_root=search_root)
         )
-        audit_report = verify_transaction_log(txn_id, log_path=resolved_log)
+        audit_report = verify_transaction_log(txn_id, log_path=log_path)
         # LEGACY_UNVERIFIED is admitted deliberately, and the reason is that revert is a
         # RECOVERY operation rather than a mutation that needs a premise. Refusing a v1 log
         # here would not withhold a write; it would strand a user with a modified file and

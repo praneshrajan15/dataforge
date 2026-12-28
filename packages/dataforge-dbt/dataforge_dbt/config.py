@@ -94,10 +94,10 @@ def load_config(
         DataForgeDbtConfigError: If the profile block or mode is invalid.
     """
     profile_block = _read_profile_block(profiles_path=profiles_path, profile_name=profile_name)
-    configured_mode = mode
-    configured_target = (
-        Path(str(profile_block.get("target_path", target_path))) if profile_block else target_path
-    )
+    profile_mode = profile_block.get("mode") if profile_block else None
+    configured_mode = mode if mode is not None else (profile_mode if profile_mode is not None else "dry_run")
+    raw_target = profile_block.get("target_path") if profile_block else None
+    configured_target = Path(str(raw_target)) if raw_target is not None else target_path
     env_target = os.environ.get("DATAFORGE_DBT_TARGET_PATH")
     resolved_target = Path(env_target) if env_target else configured_target
     return DataForgeDbtConfig(

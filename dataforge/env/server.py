@@ -84,7 +84,7 @@ def _get_env(episode_id: str | None) -> DataForgeEnv:
 
 
 def _remember_env(env: DataForgeEnv, episode_id: str) -> None:
-    """Register a session and update the legacy default environment."""
+    """Register a session without hijacking another concurrent caller's default session."""
     global _default_env
     with _registry_lock:
         if episode_id in _sessions:
@@ -92,9 +92,12 @@ def _remember_env(env: DataForgeEnv, episode_id: str) -> None:
         while len(_sessions) >= _MAX_SESSIONS:
             oldest_id = next(iter(_sessions))
             evicted = _sessions.pop(oldest_id)
+            if evicted is _default_env:
+                _default_env = None
             evicted.close()
         _sessions[episode_id] = env
-        _default_env = env
+        if _default_env is None:
+            _default_env = env
 
 
 @app.post("/reset")
