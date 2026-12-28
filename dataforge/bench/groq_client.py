@@ -14,6 +14,9 @@ from dataforge.agent._http_shared import (
     extract_openai_reasoning_tokens as _reasoning_tokens,
 )
 from dataforge.agent._http_shared import (
+    is_rate_limit_error as _shared_is_rate_limit_error,
+)
+from dataforge.agent._http_shared import (
     is_retryable_http_error as _shared_is_retryable_http_error,
 )
 from dataforge.agent._http_shared import (
@@ -63,6 +66,9 @@ def _build_meter(
     return SpendMeter(provider=provider, model=model, price=price, max_usd=max_usd)
 
 
+def _is_rate_limit_error(exc: BaseException) -> bool:
+    """Return whether an HTTP error is a rate-limit response (HTTP 429)."""
+    return _shared_is_rate_limit_error(exc)
 
 
 def _is_retryable_provider_error(exc: BaseException) -> bool:

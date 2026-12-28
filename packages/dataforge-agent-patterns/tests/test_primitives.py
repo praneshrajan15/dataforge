@@ -78,6 +78,7 @@ def test_causal_cascade_detector() -> None:
 def test_transaction_rollback_retains_callback_on_error() -> None:
     """If undo() raises, rollback_last must not drop the callback from the stack."""
     import pytest
+
     from dataforge_agent_patterns.transaction import ReversibleTransaction
 
     log = ReversibleTransaction()

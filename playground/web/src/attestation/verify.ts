@@ -484,14 +484,9 @@ export function verifyStatement(
     if (typeof verdicts.safety !== "string" || !safetyVerdicts.has(verdicts.safety)) {
       vocabularyProblems.push(`safety verdict ${JSON.stringify(verdicts.safety)}`);
     }
-    if (
-      verdicts.independent_verification !== "agreed" &&
-      verdicts.independent_verification !== "disagreed" &&
-      verdicts.independent_verification !== "not_run"
-    ) {
-      vocabularyProblems.push(
-        `independent_verification ${JSON.stringify(verdicts.independent_verification)}`,
-      );
+    const iv = verdicts.independent_verification;
+    if (iv !== "agreed" && iv !== "disagreed" && iv !== "not_run") {
+      vocabularyProblems.push(`independent_verification ${JSON.stringify(iv)}`);
     }
   } else {
     vocabularyProblems.push("verdicts is not an object");

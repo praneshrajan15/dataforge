@@ -1,5 +1,5 @@
 /** The trust surface: verdict, portable certificate, held-for-review, and proof asymmetry. */
-import { verifyAttestation, verifyStatement } from "../attestation/verify";
+import { verifyStatement } from "../attestation/verify";
 import { EvidenceNote, VerificationStrengthBadge } from "../components/primitives";
 import { motionSprings, panelVariants } from "../motion";
 import { PROOF_ATTRIBUTION_ASYMMETRY, formatLabel, heldItemKey, humanizeReviewReason, parseUnsatCore, shortHash, strengthOf } from "../observatory";
@@ -164,10 +164,10 @@ export function AttestationPanel({
   onDownloadAttestation: () => void;
 }) {
   // Run the independent TypeScript implementation of SPEC_repair_attestation.md right in
-  // the browser via async WebCrypto verifyAttestation against local File bytes when
-  // available, falling back to synchronous statement verification only against the
-  // server-reported digest (disclosed explicitly so self-consistency is not mistaken for
-  // independent local file binding).
+  // the browser. The playground API always emits a bare in-toto Statement; hashing local
+  // File bytes via WebCrypto directly keeps DSSE/Ed25519 helpers tree-shaken out of the
+  // attestation chunk while still binding verification to the actual local bytes (or
+  // explicitly disclosing "server-digest only" when no File is present).
   const syncResult = useMemo(
     () => verifyStatement(attestation.statement, { dataSha256: sourceSha256 }),
     [attestation.statement, sourceSha256],
@@ -181,8 +181,12 @@ export function AttestationPanel({
     let cancelled = false;
     void (async () => {
       try {
-        const bytes = new Uint8Array(await sourceFile.arrayBuffer());
-        const verified = await verifyAttestation(attestation.statement, { dataBytes: bytes });
+        const bytes = await sourceFile.arrayBuffer();
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        const localSha256 = Array.from(new Uint8Array(digest))
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join("");
+        const verified = verifyStatement(attestation.statement, { dataSha256: localSha256 });
         if (!cancelled) {
           setAsyncResult(verified);
         }

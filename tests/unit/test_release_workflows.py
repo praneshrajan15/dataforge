@@ -17,7 +17,7 @@ def test_pypi_workflow_refuses_prerelease_versions() -> None:
 
     assert r're.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", requested)' in workflow
     assert 'project["version"]) != ("dataforge_07", requested)' in workflow
-    assert "pypa/gh-action-pypi-publish@release/v1" in workflow
+    assert "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in workflow
     assert "repository-url: https://test.pypi.org/legacy/" not in workflow
 
 
@@ -69,6 +69,23 @@ def test_testpypi_workflow_uses_trusted_publishing_and_installed_smoke() -> None
 
 def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
     """Every public distribution must have TestPyPI and PyPI Trusted Publishing workflows."""
+    workflow_dir = PROJECT_ROOT / ".github" / "workflows"
+    reusable_text = (workflow_dir / "_publish-package.yml").read_text(encoding="utf-8")
+    reusable = yaml.load(reusable_text, Loader=yaml.BaseLoader)
+
+    # Shared satellite publisher invariants enforced once for all four side packages.
+    assert "id-token" not in reusable["permissions"]
+    publish_job = reusable["jobs"]["publish"]
+    assert publish_job["environment"] == "${{ inputs.target }}"
+    assert publish_job["permissions"]["id-token"] == "write"
+    assert "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in reusable_text
+    assert "repository-url: https://test.pypi.org/legacy/" in reusable_text
+    assert "re.fullmatch(" in reusable_text
+    assert "sha256sum --check --strict" in reusable_text
+    assert "--no-deps" in reusable_text
+    assert "scripts/ci/registry_approval_smoke.py" in reusable_text
+    assert "scripts/ci/installed_package_smoke.py" in reusable_text
+
     workflows = {
         "dataforge_07": ("publish-testpypi.yml", "publish-dataforge.yml", "v*"),
         "dataforge_07_mcp": (
@@ -93,34 +110,41 @@ def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
         ),
     }
     for package, (testpypi_name, pypi_name, tag_glob) in workflows.items():
-        testpypi = (PROJECT_ROOT / ".github" / "workflows" / testpypi_name).read_text(
-            encoding="utf-8"
-        )
-        pypi = (PROJECT_ROOT / ".github" / "workflows" / pypi_name).read_text(encoding="utf-8")
+        testpypi_text = (workflow_dir / testpypi_name).read_text(encoding="utf-8")
+        pypi_text = (workflow_dir / pypi_name).read_text(encoding="utf-8")
+        assert "==0.1.0" not in pypi_text
+        assert tag_glob in pypi_text
 
-        assert "environment: testpypi" in testpypi
-        assert "id-token: write" in testpypi
-        assert "repository-url: https://test.pypi.org/legacy/" in testpypi
-        assert package in testpypi
-        assert "workflow_dispatch:" in testpypi
+        if package == "dataforge_07":
+            assert "environment: testpypi" in testpypi_text
+            assert "id-token: write" in testpypi_text
+            assert "repository-url: https://test.pypi.org/legacy/" in testpypi_text
+            assert package in testpypi_text
+            assert "workflow_dispatch:" in testpypi_text
 
-        assert "environment: pypi" in pypi
-        assert "id-token: write" in pypi
-        assert "repository-url: https://test.pypi.org/legacy/" not in pypi
-        assert package in pypi
-        assert tag_glob in pypi
-        assert "==0.1.0" not in pypi
-        if package == "dataforge_07_dbt":
-            for workflow in (testpypi, pypi):
-                assert "python -m venv .registry-dbt" in workflow
-                assert (
-                    ".registry-dbt/bin/python -I scripts/ci/registry_approval_smoke.py" in workflow
-                )
-            assert "testpypi dataforge-07-dbt --wait-for-index" in testpypi
-            assert "pypi dataforge-07-dbt --by-name --wait-for-index" in pypi
-        elif package == "dataforge_07":
-            assert "installed-release-gate.yml" in pypi
-            assert "RELEASE_VERSION" in pypi
+            assert "environment: pypi" in pypi_text
+            assert "id-token: write" in pypi_text
+            assert "repository-url: https://test.pypi.org/legacy/" not in pypi_text
+            assert package in pypi_text
+            assert "installed-release-gate.yml" in pypi_text
+            assert "RELEASE_VERSION" in pypi_text
         else:
-            assert "PACKAGE_VERSION" in testpypi
-            assert "PACKAGE_VERSION" in pypi
+            testpypi = yaml.load(testpypi_text, Loader=yaml.BaseLoader)
+            pypi = yaml.load(pypi_text, Loader=yaml.BaseLoader)
+            assert "workflow_dispatch" in testpypi["on"]
+            assert testpypi["jobs"]["release"]["uses"] == "./.github/workflows/_publish-package.yml"
+            assert testpypi["jobs"]["release"]["with"]["package_name"] == package
+            assert testpypi["jobs"]["release"]["with"]["target"] == "testpypi"
+
+            assert pypi["jobs"]["release"]["uses"] == "./.github/workflows/_publish-package.yml"
+            assert pypi["jobs"]["release"]["with"]["package_name"] == package
+            assert pypi["jobs"]["release"]["with"]["target"] == "pypi"
+            assert pypi["jobs"]["release"]["with"]["tag_prefix"] == tag_glob.removesuffix("*")
+
+            if package == "dataforge_07_dbt":
+                assert (
+                    testpypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
+                )
+                assert pypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
+                assert testpypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"
+                assert pypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"

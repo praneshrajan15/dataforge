@@ -347,7 +347,6 @@ _WRITE_PRIMITIVE_REGISTRY: tuple[WritePrimitive, ...] = (
         "Release-gate scratch trees (packaging smoke tests).",
     ),
     WritePrimitive("dbt:dispatch.py", "write_text", "metadata", "dbt journal artifact."),
-    WritePrimitive("dbt:dispatch.py", "unlink", "metadata", "dbt temp cleanup."),
     WritePrimitive("evals:report.py", "write_text", "metadata", "Evaluation report artifacts."),
     WritePrimitive(
         "evals:harbor_export.py",

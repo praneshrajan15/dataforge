@@ -6,7 +6,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from dataforge_mcp import server as mcp_server
 from dataforge_mcp import tools as mcp_tools
 

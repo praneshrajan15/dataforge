@@ -558,7 +558,7 @@ function App() {
                 onAdvancedChange={setAdvanced}
                 onRepairModeChange={setRepairMode}
                 onEntityConsensusChange={setAllowEntityConsensus}
-                onChooseSample={chooseSample}
+                onChooseSample={(sampleName) => void chooseSample(sampleName)}
                 onFileChange={handleFileChange}
                 onAnalyze={() => void runAnalyze([])}
                 onRerun={() => void runAnalyze(acceptedConstraintIds)}

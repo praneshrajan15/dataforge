@@ -245,7 +245,37 @@ describe("timeout is distinguishable from a user cancel", () => {
       const assertion = expect(pending).rejects.toMatchObject({
         problem: { error: "request_timeout", status: 504 },
       });
-      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.advanceTimersByTimeAsync(25_000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses the extended 130s timeout for agent repair requests", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_input: RequestInfo | URL, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new DOMException("aborted", "AbortError")),
+              );
+            }),
+        ),
+      );
+      const client = new DataForgeClient("https://api.example.test");
+      const settled = vi.fn();
+      const pending = client.analyze(new File(["id\n1"], "s.csv"), false, [], "agent");
+      pending.then(settled, settled);
+      const assertion = expect(pending).rejects.toMatchObject({
+        problem: { error: "request_timeout", status: 504 },
+      });
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(105_000);
       await assertion;
     } finally {
       vi.useRealTimers();
