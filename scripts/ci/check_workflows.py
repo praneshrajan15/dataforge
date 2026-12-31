@@ -183,6 +183,12 @@ def check_workflow_file(path: Path) -> list[str]:
                 errors.append(f"{path} ({label}): step-level continue-on-error is disallowed")
             if "uses" in step:
                 uses = str(step["uses"])
+                if "workflow_call" in events and uses.startswith("pypa/gh-action-pypi-publish@"):
+                    errors.append(
+                        f"{path} ({label}): reusable workflow must not invoke "
+                        "pypa/gh-action-pypi-publish (PyPI Trusted Publishing checks caller "
+                        "job_workflow_ref)"
+                    )
                 if "@" not in uses:
                     errors.append(f"{path} ({label}): action {uses!r} missing ref")
                 else:

@@ -118,7 +118,7 @@ Controls:
 
 - Use PyPI/TestPyPI Trusted Publishing through GitHub OIDC instead of stored
   tokens.
-- All PyPI workflows (core and satellite via `_publish-package.yml`) refuse prerelease versions and separate build/smoke from `id-token: write` upload.
+- All PyPI workflows (core and direct satellite publish workflows) refuse prerelease versions and separate build/smoke from `id-token: write` upload.
 - Core `publish-dataforge.yml` requires a passing TestPyPI rehearsal on the same `main` commit before real PyPI; satellite packages support TestPyPI rehearsal via `workflow_dispatch`.
 - Dependency audit and SBOM generation are part of the backend gate when tools
   are available, and can be made required for release.

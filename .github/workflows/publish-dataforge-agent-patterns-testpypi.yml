@@ -11,14 +11,207 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
+    name: Validate and build distributions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      wheel: ${{ steps.build.outputs.wheel }}
+      wheel_sha256: ${{ steps.build.outputs.wheel_sha256 }}
+      sdist: ${{ steps.build.outputs.sdist }}
+      sdist_sha256: ${{ steps.build.outputs.sdist_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate release target, branch, and version
+        id: meta
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_REPOSITORY,,}" == "praneshrajan15/dataforge" ]]
+          [[ "${GITHUB_REF}" == "refs/heads/main" ]]
+          python -I - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          project = tomllib.loads(
+              Path("packages/dataforge-agent-patterns/pyproject.toml").read_text(encoding="utf-8")
+          )["project"]
+          version = project["version"]
+          if project["name"] != "dataforge_07_agent_patterns":
+              raise SystemExit(f"Package name mismatch: {project['name']!r}")
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              raise SystemExit(f"Unexpected version: {version!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+              print(f"version={version}", file=outputs)
+          PY
+
+      - name: Build and digest distributions
+        id: build
+        run: |
+          set -euo pipefail
+          python -I -m pip install --no-cache-dir build==1.2.2.post1
+          python -I -m build packages/dataforge-agent-patterns --sdist --wheel --outdir candidate-dist
+          python -I - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          dist_dir = Path("candidate-dist")
+          wheels = sorted(dist_dir.glob("*.whl"))
+          sdists = sorted(dist_dir.glob("*.tar.gz"))
+          if len(wheels) != 1 or len(sdists) != 1:
+              raise SystemExit(f"Expected 1 wheel and 1 sdist, found {wheels} / {sdists}")
+          wheel, sdist = wheels[0], sdists[0]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+              print(f"wheel={wheel.name}", file=outputs)
+              print(f"wheel_sha256={hashlib.sha256(wheel.read_bytes()).hexdigest()}", file=outputs)
+              print(f"sdist={sdist.name}", file=outputs)
+              print(f"sdist_sha256={hashlib.sha256(sdist.read_bytes()).hexdigest()}", file=outputs)
+          PY
+
+      - name: Smoke built agent-patterns package locally
+        env:
+          WHEEL: ${{ steps.build.outputs.wheel }}
+        run: |
+          set -euo pipefail
+          python -I -m venv "$RUNNER_TEMP/built-smoke"
+          exe="$RUNNER_TEMP/built-smoke/bin/python"
+          "$exe" -I -m pip --isolated install --no-cache-dir "candidate-dist/$WHEEL"
+          "$exe" -I scripts/ci/installed_package_smoke.py \
+            --package dataforge_07_agent_patterns \
+            --output "$RUNNER_TEMP/built-smoke.json"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-dist-dataforge_07_agent_patterns-${{ github.run_attempt }}
+          path: candidate-dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified distributions
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: testpypi
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/_publish-package.yml
-    with:
-      package_dir: packages/dataforge-agent-patterns
-      package_name: dataforge_07_agent_patterns
-      tag_prefix: dataforge-agent-patterns-v
-      target: testpypi
-      smoke_mode: installed_package_smoke
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-dist-dataforge_07_agent_patterns-${{ github.run_attempt }}
+          path: dist
+
+      - name: Verify distribution digests before upload
+        env:
+          WHEEL: ${{ needs.build.outputs.wheel }}
+          WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
+          SDIST: ${{ needs.build.outputs.sdist }}
+          SDIST_SHA256: ${{ needs.build.outputs.sdist_sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$WHEEL_SHA256" "dist/$WHEEL" "$SDIST_SHA256" "dist/$SDIST" | sha256sum --check --strict
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  smoke:
+    name: Verify installed TestPyPI distribution
+    needs: [build, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+      WHEEL: ${{ needs.build.outputs.wheel }}
+      WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
+      SDIST: ${{ needs.build.outputs.sdist }}
+      SDIST_SHA256: ${{ needs.build.outputs.sdist_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify TestPyPI digests and installed smoke
+        run: |
+          set -euo pipefail
+          mkdir -p registry-evidence downloaded
+          python -I - <<'PY'
+          import hashlib
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          version = os.environ["RELEASE_VERSION"]
+          expected = {
+              os.environ["WHEEL"]: os.environ["WHEEL_SHA256"],
+              os.environ["SDIST"]: os.environ["SDIST_SHA256"],
+          }
+          for attempt in range(12):
+              try:
+                  with urllib.request.urlopen(f"https://test.pypi.org/pypi/dataforge-07-agent-patterns/{version}/json", timeout=30) as resp:
+                      manifest = json.load(resp)
+                  if len(manifest["urls"]) == 2:
+                      break
+              except urllib.error.HTTPError as exc:
+                  if exc.code != 404:
+                      raise
+              time.sleep(10)
+          else:
+              raise SystemExit(f"Missing dataforge-07-agent-patterns=={version} on test.pypi.org")
+          observed = {}
+          for entry in manifest["urls"]:
+              url = urllib.parse.urlsplit(entry["url"])
+              if url.scheme != "https" or url.hostname != "test-files.pythonhosted.org" or entry["yanked"]:
+                  raise SystemExit(f"Unexpected artifact entry: {entry}")
+              with urllib.request.urlopen(entry["url"], timeout=45) as stream:
+                  digest = hashlib.file_digest(stream, "sha256").hexdigest()
+              if digest != entry["digests"]["sha256"]:
+                  raise SystemExit(f"Index digest mismatch for {entry['filename']}")
+              observed[entry["filename"]] = digest
+          if observed != expected:
+              raise SystemExit(f"Digest mismatch: expected={expected} observed={observed}")
+          print(f"Verified test.pypi.org dataforge-07-agent-patterns=={version}")
+          PY
+          python -I -m venv "$RUNNER_TEMP/registry-smoke"
+          exe="$RUNNER_TEMP/registry-smoke/bin/python"
+          # Download ONLY the named wheel with --no-deps so third-party deps
+          # are never resolved from TestPyPI.
+          "$exe" -I -m pip --isolated download --no-cache-dir --no-deps --only-binary=:all: \
+            --index-url https://test.pypi.org/simple/ \
+            --dest downloaded "dataforge_07_agent_patterns==${RELEASE_VERSION}"
+          printf '%s  %s\n' "$WHEEL_SHA256" "downloaded/$WHEEL" | sha256sum --check --strict
+          "$exe" -I -m pip --isolated install --no-cache-dir \
+            --index-url https://pypi.org/simple/ "downloaded/$WHEEL"
+          "$exe" -I scripts/ci/installed_package_smoke.py \
+            --package dataforge_07_agent_patterns \
+            --output "registry-evidence/dataforge_07_agent_patterns-testpypi-smoke.json"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dataforge_07_agent_patterns-testpypi-smoke-${{ github.run_attempt }}
+          path: registry-evidence/
+          if-no-files-found: error

@@ -109,3 +109,28 @@ jobs:
     assert "deleted branch" in errors
     assert "missing explicit top-level permissions" in errors
     assert "unpinned or disallowed runs-on" in errors
+
+
+def test_rejects_pypi_publish_inside_reusable_workflow(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        "_reusable-pub.yml",
+        """
+name: Reusable publish
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+""",
+    )
+    errors = "\n".join(check_workflow_file(path))
+    assert "reusable workflow must not invoke pypa/gh-action-pypi-publish" in errors
