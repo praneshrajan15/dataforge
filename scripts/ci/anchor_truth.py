@@ -50,7 +50,10 @@ from dataforge.bench.methods import run_heuristic_episode
 from dataforge.datasets.real_world import load_real_world_dataset
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-ARTIFACT = PROJECT_ROOT / "eval" / "results" / "agent_comparison.json"
+# Frozen 2026-09-07 historical baseline (pinned by scripts/ci/synthetic_anchor.py).
+FROZEN_ARTIFACT = PROJECT_ROOT / "eval" / "results" / "agent_comparison.json"
+# Clean hosted current-stack anchor (ubuntu-24.04, git_dirty=false, run 52993955816).
+ARTIFACT = PROJECT_ROOT / "eval" / "results" / "agent_comparison_2026-12-31.json"
 _METHOD = "heuristic"
 _F1_PLACES = 4
 
