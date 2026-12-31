@@ -128,6 +128,34 @@ def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
             assert package in pypi_text
             assert "installed-release-gate.yml" in pypi_text
             assert "RELEASE_VERSION" in pypi_text
+        elif package == "dataforge_07_mcp":
+            # PyPI Trusted Publishing rejects reusable workflows (`job_workflow_ref` mismatch),
+            # so MCP calls pypa/gh-action-pypi-publish directly in its registered workflow files.
+            testpypi = yaml.load(testpypi_text, Loader=yaml.BaseLoader)
+            pypi = yaml.load(pypi_text, Loader=yaml.BaseLoader)
+            assert "workflow_dispatch" in testpypi["on"]
+            assert "id-token" not in testpypi["permissions"]
+            assert "id-token" not in pypi["permissions"]
+            assert testpypi["jobs"]["publish"]["environment"] == "testpypi"
+            assert testpypi["jobs"]["publish"]["permissions"]["id-token"] == "write"
+            assert pypi["jobs"]["publish"]["environment"] == "pypi"
+            assert pypi["jobs"]["publish"]["permissions"]["id-token"] == "write"
+            assert (
+                "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086"
+                in testpypi_text
+            )
+            assert (
+                "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in pypi_text
+            )
+            assert "repository-url: https://test.pypi.org/legacy/" in testpypi_text
+            assert "repository-url: https://test.pypi.org/legacy/" not in pypi_text
+            assert "scripts/ci/registry_approval_smoke.py" in testpypi_text
+            assert "scripts/ci/registry_approval_smoke.py" in pypi_text
+            assert "sha256sum --check --strict" in testpypi_text
+            assert "sha256sum --check --strict" in pypi_text
+            assert "re.fullmatch(" in pypi_text
+            assert "_publish-package.yml" not in testpypi_text
+            assert "_publish-package.yml" not in pypi_text
         else:
             testpypi = yaml.load(testpypi_text, Loader=yaml.BaseLoader)
             pypi = yaml.load(pypi_text, Loader=yaml.BaseLoader)
@@ -149,11 +177,10 @@ def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
             assert pypi["jobs"]["release"]["with"]["target"] == "pypi"
             assert pypi["jobs"]["release"]["with"]["tag_prefix"] == tag_glob.removesuffix("*")
 
-            if package in {"dataforge_07_dbt", "dataforge_07_mcp"}:
-                expected_dist = package.replace("_", "-")
+            if package == "dataforge_07_dbt":
                 assert (
                     testpypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
                 )
                 assert pypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
-                assert testpypi["jobs"]["release"]["with"]["dist_name"] == expected_dist
-                assert pypi["jobs"]["release"]["with"]["dist_name"] == expected_dist
+                assert testpypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"
+                assert pypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"
