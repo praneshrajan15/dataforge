@@ -5,16 +5,11 @@ from __future__ import annotations
 import csv
 import json
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from dataforge.approved_batch import _csv_after_edits
-from dataforge.invoice_evidence import (
-    InvoiceEvidenceProofData,
-    evaluate_invoice_evidence,
-    render_row_scoped_outputs,
-)
 from dataforge.invoice_reconciliation import (
     _DIGEST,
     _KEYS,
@@ -25,7 +20,10 @@ from dataforge.invoice_reconciliation import (
     _sha,
     _unique_object,
 )
-from dataforge.rules.engine import GuardedRule
+
+if TYPE_CHECKING:
+    from dataforge.invoice_evidence import InvoiceEvidenceProofData
+    from dataforge.rules.engine import GuardedRule
 
 
 class InvoiceRepairProof(BaseModel):
@@ -101,6 +99,12 @@ def verify_invoice_evidence_proof(
     - cancelling-total flags or deltas disagree with replay, or
     - the exact delivered CSV bytes (or held sidecar CSV bytes) differ from replay.
     """
+    from dataforge.invoice_evidence import (
+        InvoiceEvidenceProofData,
+        evaluate_invoice_evidence,
+        render_row_scoped_outputs,
+    )
+
     saved = json.loads(receipt, object_pairs_hook=_unique_object)
     if not isinstance(saved, dict) or saved.get("status") not in ("ready", "applied", "staged"):
         raise ValueError("Provide a ready, applied, or staged invoice_evidence_v2 receipt.")

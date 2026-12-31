@@ -220,3 +220,21 @@ def test_guarded_rule_transform_verified_and_contradiction_held(tmp_path: Path) 
     assert bad_receipt.status == "held"
     assert len(bad_receipt.rule_suspensions) == 1
     assert bad_receipt.rule_suspensions[0].reason == "authoritative_contradiction"
+
+
+def test_invoice_proof_import_does_not_load_pandas() -> None:
+    import subprocess
+    import sys
+
+    probe = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, dataforge.invoice_proof; assert 'pandas' not in sys.modules",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert probe.returncode == 0, probe.stderr

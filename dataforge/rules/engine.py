@@ -12,9 +12,8 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
-from typing import Literal, Self
+from typing import TYPE_CHECKING, Literal, Self
 
-import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from dataforge.conformal import (
@@ -25,10 +24,10 @@ from dataforge.conformal import (
     population_stability_index,
 )
 from dataforge.evidence.conformal_policy import DEFAULT_CONFORMAL_GRID
-from dataforge.repairers.base import ProposedFix
-from dataforge.transactions.txn import CellFix
-from dataforge.verifier.differential import DifferentialResult, differential_verify
-from dataforge.verifier.schema import Schema
+
+if TYPE_CHECKING:
+    from dataforge.verifier.differential import DifferentialResult
+    from dataforge.verifier.schema import Schema
 
 RuleTemplate = Literal[
     "minor_to_major_scale",
@@ -284,6 +283,12 @@ def verify_rule_differential(
     schema: Schema,
 ) -> DifferentialResult:
     """Cross-check candidate rule outputs through SMTVerifier + DirectVerifier fail-closed."""
+    import pandas as pd
+
+    from dataforge.repairers.base import ProposedFix
+    from dataforge.transactions.txn import CellFix
+    from dataforge.verifier.differential import differential_verify
+
     frame = pd.DataFrame(list(sample_rows))
     fixes: list[ProposedFix] = []
     for index, row in enumerate(sample_rows):
