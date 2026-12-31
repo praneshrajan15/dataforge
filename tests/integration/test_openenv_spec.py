@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from dataforge import sql_sandbox
 from dataforge.agent.tool_actions import (
     Diagnose,
     Fix,
@@ -67,12 +68,28 @@ class TestInspectRows:
 class TestSqlQuery:
     """Tests for SQL_QUERY action."""
 
-    def test_valid_select(self, env: DataForgeEnv) -> None:
-        env.reset(seed=42)
-        action = SqlQuery(action_type="SQL_QUERY", query="SELECT * FROM data LIMIT 3")
-        result = env.step(action)
-        assert result.observation.latest_result is not None
-        assert result.observation.latest_result.success is True
+    def test_valid_select(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        with TestClient(app) as client:
+            episode_id = client.post("/reset").json()["info"]["episode_id"]
+            action = {
+                "episode_id": episode_id,
+                "action_type": "SQL_QUERY",
+                "query": "SELECT * FROM data LIMIT 3",
+            }
+            with monkeypatch.context() as budget:
+                # Expire the real subprocess deadline using a benign query.
+                budget.setattr(sql_sandbox, "_SQL_TIMEOUT_SECONDS", 0)
+                response = client.post("/step", json=action)
+            assert response.status_code == 200
+            result = response.json()["observation"]["latest_result"]
+            assert result["success"] is False
+            assert result["error"]["reason"] == "SQL query exceeded its execution deadline."
+
+            response = client.post("/step", json=action)
+            assert response.status_code == 200
+            result = response.json()["observation"]["latest_result"]
+            assert result["success"] is True
+            assert len(result["data"]) == 3
 
     def test_write_rejected(self, env: DataForgeEnv) -> None:
         env.reset(seed=42)
