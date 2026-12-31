@@ -95,7 +95,10 @@ The CLI and local MCP server share the same operation and journal.
 dataforge reconcile-csv /absolute/operator/reconciliation.json --state-root /absolute/operator
 ```
 
-[Authorization, commands and recovery](specs/SPEC_invoice_reconciliation.md)
+[Authorization, commands and recovery](specs/SPEC_invoice_reconciliation.md) ·
+[Evidence v2 multi-source & `row_scoped` spec](specs/SPEC_invoice_evidence_v2.md) ·
+[Two-close external operator runbook](docs/operator/invoice_pilot_kit.md) ·
+[Guarded repair rules v1](specs/SPEC_guarded_repair_rules.md)
 
 ## Verify a complete invoice report
 

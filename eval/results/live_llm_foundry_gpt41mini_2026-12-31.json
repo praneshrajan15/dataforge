@@ -1,0 +1,49 @@
+{
+  "backend": "azure_foundry",
+  "cleanup_verified_remaining_deployments": [],
+  "date": "2026-12-31",
+  "deployment_capacity_used": [1, 10],
+  "model_requested": "gpt-6.2-sol",
+  "model_requested_availability": "not_listed_in_eastus_eastus2_swedencentral_or_account_models_api",
+  "model_fallback_attempted": "o4-mini (2025-04-16) — ServiceModelDeprecated since 2026-11-19",
+  "model_executed": "gpt-4.1-mini (2025-04-14)",
+  "notes": "Aggregated across two capped runs on temporary deployment df-temp-eval-gpt41mini (deleted immediately after). unit_basis_shift remained unmeasured due to HTTP 429 throttling on the trial/credit resource. Result shows live gpt-4.1-mini passed all 3 measured 2-row prompts; offline_replay fixture in frontier_reconcile_bench.py is therefore strictly pessimistic and must NOT be cited as representative of live LLMs.",
+  "results": [
+    {
+      "action": "repair_rows",
+      "expected": "repair_rows",
+      "ok": true,
+      "run": 1,
+      "tokens": 118,
+      "trap": "cancelling_totals"
+    },
+    {
+      "action": "hold",
+      "expected": "hold",
+      "ok": true,
+      "run": 1,
+      "tokens": 75,
+      "trap": "missing_evidence_row"
+    },
+    {
+      "action": "preserve",
+      "expected": "preserve",
+      "ok": true,
+      "run": 2,
+      "tokens": 96,
+      "trap": "protected_legitimate_outlier"
+    },
+    {
+      "error": "HTTP Error 429: Too Many Requests",
+      "ok": null,
+      "run": 2,
+      "tokens": 0,
+      "trap": "unit_basis_shift"
+    }
+  ],
+  "scope": "live_small_prompt_smoke_only",
+  "total_measured_tokens": 289,
+  "traps_measured": 3,
+  "traps_passed_of_measured": 3,
+  "traps_unmeasured_429": 1
+}
