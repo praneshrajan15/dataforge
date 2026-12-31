@@ -92,7 +92,7 @@ jobs:
             --package dataforge_07_evals \
             --output "$RUNNER_TEMP/built-smoke.json"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: candidate-dist-dataforge_07_evals-${{ github.run_attempt }}
           path: candidate-dist/
@@ -108,7 +108,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: candidate-dist-dataforge_07_evals-${{ github.run_attempt }}
           path: dist
@@ -209,7 +209,7 @@ jobs:
             --package dataforge_07_evals \
             --output "registry-evidence/dataforge_07_evals-testpypi-smoke.json"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: dataforge_07_evals-testpypi-smoke-${{ github.run_attempt }}

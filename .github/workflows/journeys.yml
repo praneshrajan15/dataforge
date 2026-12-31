@@ -29,7 +29,7 @@ jobs:
       - name: Require every published planted fault to go red
         run: |
           "$RUNNER_TEMP/pypi/bin/python" -I docs/operator/journeys.py --plant-all --output "$RUNNER_TEMP/published-journeys-red-all.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: published-journeys
           path: |
@@ -63,7 +63,7 @@ jobs:
       - name: Require every candidate planted fault to go red
         run: |
           "$RUNNER_TEMP/candidate/bin/python" -I docs/operator/journeys.py --plant-all --output "$RUNNER_TEMP/candidate-journeys-red-all.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: candidate-journeys
           path: |
@@ -97,7 +97,7 @@ jobs:
         shell: pwsh
         run: |
           & "$env:RUNNER_TEMP/candidate/Scripts/python.exe" -I docs/operator/journeys.py --plant-all --output "$env:RUNNER_TEMP/windows-journeys-red-all.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows-journeys
           path: |
