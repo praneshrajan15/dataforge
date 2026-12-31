@@ -52,7 +52,7 @@ bench = [
     "httpx>=0.27",
     "tenacity>=8.3",
     "python-dotenv>=1.0",
-    "pyarrow>=16.0",
+    "pyarrow>=26.0.1",
 ]
 causal = [
     "pandas>=2.2",
@@ -116,7 +116,7 @@ dev = [
     "httpx>=0.27",
     "tenacity>=8.3",
     "python-dotenv>=1.0",
-    "pyarrow>=16.0",
+    "pyarrow>=26.0.1",
     "networkx>=3.3",
     "causal-learn>=0.1.4",
     "hyppo>=0.5.2",
@@ -149,22 +149,12 @@ providers = [
 pandas = [
     "pandas>=2.2",
 ]
-# Deliberately NOT a member of `all`, and that omission is the point. `kaggle` is an operational
-# credential tool used by exactly one consumer -- scripts/preflight/check_kaggle_auth.py, which
-# dataforge/release/doctor.py invokes for the Kaggle OAuth clean-config check. It is imported
-# lazily inside a function and guarded by ImportError, so nothing breaks without it. Putting it in
-# `all` would install it for every developer and permanently widen the pip-audit surface (kaggle
-# pulls `bleach`) for a tool most sessions never run.
-#
-# `kagglesdk` is intentionally not listed: kaggle 2.2.4 already requires kagglesdk<1.0,>=0.1.35,
-# so naming it here would duplicate a constraint upstream owns.
-#
-# Not declarable, and not attempted: `kaggle_secrets`, imported at 11 sites across
-# scripts/remote/ and training/kaggle_*_kernel/. It is not on PyPI at all -- it exists only inside
-# the Kaggle notebook runtime, which is why every one of those imports sits in a try/except that
-# degrades to an explicit "unavailable" result.
+# `kaggle` 2.2.x still depends on archived, unmaintained `bleach` (GHSA-g75f-g53v-794x,
+# no patched version). This optional extra therefore pins only `kagglesdk` (which has zero
+# `bleach` dependency). Operators who run scripts/preflight/check_kaggle_auth.py --check-cli
+# should install the `kaggle` CLI separately in an isolated venv or pipx environment.
 kaggle = [
-    "kaggle>=2",
+    "kagglesdk>=0.1.40,<1",
 ]
 playground = [
     "pandas>=2.2",
