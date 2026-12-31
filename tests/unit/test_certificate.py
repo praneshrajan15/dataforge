@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
 from dataforge.calibration import AbstentionPolicy
 from dataforge.certificate import reverify_certificate, verify_certificate
 from dataforge.engine.repair import RepairPipelineRequest, run_repair_pipeline
+from dataforge.verifier.schema import AcceptedValues, Schema
 from tests.support.tables import build_premised_repairable_table
 
 
@@ -347,47 +349,54 @@ def test_reverify_detects_tampered_data(tmp_path: Path) -> None:
 
 
 def test_reverify_catches_a_lying_strength_label() -> None:
-    # A receipt that claims an unverified LLM value is "proven" (no schema) must
-    # be rejected -- the certificate is not allowed to lie.
+    data = b"id,city\n1,Boston\n"
+    fix = {
+        "row": 0,
+        "column": "city",
+        "old_value": "",
+        "new_value": "Boston",
+        "provenance": "llm_live",
+    }
     receipt = {
         "schema_version": "repair_receipt_v1",
         "applied": True,
         "reversible": True,
         "source_path": "x.csv",
         "source_sha256": "a" * 64,
-        "post_sha256": "b" * 64,
+        "post_sha256": sha256(data).hexdigest(),
         "txn_id": "txn-x",
         "revert_command": "dataforge revert txn-x",
         "verifier_verdict": "accept",
         "safety_verdict": "allow",
-        "candidate_provenance": ["llm_live"],
-        "applied_fixes": [
-            {
-                "row": 0,
-                "column": "city",
-                "old_value": "",
-                "new_value": "Atlantis",
-                "detector_id": "missing_value",
-                "provenance": "llm_live",
-                "verification_strength": "proven",
-            }
-        ],
+        "authoritative_columns": ["city"],
     }
-    # Provide data that matches the forged post hash is impossible here; skip the
-    # hash check by not passing data that must match, and assert the label lie is
-    # caught. We craft data_bytes matching post_sha256 is not needed: the strength
-    # check runs regardless.
-    verification = reverify_certificate(receipt, data_bytes=b"city\nAtlantis\n")
-    assert verification.ok is False
-    assert any(
-        c.name == "reverify_recorded_strength_truthful" and not c.ok for c in verification.checks
+    string_type_schema = Schema(columns={"id": "int", "city": "str"})
+    constrained_schema = Schema(
+        columns={"id": "int", "city": "str"},
+        accepted_values=(AcceptedValues(column="city", values=("Boston", "Denver")),),
     )
+    for schema, strength, expected_ok in (
+        (None, "proven", False),
+        (Schema(columns={"id": "int"}), "proven", False),
+        (string_type_schema, "proven", False),
+        (string_type_schema, "plausibility_only", True),
+        (constrained_schema, "proven", True),
+        (constrained_schema, "plausibility_only", True),
+    ):
+        verification = reverify_certificate(
+            {**receipt, "applied_fixes": [{**fix, "verification_strength": strength}]},
+            data_bytes=data,
+            schema=schema,
+        )
+        failed = {check.name for check in verification.checks if not check.ok}
+        assert failed == (set() if expected_ok else {"reverify_recorded_strength_truthful"})
+        assert verification.ok is expected_ok
 
 
 def test_reverify_cross_checks_with_diverse_verifier_on_authoritative_schema() -> None:
     # With an authoritative schema, reverify re-derives ACCEPT using TWO
     # independently-written checkers (SMT + Direct) and records their agreement.
-    from dataforge.verifier.schema import DomainBound, Schema
+    from dataforge.verifier.schema import DomainBound
 
     receipt = {
         "schema_version": "repair_receipt_v1",
