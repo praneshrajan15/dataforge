@@ -158,13 +158,7 @@ jobs:
             "$exe" -I -m pip --isolated install --no-cache-dir "candidate-dist/$WHEEL"
           fi
           if [ "$PACKAGE_NAME" = "dataforge_07_mcp" ]; then
-            "$exe" -I - <<'PY'
-            import sys
-            from pathlib import Path
-
-            cmd = Path(sys.executable).with_name("dataforge-mcp")
-            assert cmd.exists(), cmd
-            PY
+            "$exe" -I -c "import sys; from pathlib import Path; cmd = Path(sys.executable).with_name('dataforge-mcp'); assert cmd.exists(), cmd"
           fi
           if [ "$SMOKE_MODE" = "installed_package_smoke" ] && [ "$PACKAGE_NAME" != "dataforge_07_mcp" ]; then
             "$exe" -I scripts/ci/installed_package_smoke.py \
