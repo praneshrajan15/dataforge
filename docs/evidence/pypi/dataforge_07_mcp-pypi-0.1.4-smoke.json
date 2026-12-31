@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "package": "dataforge_07_mcp",
+  "registry_release": {
+    "approved_batch_smoke": true,
+    "core_version": "0.1.6",
+    "core_wheel_sha256": "b33078ed9d1d38fc183100f3d655f54706fa980b9a1a9054c688f05c6084f7cb",
+    "index": "pypi",
+    "install_method": "by_name",
+    "package": "dataforge_07_mcp",
+    "version": "0.1.4",
+    "wheel_sha256": "3b6d8ca328c9850d3a531b5bb225013c3b83a9c0dca0f4a5018f4ffd394abf74"
+  },
+  "schema_version": "dataforge_installed_package_smoke_v1",
+  "steps": [
+    {
+      "command": [
+        "/home/runner/work/_temp/registry-smoke/bin/dataforge-mcp",
+        "--help"
+      ],
+      "name": "mcp_help",
+      "returncode": 0,
+      "stderr_tail": "",
+      "stdout_tail": "usage: dataforge-mcp [-h] {serve} ...\n\npositional arguments:\n  {serve}\n    serve     Start the MCP server.\n\noptions:\n  -h, --help  show this help message and exit\n"
+    },
+    {
+      "command": [
+        "/home/runner/work/_temp/registry-smoke/bin/dataforge-mcp",
+        "serve"
+      ],
+      "name": "mcp_stdio_tools",
+      "returncode": 0,
+      "stderr_tail": "",
+      "stdout_tail": "stdio MCP tool smoke passed"
+    }
+  ],
+  "workdir": "/tmp/dataforge_07_mcp-installed-smoke-4j2zetmg"
+}

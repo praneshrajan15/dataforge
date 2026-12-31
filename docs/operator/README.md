@@ -29,7 +29,7 @@ To check an integrated revision, open [Installed safety qualification](https://g
 | **3. Dispatch `evidence` (experimental; also `investigate`)** | `dataforge evidence status <target> <txn-id>` (`investigate verify <target> <grant> <sources>` replays) | `dataforge evidence undo <target> <txn-id> <head>` |
 | **4. Hosted Azure Playground (stateless dry-run)** | Check `/health` and revision list in [DEPLOY.md](../../playground/web/DEPLOY.md) | Roll back Container App revision per [DEPLOY.md](../../playground/web/DEPLOY.md) |
 
-*(Release parity note: `dataforge-07-mcp` source is `0.1.4` (unpublished on PyPI); live PyPI serves `0.1.3` (uploaded `2026-12-04`, run `47376476145`), while the last recorded receipt in [publish_report.json](../evidence/pypi/publish_report.json) is `0.1.2` from `2026-12-03`; see `distributionNotes` in [support.json](support.json).)*
+*(Release parity note: `dataforge-07-mcp` `0.1.4` is published on PyPI (run `52986198168`; TestPyPI `52985583629`) and recorded in [publish_report.json](../evidence/pypi/publish_report.json); `0.1.3` audit continuity is archived in [dataforge_07_mcp-0.1.3-backfill.json](../evidence/pypi/dataforge_07_mcp-0.1.3-backfill.json).)*
 
 ### Post-check and hold criteria
 

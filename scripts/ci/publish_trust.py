@@ -19,6 +19,15 @@ def trusted_publish_source(
     if package_name == "dataforge_07" and version in {"0.1.5", "0.1.6"}:
         ref = "refs/heads/main" if index == "testpypi" else f"refs/tags/v{version}"
         return "praneshrajan15/dataforge", ref
+    if package_name == "dataforge_07_mcp" and version == "0.1.4":
+        return "praneshrajan15/dataforge", "refs/heads/main"
+    if package_name == "dataforge_07_mcp" and version == "0.1.3":
+        ref = (
+            "refs/heads/codex/dataforge-0.1.3-testpypi"
+            if index == "testpypi"
+            else "refs/heads/codex/release-0.1.3"
+        )
+        return "praneshrajan15/dataforge", ref
     if version == "0.1.0" and package_name in _ORIGINAL_PACKAGES:
         return "Aegis15/dataforge", "refs/heads/main"
     if version == "0.1.1" and package_name in _WRITE_SAFETY_PACKAGES:

@@ -1,0 +1,171 @@
+{
+  "note": "Audit-continuity backfill verified against PyPI/TestPyPI Fulcio provenance on 2026-12-31. Older 0.1.3 workflow smoke artifacts (runs 47374023570, 47376476145) used installed_package_smoke without the registry_release block required by registry_smoke_matches(), so 0.1.3 is archived here rather than claimed as a full v2 smoke receipt.",
+  "package": "dataforge_07_mcp",
+  "prior_publish_report_entry_0_1_2": {
+    "attestations": true,
+    "name": "dataforge_07_mcp",
+    "pypi": {
+      "index": "pypi",
+      "project_url": "https://pypi.org/project/dataforge-07-mcp/",
+      "sdist": {
+        "download_url": "https://files.pythonhosted.org/packages/bf/37/4e4ba0ffce886e644f1a0adb0dccf0b8de7d2a090156f4af1b13e6ffd299/dataforge_07_mcp-0.1.2.tar.gz",
+        "filename": "dataforge_07_mcp-0.1.2.tar.gz",
+        "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+        "integrity_subject_sha256": "e232f85d1921ac77b09cffdf1138902a7ac6c5e789f1b60a7c6cdafb3df092fd",
+        "package_type": "sdist",
+        "provenance_url": "https://pypi.org/integrity/dataforge-07-mcp/0.1.2/dataforge_07_mcp-0.1.2.tar.gz/provenance",
+        "sha256": "e232f85d1921ac77b09cffdf1138902a7ac6c5e789f1b60a7c6cdafb3df092fd",
+        "trusted_publisher": {
+          "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp.yml@refs/heads/codex/release-0.1.2",
+          "oidc_issuer": "https://token.actions.githubusercontent.com",
+          "ref": "refs/heads/codex/release-0.1.2",
+          "repository": "praneshrajan15/dataforge",
+          "workflow": "publish-dataforge-mcp.yml"
+        },
+        "upload_time_iso_8601": "2026-12-03T10:53:20.328051Z"
+      },
+      "wheel": {
+        "download_url": "https://files.pythonhosted.org/packages/00/b5/f1069098d3c747af927a4e298a701825eb1dbceec373e9aef08418cd016e/dataforge_07_mcp-0.1.2-py3-none-any.whl",
+        "filename": "dataforge_07_mcp-0.1.2-py3-none-any.whl",
+        "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+        "integrity_subject_sha256": "dcba279106b05c7fcaee540cdb024a68e9faf4060d69c804ebeddb21e4ec5270",
+        "package_type": "bdist_wheel",
+        "provenance_url": "https://pypi.org/integrity/dataforge-07-mcp/0.1.2/dataforge_07_mcp-0.1.2-py3-none-any.whl/provenance",
+        "sha256": "dcba279106b05c7fcaee540cdb024a68e9faf4060d69c804ebeddb21e4ec5270",
+        "trusted_publisher": {
+          "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp.yml@refs/heads/codex/release-0.1.2",
+          "oidc_issuer": "https://token.actions.githubusercontent.com",
+          "ref": "refs/heads/codex/release-0.1.2",
+          "repository": "praneshrajan15/dataforge",
+          "workflow": "publish-dataforge-mcp.yml"
+        },
+        "upload_time_iso_8601": "2026-12-03T10:53:19.405940Z"
+      }
+    },
+    "pypi_fresh_install": true,
+    "pypi_smoke_log_path": "pypi/dataforge_07_mcp-pypi-0.1.2-smoke.json",
+    "testpypi": {
+      "index": "testpypi",
+      "project_url": "https://test.pypi.org/project/dataforge-07-mcp/",
+      "sdist": {
+        "download_url": "https://test-files.pythonhosted.org/packages/0c/96/3b0644ab48bc9e25c8cb4515d97fae0c4cf1bd680119507f7ed1c3b606bd/dataforge_07_mcp-0.1.2.tar.gz",
+        "filename": "dataforge_07_mcp-0.1.2.tar.gz",
+        "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+        "integrity_subject_sha256": "065ff249ece764399389efe846236efe5951c8d5867a7cdb1f85402742135706",
+        "package_type": "sdist",
+        "provenance_url": "https://test.pypi.org/integrity/dataforge-07-mcp/0.1.2/dataforge_07_mcp-0.1.2.tar.gz/provenance",
+        "sha256": "065ff249ece764399389efe846236efe5951c8d5867a7cdb1f85402742135706",
+        "trusted_publisher": {
+          "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp-testpypi.yml@refs/heads/codex/release-0.1.2",
+          "oidc_issuer": "https://token.actions.githubusercontent.com",
+          "ref": "refs/heads/codex/release-0.1.2",
+          "repository": "praneshrajan15/dataforge",
+          "workflow": "publish-dataforge-mcp-testpypi.yml"
+        },
+        "upload_time_iso_8601": "2026-12-03T10:47:19.862701Z"
+      },
+      "wheel": {
+        "download_url": "https://test-files.pythonhosted.org/packages/52/31/bd8740095dbb3f2514b24900474e6f37aa8dd53033c6e4a64e2fe02fc16b/dataforge_07_mcp-0.1.2-py3-none-any.whl",
+        "filename": "dataforge_07_mcp-0.1.2-py3-none-any.whl",
+        "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+        "integrity_subject_sha256": "e31ec5b06692122bd9f66eb8c02b757de7b0797c5c99d81a71c4774885fb3ba4",
+        "package_type": "bdist_wheel",
+        "provenance_url": "https://test.pypi.org/integrity/dataforge-07-mcp/0.1.2/dataforge_07_mcp-0.1.2-py3-none-any.whl/provenance",
+        "sha256": "e31ec5b06692122bd9f66eb8c02b757de7b0797c5c99d81a71c4774885fb3ba4",
+        "trusted_publisher": {
+          "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp-testpypi.yml@refs/heads/codex/release-0.1.2",
+          "oidc_issuer": "https://token.actions.githubusercontent.com",
+          "ref": "refs/heads/codex/release-0.1.2",
+          "repository": "praneshrajan15/dataforge",
+          "workflow": "publish-dataforge-mcp-testpypi.yml"
+        },
+        "upload_time_iso_8601": "2026-12-03T10:47:18.830651Z"
+      }
+    },
+    "testpypi_fresh_install": true,
+    "testpypi_smoke_log_path": "pypi/dataforge_07_mcp-testpypi-0.1.2-smoke.json",
+    "trusted_publishing": true,
+    "version": "0.1.2",
+    "workflow_run_url": "https://github.com/praneshrajan15/dataforge/actions/runs/47090396301"
+  },
+  "pypi": {
+    "index": "pypi",
+    "project_url": "https://pypi.org/project/dataforge-07-mcp/",
+    "sdist": {
+      "download_url": "https://files.pythonhosted.org/packages/8c/01/6d727ff132eff8e388f9f456e14f53b9734d646527478083ffde6430fcce/dataforge_07_mcp-0.1.3.tar.gz",
+      "filename": "dataforge_07_mcp-0.1.3.tar.gz",
+      "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+      "integrity_subject_sha256": "4cc12773e35053218111a74c1d6b198c04ef76f744a1a43177edee35ce1fcf4c",
+      "package_type": "sdist",
+      "provenance_url": "https://pypi.org/integrity/dataforge-07-mcp/0.1.3/dataforge_07_mcp-0.1.3.tar.gz/provenance",
+      "sha256": "4cc12773e35053218111a74c1d6b198c04ef76f744a1a43177edee35ce1fcf4c",
+      "trusted_publisher": {
+        "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp.yml@refs/heads/codex/release-0.1.3",
+        "oidc_issuer": "https://token.actions.githubusercontent.com",
+        "ref": "refs/heads/codex/release-0.1.3",
+        "repository": "praneshrajan15/dataforge",
+        "workflow": "publish-dataforge-mcp.yml"
+      },
+      "upload_time_iso_8601": "2026-12-04T16:29:55.192101Z"
+    },
+    "wheel": {
+      "download_url": "https://files.pythonhosted.org/packages/e3/e2/674b6c23d6bb4c57e860acfb3039c1ae9c37106b4a7ccb3ccd82ac72f644/dataforge_07_mcp-0.1.3-py3-none-any.whl",
+      "filename": "dataforge_07_mcp-0.1.3-py3-none-any.whl",
+      "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+      "integrity_subject_sha256": "b1df2f70d5fccdadd0dca7bb5f87b10e0498c0c91305124594af0f9e060bd19f",
+      "package_type": "bdist_wheel",
+      "provenance_url": "https://pypi.org/integrity/dataforge-07-mcp/0.1.3/dataforge_07_mcp-0.1.3-py3-none-any.whl/provenance",
+      "sha256": "b1df2f70d5fccdadd0dca7bb5f87b10e0498c0c91305124594af0f9e060bd19f",
+      "trusted_publisher": {
+        "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp.yml@refs/heads/codex/release-0.1.3",
+        "oidc_issuer": "https://token.actions.githubusercontent.com",
+        "ref": "refs/heads/codex/release-0.1.3",
+        "repository": "praneshrajan15/dataforge",
+        "workflow": "publish-dataforge-mcp.yml"
+      },
+      "upload_time_iso_8601": "2026-12-04T16:29:53.933017Z"
+    }
+  },
+  "pypi_workflow_run_url": "https://github.com/praneshrajan15/dataforge/actions/runs/47376476145",
+  "schema_version": "dataforge_pypi_historical_backfill_v1",
+  "testpypi": {
+    "index": "testpypi",
+    "project_url": "https://test.pypi.org/project/dataforge-07-mcp/",
+    "sdist": {
+      "download_url": "https://test-files.pythonhosted.org/packages/3e/98/44fd889580dc5a6281d2d5b909dfb5becacc0f14eb6ed8d10a0b3b27e51c/dataforge_07_mcp-0.1.3.tar.gz",
+      "filename": "dataforge_07_mcp-0.1.3.tar.gz",
+      "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+      "integrity_subject_sha256": "8006baf46b14bac93b851a471e589a72cf6d725d5a66e04efec11e87ca276fb5",
+      "package_type": "sdist",
+      "provenance_url": "https://test.pypi.org/integrity/dataforge-07-mcp/0.1.3/dataforge_07_mcp-0.1.3.tar.gz/provenance",
+      "sha256": "8006baf46b14bac93b851a471e589a72cf6d725d5a66e04efec11e87ca276fb5",
+      "trusted_publisher": {
+        "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp-testpypi.yml@refs/heads/codex/dataforge-0.1.3-testpypi",
+        "oidc_issuer": "https://token.actions.githubusercontent.com",
+        "ref": "refs/heads/codex/dataforge-0.1.3-testpypi",
+        "repository": "praneshrajan15/dataforge",
+        "workflow": "publish-dataforge-mcp-testpypi.yml"
+      },
+      "upload_time_iso_8601": "2026-12-04T16:16:55.098236Z"
+    },
+    "wheel": {
+      "download_url": "https://test-files.pythonhosted.org/packages/53/1c/4f9bf5c398aee89cc35ae3569a58f1924fd8c6a8f5ec87bc45260f29791e/dataforge_07_mcp-0.1.3-py3-none-any.whl",
+      "filename": "dataforge_07_mcp-0.1.3-py3-none-any.whl",
+      "integrity_predicate_type": "https://docs.pypi.org/attestations/publish/v1",
+      "integrity_subject_sha256": "d0be59aacdb0d8b8c1d1e0fd33006e69d42d808840f3f50c5eccc233147ad3fe",
+      "package_type": "bdist_wheel",
+      "provenance_url": "https://test.pypi.org/integrity/dataforge-07-mcp/0.1.3/dataforge_07_mcp-0.1.3-py3-none-any.whl/provenance",
+      "sha256": "d0be59aacdb0d8b8c1d1e0fd33006e69d42d808840f3f50c5eccc233147ad3fe",
+      "trusted_publisher": {
+        "identity": "https://github.com/praneshrajan15/dataforge/.github/workflows/publish-dataforge-mcp-testpypi.yml@refs/heads/codex/dataforge-0.1.3-testpypi",
+        "oidc_issuer": "https://token.actions.githubusercontent.com",
+        "ref": "refs/heads/codex/dataforge-0.1.3-testpypi",
+        "repository": "praneshrajan15/dataforge",
+        "workflow": "publish-dataforge-mcp-testpypi.yml"
+      },
+      "upload_time_iso_8601": "2026-12-04T16:16:54.110679Z"
+    }
+  },
+  "testpypi_workflow_run_url": "https://github.com/praneshrajan15/dataforge/actions/runs/47374023570",
+  "version": "0.1.3"
+}

@@ -318,8 +318,8 @@ visualisation layer adds **none**.
   `tests/regression/test_env.py` asserts it is not importable from the source tree
   either.
 - `dataforge_07_mcp` is the nested standalone distribution published via
-  `dataforge-mcp-v*` release tags (live PyPI `0.1.3`, `2026-12-04`, run `47376476145`; `0.1.2` recorded in
-  `docs/evidence/pypi/publish_report.json`; source version `0.1.4` awaiting TestPyPI/PyPI release from `main`).
+  `dataforge-mcp-v*` release tags (`0.1.4` recorded in
+  `docs/evidence/pypi/publish_report.json`, run `52986198168`; prior `0.1.3` continuity archived in `docs/evidence/pypi/dataforge_07_mcp-0.1.3-backfill.json`).
 - The release URL for the Playground is the Azure Container App's
   [Playground route](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/playground/).
 - SFT datasets and checkpoints are Hugging Face artifacts verified by

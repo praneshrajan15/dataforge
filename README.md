@@ -23,7 +23,7 @@ PyPI belongs to unrelated software. Check installed versions with
 | Distribution (PyPI / CLI) | Version & status | Command / notes |
 | --- | --- | --- |
 | `dataforge-07` (`dataforge_07`) | **0.1.6** published on PyPI | Installs `dataforge` import & CLI (`dataforge15` is a legacy staging alias) |
-| `dataforge-07-mcp` (`dataforge_07_mcp`) | Source **0.1.4** (unpublished); PyPI **0.1.3** (receipt lag: `publish_report.json` at **0.1.2**) | `dataforge-mcp`; check installed version before enabling writes |
+| `dataforge-07-mcp` (`dataforge_07_mcp`) | **0.1.4** published on PyPI | `dataforge-mcp`; check installed version before enabling writes |
 | `dataforge-07-dbt` (`dataforge_07_dbt`) | **0.1.2** published on PyPI | `dataforge-dbt` (DuckDB adapter) |
 | `dataforge-07-evals` (`dataforge_07_evals`) | **0.1.0** published on PyPI | `dataforge-evals` (mock eval harness) |
 | `dataforge-07-agent-patterns` | **0.1.0** published on PyPI | Library only (no console script) |
@@ -183,7 +183,7 @@ follow [playground/web/DEPLOY.md](playground/web/DEPLOY.md).
   Does not persist uploads, use browser storage, or mutate uploaded files; downloads
   local positional CSV batch plans for CLI approval.
 - **MCP (`dataforge-mcp/`):** Install `dataforge_07_mcp` (`dataforge-mcp serve`). Source
-  is `0.1.4` (unpublished); PyPI serves `0.1.3` (last recorded receipt in `publish_report.json` is `0.1.2`). Check exposed
+  is `0.1.4`, published on PyPI (run `52986198168`; prior `0.1.3` continuity in `docs/evidence/pypi/dataforge_07_mcp-0.1.3-backfill.json`). Check exposed
   [tools](dataforge-mcp/README.md#tools) and keep `--enable-apply` off for review.
   Read [SKILL.md](.agents/skills/dataforge-verify/SKILL.md) for tool safety limits.
 - **Model demo (`playground-model/`):** Historical Gradio demo for the smoke-test
