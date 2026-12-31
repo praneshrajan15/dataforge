@@ -583,11 +583,11 @@ def evaluate_invoice_evidence(
     for index, orig_row in enumerate(target_rows):
         eff_row = effective_rows[index]
         key = _key(eff_row)
-        app = apps_by_row.get(index)
+        row_app = apps_by_row.get(index)
         orig_basis_ok = "amount_basis" not in orig_row or orig_row["amount_basis"] == amount_basis
         rule_fixes_basis = False
-        if app is not None:
-            rule_obj = next((r for r in active_rules if r.rule_id == app.rule_id), None)
+        if row_app is not None:
+            rule_obj = next((r for r in active_rules if r.rule_id == row_app.rule_id), None)
             rule_fixes_basis = rule_obj is not None and rule_obj.target_basis == amount_basis
 
         if key in duplicate_keys:
@@ -675,7 +675,7 @@ def evaluate_invoice_evidence(
         ref_amt, ref_raw, evidence_id = combined_map[key]
         eff_amt = parsed_amounts[index]
         partners = cancelling_partners.get(key, ())
-        if eff_amt == ref_amt and (app is None or eff_row["amount"] == orig_row["amount"]):
+        if eff_amt == ref_amt and (row_app is None or eff_row["amount"] == orig_row["amount"]):
             verdicts.append(
                 RowEvidenceVerdict(
                     key=key,
@@ -687,13 +687,13 @@ def evaluate_invoice_evidence(
                     basis_verified=amount_basis,
                     evidence_ids=(evidence_id,),
                     cancelling_partner_keys=partners,
-                    rule_id=app.rule_id if app else None,
-                    calibration_digest=app.calibration_digest if app else None,
+                    rule_id=row_app.rule_id if row_app else None,
+                    calibration_digest=row_app.calibration_digest if row_app else None,
                 )
             )
-            if app is not None:
+            if row_app is not None:
                 rule_apps_proof.append(
-                    {"rule_id": app.rule_id, "calibration_digest": app.calibration_digest}
+                    {"rule_id": row_app.rule_id, "calibration_digest": row_app.calibration_digest}
                 )
             continue
 
@@ -702,15 +702,15 @@ def evaluate_invoice_evidence(
             RowEvidenceVerdict(
                 key=key,
                 verdict="repair",
-                code="repaired_by_rule_and_evidence" if app else "repaired_by_evidence",
+                code="repaired_by_rule_and_evidence" if row_app else "repaired_by_evidence",
                 reason="Authorized evidence establishes the corrected amount.",
                 old_value=orig_row["amount"],
                 new_value=new_val,
                 basis_verified=amount_basis,
                 evidence_ids=(evidence_id,),
                 cancelling_partner_keys=partners,
-                rule_id=app.rule_id if app else None,
-                calibration_digest=app.calibration_digest if app else None,
+                rule_id=row_app.rule_id if row_app else None,
+                calibration_digest=row_app.calibration_digest if row_app else None,
             )
         )
         if orig_row["amount"] != new_val:
@@ -722,9 +722,9 @@ def evaluate_invoice_evidence(
                     new_value=new_val,
                 )
             )
-        if app is not None:
+        if row_app is not None:
             rule_apps_proof.append(
-                {"rule_id": app.rule_id, "calibration_digest": app.calibration_digest}
+                {"rule_id": row_app.rule_id, "calibration_digest": row_app.calibration_digest}
             )
 
     return (
@@ -975,7 +975,7 @@ def reconcile_invoice_evidence(
                         "version": "invoice_evidence_v2",
                         "authorization_sha256": contract_sha,
                         "source_sha256": policy.source_sha256,
-                        "supplemental_digests": acquired_digests,
+                        "supplemental_digests": json.dumps(acquired_digests, sort_keys=True),
                         "issuer": policy.issuer,
                         "edition": policy.edition,
                     },
