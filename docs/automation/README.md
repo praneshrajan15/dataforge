@@ -444,7 +444,7 @@ powershell -NoProfile -File scripts/automation/publish_run_inputs.ps1
 
 # fire one stage immediately instead of waiting for its cron
 # (EXECUTE TASK runs the exact definition a scheduled fire runs)
-#   EXECUTE TASK "<user>".PUBLIC.COCO_ROUTINE_DF_STAGE1_EXPLORE
+#   EXECUTE TASK "USER$<user>".PUBLIC.COCO_ROUTINE_DF_STAGE1_EXPLORE
 
 # the local gate
 powershell -NoProfile -File scripts/automation/apply_and_pr.ps1
@@ -503,7 +503,7 @@ work without a browser. Three pieces make that true:
 and a headless key cannot have a passphrase, so an unencrypted file on disk grants
 account-admin access and bypasses MFA. The obvious mitigation — a dedicated low-privilege
 service user — **is not possible here**: the patch is delivered into
-`<user>.<schema>.DEFAULT$`, a *personal* database that cannot be granted to another
+`USER$<user>.<schema>.DEFAULT$`, a *personal* database that cannot be granted to another
 role, and the fire can only write to its own `/workspace` mount. Retrieval must therefore run
 as that user. The blast radius is inherent to the delivery channel. If that is unacceptable,
 the honest options are to drop the schedule and pick patches up interactively, or to add a
@@ -699,11 +699,11 @@ Use SQL instead:
 ```sql
 -- upload
 PUT 'file://C:/path/to/dataforge-snapshot.tar.gz'
-    'snow://workspace/<user>.<schema>.DEFAULT$/versions/live/'
+    'snow://workspace/USER$<user>.<schema>.DEFAULT$/versions/live/'
     AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
 
 -- download
-GET 'snow://workspace/<user>.<schema>.DEFAULT$/versions/live/daily-review.md'
+GET 'snow://workspace/USER$<user>.<schema>.DEFAULT$/versions/live/daily-review.md'
     'file://<repo-root>/docs/automation/';
 ```
 
@@ -972,7 +972,7 @@ happened, which the state alone cannot distinguish. Both commands depend on the
 ## Retrieving a review
 
 ```sql
-GET 'snow://workspace/<user>.<schema>.DEFAULT$/versions/live/daily-review.md'
+GET 'snow://workspace/USER$<user>.<schema>.DEFAULT$/versions/live/daily-review.md'
     'file://<repo-root>/docs/automation/';
 ```
 

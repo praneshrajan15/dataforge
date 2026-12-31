@@ -196,8 +196,8 @@ is non-headline; read the linked trust reports before citing any figure:
 
 | Corpus | Detection | Correction (proposal stage) | Correction (shipped write path) |
 | --- | --- | --- | --- |
-| Hospital (tripwire tier, injected `x` errors) | Separate per-class report in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) | **0.8352** F1 snapshot (includes removed detectors; not comparable to baselines; `anchor-truth` drift logged in `Q-08`) | **0.0000** default (100-cell cap); **0.4599** F1 only with `--confirm-escalations` |
-| Flights (diagnostic tier) | Separate per-class report in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) | Snapshot in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) (`anchor-truth` drift logged in `Q-08`) | **0.0000** (zero declared/mined FD writes) |
+| Hospital (tripwire tier, injected `x` errors) | Per-detector cells in [cell-level-detection-result.md](docs/trust/cell-level-detection-result.md) | **0.8352** F1 snapshot (includes removed detectors; not comparable to baselines; `anchor-truth` drift logged in `Q-08`) | **0.0000** default (100-cell cap); **0.4599** F1 only with `--confirm-escalations` |
+| Flights (diagnostic tier) | Per-detector cells in [cell-level-detection-result.md](docs/trust/cell-level-detection-result.md) | Snapshot in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) (`anchor-truth` drift logged in `Q-08`) | **0.0000** (zero declared/mined FD writes) |
 
 - **Hospital (injected single-character `x` errors, tripwire tier):** Proposal-stage
   correction F1 is **0.8352** (includes removed detectors; not reproducible by

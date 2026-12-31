@@ -64,7 +64,10 @@ _INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 _BANNED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("local Windows user path", re.compile(r"[Cc]:[\\/]Users[\\/]")),
     ("local file URI", re.compile(r"file:///c:/", re.IGNORECASE)),
-    ("Snowflake personal workspace URI", re.compile(r"snow://workspace/USER\$", re.IGNORECASE)),
+    (
+        "Snowflake personal workspace URI",
+        re.compile(r"snow://workspace/USER\$(?!<user>)[A-Za-z0-9_]*", re.IGNORECASE),
+    ),
     ("deprecated GitHub handle", re.compile(r"Praneshrajan137", re.IGNORECASE)),
     ("removed schema domain URL", re.compile(r"dataforge\.dev/schemas/", re.IGNORECASE)),
     (
