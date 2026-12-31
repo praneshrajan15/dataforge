@@ -223,7 +223,7 @@ def read_parquet(path: Path) -> Table:
     """Read a Parquet file as a string-preserving ``Table``."""
     import pyarrow.parquet as pq
 
-    arrow_table = pq.read_table(path)  # type: ignore[no-untyped-call]
+    arrow_table = pq.read_table(path)
     columns = [str(name) for name in arrow_table.column_names]
     pydict = arrow_table.to_pydict()
     num_rows = arrow_table.num_rows
@@ -245,7 +245,7 @@ def table_to_parquet_bytes(table: TableLike) -> bytes:
     ]
     arrow_table = pa.Table.from_arrays(arrays, names=cols)
     buffer = io.BytesIO()
-    pq.write_table(arrow_table, buffer, compression="snappy", write_statistics=False)  # type: ignore[no-untyped-call]
+    pq.write_table(arrow_table, buffer, compression="snappy", write_statistics=False)
     return buffer.getvalue()
 
 

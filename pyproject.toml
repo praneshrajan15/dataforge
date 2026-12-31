@@ -303,6 +303,12 @@ ignore_missing_imports = true
 module = ["psutil"]
 ignore_missing_imports = true
 
+# `pyarrow` 27.x ships without a `py.typed` marker; both imports in `dataforge/table.py` are lazy
+# inside Parquet helpers. Adding this override keeps `mypy --strict` green across pyarrow 26+/27+.
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 minversion = "8.0"
 # `--dist loadgroup` is present unconditionally and is inert without `-n`, verified on
