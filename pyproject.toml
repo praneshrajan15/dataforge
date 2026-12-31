@@ -13,7 +13,7 @@ classifiers = [
 ]
 dependencies = [
     "pydantic>=2.7",
-    "typer>=0.24,<0.25",
+    "typer>=0.24,<0.30",
     # click is typer's engine (transitive). Pin a security floor so the resolver
     # cannot backtrack to click 8.2.1 (PYSEC-2026-2132) during multi-step CI installs.
     "click>=8.3.3",
