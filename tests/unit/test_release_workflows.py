@@ -68,23 +68,11 @@ def test_testpypi_workflow_uses_trusted_publishing_and_installed_smoke() -> None
 
 
 def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
-    """Every public distribution must have TestPyPI and PyPI Trusted Publishing workflows."""
+    """Every public distribution must have direct TestPyPI and PyPI Trusted Publishing workflows."""
     workflow_dir = PROJECT_ROOT / ".github" / "workflows"
-    reusable_text = (workflow_dir / "_publish-package.yml").read_text(encoding="utf-8")
-    reusable = yaml.load(reusable_text, Loader=yaml.BaseLoader)
-
-    # Shared satellite publisher invariants enforced once for all four side packages.
-    assert "id-token" not in reusable["permissions"]
-    publish_job = reusable["jobs"]["publish"]
-    assert publish_job["environment"] == "${{ inputs.target }}"
-    assert publish_job["permissions"]["id-token"] == "write"
-    assert "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in reusable_text
-    assert "repository-url: https://test.pypi.org/legacy/" in reusable_text
-    assert "re.fullmatch(" in reusable_text
-    assert "sha256sum --check --strict" in reusable_text
-    assert "--no-deps" in reusable_text
-    assert "scripts/ci/registry_approval_smoke.py" in reusable_text
-    assert "scripts/ci/installed_package_smoke.py" in reusable_text
+    assert not (workflow_dir / "_publish-package.yml").exists()
+    for path in workflow_dir.glob("*.y*ml"):
+        assert "_publish-package.yml" not in path.read_text(encoding="utf-8"), path
 
     workflows = {
         "dataforge_07": ("publish-testpypi.yml", "publish-dataforge.yml", "v*"),
@@ -109,6 +97,7 @@ def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
             "dataforge-agent-patterns-v*",
         ),
     }
+    registry_smoke_satellites = {"dataforge_07_mcp", "dataforge_07_dbt"}
     for package, (testpypi_name, pypi_name, tag_glob) in workflows.items():
         testpypi_text = (workflow_dir / testpypi_name).read_text(encoding="utf-8")
         pypi_text = (workflow_dir / pypi_name).read_text(encoding="utf-8")
@@ -128,59 +117,45 @@ def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
             assert package in pypi_text
             assert "installed-release-gate.yml" in pypi_text
             assert "RELEASE_VERSION" in pypi_text
-        elif package == "dataforge_07_mcp":
-            # PyPI Trusted Publishing rejects reusable workflows (`job_workflow_ref` mismatch),
-            # so MCP calls pypa/gh-action-pypi-publish directly in its registered workflow files.
-            testpypi = yaml.load(testpypi_text, Loader=yaml.BaseLoader)
-            pypi = yaml.load(pypi_text, Loader=yaml.BaseLoader)
-            assert "workflow_dispatch" in testpypi["on"]
-            assert "id-token" not in testpypi["permissions"]
-            assert "id-token" not in pypi["permissions"]
-            assert testpypi["jobs"]["publish"]["environment"] == "testpypi"
-            assert testpypi["jobs"]["publish"]["permissions"]["id-token"] == "write"
-            assert pypi["jobs"]["publish"]["environment"] == "pypi"
-            assert pypi["jobs"]["publish"]["permissions"]["id-token"] == "write"
-            assert (
-                "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086"
-                in testpypi_text
-            )
-            assert (
-                "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in pypi_text
-            )
-            assert "repository-url: https://test.pypi.org/legacy/" in testpypi_text
-            assert "repository-url: https://test.pypi.org/legacy/" not in pypi_text
-            assert "scripts/ci/registry_approval_smoke.py" in testpypi_text
-            assert "scripts/ci/registry_approval_smoke.py" in pypi_text
-            assert "sha256sum --check --strict" in testpypi_text
-            assert "sha256sum --check --strict" in pypi_text
-            assert "re.fullmatch(" in pypi_text
-            assert "_publish-package.yml" not in testpypi_text
-            assert "_publish-package.yml" not in pypi_text
-        else:
-            testpypi = yaml.load(testpypi_text, Loader=yaml.BaseLoader)
-            pypi = yaml.load(pypi_text, Loader=yaml.BaseLoader)
-            assert "workflow_dispatch" in testpypi["on"]
-            assert testpypi["jobs"]["release"]["permissions"] == {
+            continue
+
+        # PyPI Trusted Publishing rejects reusable workflows (`job_workflow_ref` mismatch),
+        # so every satellite calls pypa/gh-action-pypi-publish directly in its own file.
+        testpypi = yaml.load(testpypi_text, Loader=yaml.BaseLoader)
+        pypi = yaml.load(pypi_text, Loader=yaml.BaseLoader)
+        assert "workflow_dispatch" in testpypi["on"]
+        assert set(pypi["on"]) == {"push", "workflow_dispatch"}
+        assert pypi["on"]["push"] == {"tags": [tag_glob]}
+
+        for label, doc, text, env_name in (
+            ("testpypi", testpypi, testpypi_text, "testpypi"),
+            ("pypi", pypi, pypi_text, "pypi"),
+        ):
+            assert "id-token" not in doc["permissions"], f"{package} {label}"
+            assert set(doc["jobs"]) == {"build", "publish", "smoke"}, f"{package} {label}"
+            assert "id-token" not in doc["jobs"]["build"]["permissions"]
+            assert "id-token" not in doc["jobs"]["smoke"]["permissions"]
+            assert doc["jobs"]["publish"]["environment"] == env_name
+            assert doc["jobs"]["publish"]["permissions"] == {
                 "contents": "read",
                 "id-token": "write",
             }
-            assert testpypi["jobs"]["release"]["uses"] == "./.github/workflows/_publish-package.yml"
-            assert testpypi["jobs"]["release"]["with"]["package_name"] == package
-            assert testpypi["jobs"]["release"]["with"]["target"] == "testpypi"
+            assert "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in text
+            assert "sha256sum --check --strict" in text
+            assert "re.fullmatch(" in text
+            assert "_publish-package.yml" not in text
+            if env_name == "testpypi":
+                assert "repository-url: https://test.pypi.org/legacy/" in text
+            else:
+                assert "repository-url: https://test.pypi.org/legacy/" not in text
 
-            assert pypi["jobs"]["release"]["permissions"] == {
-                "contents": "read",
-                "id-token": "write",
-            }
-            assert pypi["jobs"]["release"]["uses"] == "./.github/workflows/_publish-package.yml"
-            assert pypi["jobs"]["release"]["with"]["package_name"] == package
-            assert pypi["jobs"]["release"]["with"]["target"] == "pypi"
-            assert pypi["jobs"]["release"]["with"]["tag_prefix"] == tag_glob.removesuffix("*")
-
-            if package == "dataforge_07_dbt":
-                assert (
-                    testpypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
-                )
-                assert pypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
-                assert testpypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"
-                assert pypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"
+            if package in registry_smoke_satellites:
+                assert "core-dist" in text
+                assert "scripts/ci/registry_approval_smoke.py" in text
+                if package == "dataforge_07_dbt":
+                    assert "scripts/ci/installed_package_smoke.py" in text
+            else:
+                assert "core-dist" not in text
+                assert "scripts/ci/installed_package_smoke.py" in text
+                assert "--no-deps" in text
+                assert "--only-binary=:all:" in text

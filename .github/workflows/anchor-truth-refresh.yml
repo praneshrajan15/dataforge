@@ -1,0 +1,136 @@
+name: Anchor truth attribution and refresh
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to run on the hosted runner (attribute, full-matrix, or both)
+        type: choice
+        required: true
+        default: both
+        options:
+          - attribute
+          - full-matrix
+          - both
+      baseline_ref:
+        description: Git revision to compare against HEAD during drift attribution
+        type: string
+        required: false
+        default: ac7fd5c^
+      bisect_if_needed:
+        description: Scan first-parent commits back to 6280b643b9b4 if baseline differs from frozen artifact
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: anchor-truth-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    if: github.repository == 'praneshrajan15/dataforge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install locked core runtime dependencies
+        shell: bash
+        run: |
+          python -m pip install uv==0.14.0
+          uv lock --check
+          uv sync --locked
+
+      - name: Fetch and hash-verify pinned benchmark datasets
+        shell: bash
+        env:
+          DATAFORGE_DOWNLOAD_TIMEOUT_S: "30"
+        run: |
+          .venv/bin/python - <<'PY'
+          from dataforge.datasets.real_world import load_real_world_dataset
+
+          for name in ("hospital", "flights"):
+              loaded = load_real_world_dataset(
+                  name,
+                  verify_hashes=True,
+                  allow_embedded_fallback=False,
+              )
+              print(
+                  f"Verified {name}: {loaded.metadata.n_rows} rows x {loaded.metadata.n_columns} cols "
+                  f"(rev {loaded.metadata.source_revision})"
+              )
+          PY
+
+      - name: Run attribution and/or full-matrix benchmark offline
+        shell: bash
+        env:
+          REFRESH_MODE: ${{ inputs.mode }}
+          BASELINE_REF: ${{ inputs.baseline_ref }}
+          BISECT_IF_NEEDED: ${{ inputs.bisect_if_needed }}
+        run: |
+          set -euo pipefail
+          out_dir="$RUNNER_TEMP/anchor-refresh-out"
+          mkdir -p "$out_dir"
+          if [[ ! "$BASELINE_REF" =~ ^[A-Za-z0-9_./^~-]+$ ]]; then
+            echo "Invalid baseline_ref: $BASELINE_REF" >&2
+            exit 2
+          fi
+          if [[ "$REFRESH_MODE" == "attribute" || "$REFRESH_MODE" == "both" ]]; then
+            if [[ "$BISECT_IF_NEEDED" == "true" ]]; then
+              sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 OPENBLAS_NUM_THREADS=1 python scripts/bench/attribute_anchor_drift.py --baseline-ref "$5" --bisect-if-needed --output "$6"' -- "$(id -u)" "$(id -g)" "$HOME" "$PWD/.venv/bin:$PATH" "$BASELINE_REF" "$out_dir/anchor-drift.json"
+            else
+              sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 OPENBLAS_NUM_THREADS=1 python scripts/bench/attribute_anchor_drift.py --baseline-ref "$5" --output "$6"' -- "$(id -u)" "$(id -g)" "$HOME" "$PWD/.venv/bin:$PATH" "$BASELINE_REF" "$out_dir/anchor-drift.json"
+            fi
+          fi
+          if [[ "$REFRESH_MODE" == "full-matrix" || "$REFRESH_MODE" == "both" ]]; then
+            sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 OPENBLAS_NUM_THREADS=1 dataforge bench --methods random,heuristic --datasets hospital,flights --seeds 3 --seed-list 0,1,2 --verify-dataset-hashes --output-json "$5"' -- "$(id -u)" "$(id -g)" "$HOME" "$PWD/.venv/bin:$PATH" "$out_dir/agent_comparison_candidate.json"
+          fi
+
+      - name: Verify clean full-matrix candidate artifact metadata
+        if: inputs.mode == 'full-matrix' || inputs.mode == 'both'
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          .venv/bin/python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "anchor-refresh-out" / "agent_comparison_candidate.json"
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          meta = payload["metadata"]
+          assert meta["schema_version"] == "dataforge_benchmark_run_v2", meta
+          assert meta["git_dirty"] is False, meta
+          assert meta["git_commit"] == os.environ["EXPECTED_SHA"], (meta["git_commit"], os.environ["EXPECTED_SHA"])
+          assert meta["seed_list"] == [0, 1, 2], meta
+          records = payload["records"]
+          keys = {(r["method"], r["dataset"], r["seed"]) for r in records}
+          expected = {
+              (m, d, s)
+              for m in ("random", "heuristic")
+              for d in ("hospital", "flights")
+              for s in (0, 1, 2)
+          }
+          assert len(records) == 12 and keys == expected, (len(records), sorted(keys))
+          print(f"Verified clean candidate artifact at {meta['git_commit']} ({len(records)} records)")
+          PY
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: anchor-truth-refresh-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/anchor-refresh-out/
+          if-no-files-found: error
