@@ -238,3 +238,62 @@ def test_invoice_proof_import_does_not_load_pandas() -> None:
         timeout=15,
     )
     assert probe.returncode == 0, probe.stderr
+
+
+def test_authorization_load_accepts_json_arrays_and_rejects_duplicate_keys(tmp_path: Path) -> None:
+    import json
+
+    import pytest
+
+    state = tmp_path / "operator"
+    state.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    target = work / "invoices.csv"
+    issuer = state / "issuer.csv"
+    supp = state / "supp.csv"
+    _write_csv(target, "invoice_id,currency,revision,amount\nINV-1,USD,1,10.00\n")
+    i_sha = _write_csv(
+        issuer,
+        "invoice_id,currency,revision,amount,issuer,edition,amount_basis\n"
+        "INV-1,USD,1,10.00,billing,2026-12-r1,gross_total_usd_major\n",
+    )
+    s_sha = _write_csv(
+        supp,
+        "invoice_id,currency,revision,amount,issuer,edition,amount_basis\n"
+        "INV-2,USD,1,20.00,billing,2026-12-r1,gross_total_usd_major\n",
+    )
+    auth = state / "auth.json"
+    auth.write_text(
+        json.dumps(
+            {
+                "version": "invoice_evidence_v2",
+                "authorization_id": "json-array-test",
+                "target": str(target.resolve()),
+                "source": str(issuer.resolve()),
+                "source_sha256": i_sha,
+                "issuer": "billing",
+                "edition": "2026-12-r1",
+                "budget": 1,
+                "supplemental_pages": [
+                    {
+                        "page_id": "s1",
+                        "path": str(supp.resolve()),
+                        "sha256": s_sha,
+                        "cost": 1,
+                        "scope_keys": ["INV-2"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    loaded = InvoiceEvidenceAuthorization.load(auth, state_root=state)
+    assert loaded.supplemental_pages[0].scope_keys == ("INV-2",)
+
+    dup = state / "dup.json"
+    dup.write_text(
+        '{"version":"invoice_evidence_v2","version":"invoice_evidence_v2"}', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="repeats"):
+        InvoiceEvidenceAuthorization.load(dup, state_root=state)
