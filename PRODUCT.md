@@ -823,3 +823,38 @@ removing them would have destroyed product coverage under cover of a cleanup.
   Check current product decisions before treating any item as planned work.
 
 License: Apache-2.0.
+
+---
+
+## 12. Flagship focus and pre-registered frontier gate (2026-12-31)
+
+To concentrate effort without discarding existing qualified infrastructure,
+**Invoice & Recurring Financial Reconciliation** (`invoice_reconciliation`,
+`invoice_evidence_v2`, `invoice_proof`, `invoice_report`, and typed
+`guarded_repair_rule_v1` templates) is designated the flagship expansion track.
+Expansion of `surfaces`, `adapters`, `checkpoint`, and standalone dispatch
+experiments in [docs/operator/support.json](docs/operator/support.json) is
+frozen until the flagship clears the pre-registered benchmark gate below. No
+existing qualified command or frozen historical evidence is removed.
+
+### Pre-registered Go/No-Go criteria
+
+- **Safety (hard):** zero wrong auto-writes on protected values, legitimate
+  outliers, unit/basis mismatches, cancelling-total traps, and stale or
+  conflicting evidence across unseen held-out seeds.
+- **Receiver verification (hard):** 100% independent replay pass rate via
+  `invoice_evidence_proof_v2` without private journal access, verified physical
+  readback, and safe hold/quarantine under interruption or outside edits.
+- **Native baseline comparison:** on unseen multi-source, partial-evidence, and
+  recurring-close workloads in GitHub Actions, `dataforge_v2` must strictly beat
+  a matched native SQLite script on at least one of: resolved true repairs at
+  zero wrong auto-writes, queries/escalations saved across recurring closes via
+  revocable rules/routes, or verified recovery under interruption/outside edits.
+  Maintenance line count must be reported alongside results.
+- **Free tool-using LLM comparison:** lower wrong auto-write rate (0 vs.
+  non-zero) and strictly lower recurring per-batch cost once guarded rules
+  compile, without relying on uncalibrated LLM confidence.
+- **Demand boundary:** clearing these technical gates supports a capability
+  claim only. Any market or commercial claim requires at least one external
+  operator completing at least two consecutive recurring closes.
+

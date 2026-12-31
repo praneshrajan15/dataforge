@@ -5,19 +5,25 @@ on:
     branches: [main]
     paths:
       - "dataforge/invoice_reconciliation.py"
+      - "dataforge/invoice_evidence.py"
       - "dataforge/invoice_proof.py"
       - "dataforge/invoice_report.py"
+      - "dataforge/evidence/conformal_policy.py"
+      - "dataforge/rules/**"
       - "dataforge/approved_batch.py"
       - "dataforge/gazetteer.py"
       - "dataforge/cli/**"
       - "dataforge-mcp/**"
       - "tests/integration/test_invoice_reconciliation.py"
+      - "tests/integration/test_invoice_evidence_v2.py"
       - "tests/integration/test_invoice_proof.py"
       - "tests/integration/test_invoice_report.py"
       - "tests/integration/test_invoice_report_sqlite.py"
       - "tests/integration/invoice_report_sqlite.py"
       - "tests/integration/invoice_close_*.py"
       - "specs/SPEC_invoice_report.md"
+      - "specs/SPEC_invoice_evidence_v2.md"
+      - "specs/SPEC_guarded_repair_rules.md"
       - ".github/workflows/invoice-reconciliation.yml"
 
 permissions:

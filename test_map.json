@@ -722,9 +722,28 @@
       "tests/integration/test_openenv_spec.py"
     ]
   },
+  "dataforge/evidence/conformal_policy.py": {
+    "direct_tests": [
+      "tests/unit/test_conformal_policy.py",
+      "tests/integration/test_invoice_evidence_v2.py"
+    ]
+  },
+  "dataforge/invoice_evidence.py": {
+    "direct_tests": [
+      "tests/integration/test_invoice_evidence_v2.py",
+      "tests/integration/test_invoice_proof.py"
+    ]
+  },
   "dataforge/invoice_proof.py": {
     "direct_tests": [
-      "tests/integration/test_invoice_proof.py"
+      "tests/integration/test_invoice_proof.py",
+      "tests/integration/test_invoice_evidence_v2.py"
+    ]
+  },
+  "dataforge/rules/engine.py": {
+    "direct_tests": [
+      "tests/unit/test_guarded_rules.py",
+      "tests/integration/test_invoice_evidence_v2.py"
     ]
   },
   "dataforge/invoice_reconciliation.py": {
