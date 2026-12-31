@@ -341,10 +341,10 @@ Read together, these five sources expose a decisive structural truth for `DataFo
 - **Archived Source:** [the-future-of-forward-deployed-engineering.md](../01_sources/South%20Park%20Commons/the-future-of-forward-deployed-engineering.md) (`208` lines)
 - **Strategic Tier:** **Tier S** (Definitive operational blueprint for closing messy enterprise workflows via the **Sword & Shield** model, pulling domain fixes left into declarative platform primitives, and avoiding Palantir's custom-fork "Dark Ages")
 - **Featured Panelists:**
-  - **Colin Jarvis** — Head of Forward Deployed Engineering / Applied AI Delivery, **OpenAI** (`colin.jarvis@openai.com`)
-  - **Calvin Lee** — Forward Deployed Engineering Lead, **Ramp** (`calvin@ramp.com`)
-  - **Jason Hoch** — Forward Deployed / Platform Engineering Lead, **Nominal**; ex-Palantir (`jason@nominal.io`)
-  - **Howard Zuo** — Co-founder, **Dataland**; ex-Palantir (`howard@dataland.io`)
+  - **Colin Jarvis** — Head of Forward Deployed Engineering / Applied AI Delivery, **OpenAI** (`[redacted-email]`)
+  - **Calvin Lee** — Forward Deployed Engineering Lead, **Ramp** (`[redacted-email]`)
+  - **Jason Hoch** — Forward Deployed / Platform Engineering Lead, **Nominal**; ex-Palantir (`[redacted-email]`)
+  - **Howard Zuo** — Co-founder, **Dataland**; ex-Palantir (`[redacted-email]`)
 - **Host / Venue:** **Finn Meeks** (Partner, South Park Commons) at **South Park Commons NYC**
 - **Source Ratings:** Signal-to-Noise `9.5 / 10` | Intellectual Honesty `9.0 / 10`
 
@@ -376,7 +376,7 @@ Read together, these five sources expose a decisive structural truth for `DataFo
 
 | Source Location | Raw Source Text / Claim | Web-Verified Correction & Ground Truth | Error Class | Impact on `DataForge` Intelligence |
 | :--- | :--- | :--- | :--- | :--- |
-| **`[L5–L6, L128–L130]`** | Panelists listed by first names only (`Calvin`, `Jason`, `Howard`) and host `Finn`; `calvin.com` listed on `[L128]` | Full verified identities: **Calvin Lee** (Ramp), **Jason Hoch** (Nominal), **Howard Zuo** (Dataland), **Colin Jarvis** (OpenAI), moderated by **Finn Meeks** at **South Park Commons NYC** (`calvin.com` on `[L128]` is a casual vanity-handle transcription artifact alongside verified `calvin@ramp.com`). | Incomplete Speaker Metadata | Establishes complete institutional provenance across all four companies. |
+| **`[L5–L6, L128–L130]`** | Panelists listed by first names only (`Calvin`, `Jason`, `Howard`) and host `Finn`; `calvin.com` listed on `[L128]` | Full verified identities: **Calvin Lee** (Ramp), **Jason Hoch** (Nominal), **Howard Zuo** (Dataland), **Colin Jarvis** (OpenAI), moderated by **Finn Meeks** at **South Park Commons NYC** (`calvin.com` on `[L128]` is a casual vanity-handle transcription artifact alongside verified `[redacted-email]`). | Incomplete Speaker Metadata | Establishes complete institutional provenance across all four companies. |
 | **`[L58, L126, L179]`** | Dataland `2–3` headcount generating multi-millions ARR/head via meta-agents | Flagged accurately in source `[L179]` for **early-stage survivorship bound**: sustaining multi-million ARR per engineer from `2` to `20+` accounts works *only* if customer adaptations are strictly declarative/automated rather than imperative code forks. | Scaling Survivorship Bound (Flagged) | Directly enforces `DataForge`'s zero-fork `DomainPack` / `InvariantSpec` plugin rule. |
 
 ### 3. `DataForge` 6-Bucket Architectural Mapping
@@ -384,7 +384,7 @@ Read together, these five sources expose a decisive structural truth for `DataFo
 - **`[ADAPT]` — Solo-Builder "Virtual FDE" Sword & Shield Playbook:**
   - Without Palantir's legacy `Echo`/`Delta` split (`[L80]`), `DataForge`'s builder operates as a single AI-amplified **Virtual FDE**:
     - **The Sword (Win `design_partner_evidence` Fast):** Embed directly on a design partner's (or open-source maintainer's) gnarliest dirty table, eliminate the `AE -> PM -> Engineer` telephone game, and deliver a verified `PatchPlan` + cryptographic audit receipt in `<48 hours`.
-    - **The Shield (Zero Customer Forks in Core):** Enforce an iron law inside `c:\dev\dataforge`: **zero dataset-specific or client-specific `if/else` branches inside the core verification/repair engine!** Every nuance of `hospital`, `flights`, `rayyan`, `tax`, or any design partner MUST be expressed purely through declarative **`InvariantSpec` YAML + Markdown Domain Packs**.
+    - **The Shield (Zero Customer Forks in Core):** Enforce an iron law inside the repository: **zero dataset-specific or client-specific `if/else` branches inside the core verification/repair engine!** Every nuance of `hospital`, `flights`, `rayyan`, `tax`, or any design partner MUST be expressed purely through declarative **`InvariantSpec` YAML + Markdown Domain Packs**.
 
 - **`[CHANGE]` — Pull Field Edge Cases Left into Reusable Core Invariant Primitives:**
   - Follow Nominal FDE Ross's abstraction rule (`[L50]`): whenever rescuing a dirty dataset exposes a new structural bug class, abstract the *check mechanism* into a generalizable DuckDB primitive available to every user:

@@ -1,7 +1,8 @@
 # SPEC: Real-World Benchmarks
 
-> Status: Draft
-> Owner: @pranesh
+> Status: Historical Draft (active datasets: `hospital`, `flights`; `beers` excluded 2026-07-12 per `DECISIONS.md`)
+> Owner: unassigned (pending owner confirmation)
+> Last verified: 2026-12-31
 > Last updated: 2026-04-21
 
 ## 1. Purpose (2 sentences)

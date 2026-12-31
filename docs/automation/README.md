@@ -224,9 +224,10 @@ and the chain still finishes an hour before the local pickup.
 ### The task is data, not prompt text
 
 The four stage prompts are **fixed** and are never edited per task. Tonight's work lives in
-`/workspace/TASK.md`, which stage 1 reads as the sole definition of the job. Set it by editing
-[`scripts/automation/TASK.md`](../../scripts/automation/TASK.md) (start from
-[`TASK.template.md`](../../scripts/automation/TASK.template.md)) and publishing.
+`/workspace/TASK.md`, which stage 1 reads as the sole definition of the job. Set it by creating
+`scripts/automation/TASK.md` locally from
+[`TASK.template.md`](../../scripts/automation/TASK.template.md) (the active weekly cycle uses
+[`scripts/automation/cycle/TASK.md`](../../scripts/automation/cycle/TASK.md)) and publishing.
 
 This matters because the alternative — inlining the task into the prompts — means touching four
 automations per task, and prompts are baked into the task definition at create time, so four
@@ -443,7 +444,7 @@ powershell -NoProfile -File scripts/automation/publish_run_inputs.ps1
 
 # fire one stage immediately instead of waiting for its cron
 # (EXECUTE TASK runs the exact definition a scheduled fire runs)
-#   EXECUTE TASK "USER$PRANESH07".PUBLIC.COCO_ROUTINE_DF_STAGE1_EXPLORE
+#   EXECUTE TASK "<user>".PUBLIC.COCO_ROUTINE_DF_STAGE1_EXPLORE
 
 # the local gate
 powershell -NoProfile -File scripts/automation/apply_and_pr.ps1
@@ -502,7 +503,7 @@ work without a browser. Three pieces make that true:
 and a headless key cannot have a passphrase, so an unencrypted file on disk grants
 account-admin access and bypasses MFA. The obvious mitigation — a dedicated low-privilege
 service user — **is not possible here**: the patch is delivered into
-`USER$PRANESH07.PUBLIC.DEFAULT$`, a *personal* database that cannot be granted to another
+`<user>.<schema>.DEFAULT$`, a *personal* database that cannot be granted to another
 role, and the fire can only write to its own `/workspace` mount. Retrieval must therefore run
 as that user. The blast radius is inherent to the delivery channel. If that is unacceptable,
 the honest options are to drop the schedule and pick patches up interactively, or to add a
@@ -541,16 +542,16 @@ Start-ScheduledTask   -TaskName 'DataForge automation pickup'   # run now
 
 ## Inventory, as of 2026-09-08
 
-Everything lives in account **`YCJETJE-SK82196`** (user `PRANESH07`). It is invisible
+Everything lives in account **`<snowflake-account>`** (user `<user>`). It is invisible
 from any other account.
 
 | Object | Notes |
 | --- | --- |
-| `USER$PRANESH07.PUBLIC.COCO_ROUTINE_DF_STAGE1_EXPLORE` | `AGENT TASK`, `USING CRON 30 0 * * * Asia/Calcutta` (00:30 IST). |
-| `USER$PRANESH07.PUBLIC.COCO_ROUTINE_DF_STAGE2_PLAN` | `USING CRON 0 1 * * * Asia/Calcutta` (01:00 IST). |
-| `USER$PRANESH07.PUBLIC.COCO_ROUTINE_DF_STAGE3_CODE` | `USING CRON 30 1 * * * Asia/Calcutta` (01:30 IST). |
-| `USER$PRANESH07.PUBLIC.COCO_ROUTINE_DF_STAGE4_VERIFY` | `USING CRON 0 2 * * * Asia/Calcutta` (02:00 IST). |
-| `USER$PRANESH07.PUBLIC.DEFAULT$` | Workspace mounted at `/workspace`. Carries the snapshot, `TASK.md` and `MANIFEST.json` in, and the handoffs plus `changes.patch` out. |
+| `USER$<user>.PUBLIC.COCO_ROUTINE_DF_STAGE1_EXPLORE` | `AGENT TASK`, `USING CRON 30 0 * * * Asia/Calcutta` (00:30 IST). |
+| `USER$<user>.PUBLIC.COCO_ROUTINE_DF_STAGE2_PLAN` | `USING CRON 0 1 * * * Asia/Calcutta` (01:00 IST). |
+| `USER$<user>.PUBLIC.COCO_ROUTINE_DF_STAGE3_CODE` | `USING CRON 30 1 * * * Asia/Calcutta` (01:30 IST). |
+| `USER$<user>.PUBLIC.COCO_ROUTINE_DF_STAGE4_VERIFY` | `USING CRON 0 2 * * * Asia/Calcutta` (02:00 IST). |
+| `USER$<user>.PUBLIC.DEFAULT$` | Workspace mounted at `/workspace`. Carries the snapshot, `TASK.md` and `MANIFEST.json` in, and the handoffs plus `changes.patch` out. |
 | `INTEGRATIONS.PUBLIC.GITHUB_PAT` | `TYPE = PASSWORD`, `USERNAME = 'git'`. Not attached to these automations, since GitHub is unreachable from a fire. |
 | `INTEGRATIONS.PUBLIC.DATAFORGE_REPO` | Git mirror of this repo. Readable from a normal session, **not** readable from a fire. |
 
@@ -690,7 +691,7 @@ capability. A review needs no DML, so this is moot in practice.
 
 **`cortex ws cp` is broken on Windows in both directions.** Upload fails with
 `undefined is not a directory` for every source form; download fails with a mangled
-doubled drive letter, `stat 'C:\C:\Users\...'`. `cortex ws ls` and `cortex ws rm` work
+doubled drive letter, `stat '<drive>:\<drive>:\<user-profile>\...'`. `cortex ws ls` and `cortex ws rm` work
 because they never touch a local path.
 
 Use SQL instead:
@@ -698,12 +699,12 @@ Use SQL instead:
 ```sql
 -- upload
 PUT 'file://C:/path/to/dataforge-snapshot.tar.gz'
-    'snow://workspace/USER$PRANESH07.PUBLIC.DEFAULT$/versions/live/'
+    'snow://workspace/<user>.<schema>.DEFAULT$/versions/live/'
     AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
 
 -- download
-GET 'snow://workspace/USER$PRANESH07.PUBLIC.DEFAULT$/versions/live/daily-review.md'
-    'file://C:/dev/dataforge/docs/automation/';
+GET 'snow://workspace/<user>.<schema>.DEFAULT$/versions/live/daily-review.md'
+    'file://<repo-root>/docs/automation/';
 ```
 
 Path mapping: `/workspace/X` inside a fire is `/versions/live/X` in `cortex ws ls` output.
@@ -872,7 +873,7 @@ Make 4.4.1 is installed, so the approximation bought nothing. It now runs `make 
 
 **2. The tests were exercising the wrong source tree.**
 `.venv/Lib/site-packages/__editable__.dataforge_07-0.1.0.pth` installs a finder that
-**hardcodes `C:\dev\dataforge`**. Using the repo venv, `import dataforge` resolves to the main
+**hardcodes `<repo-root>`**. Using the repo venv, `import dataforge` resolves to the main
 checkout no matter the cwd, so pytest would collect the worktree's test files while running the
 main checkout's code. A patch breaking runtime behaviour would be invisible; only ruff and
 mypy, being file-based, saw the patch at all. Baseline-vs-after does **not** rescue this —
@@ -969,8 +970,8 @@ happened, which the state alone cannot distinguish. Both commands depend on the
 ## Retrieving a review
 
 ```sql
-GET 'snow://workspace/USER$PRANESH07.PUBLIC.DEFAULT$/versions/live/daily-review.md'
-    'file://C:/dev/dataforge/docs/automation/';
+GET 'snow://workspace/<user>.<schema>.DEFAULT$/versions/live/daily-review.md'
+    'file://<repo-root>/docs/automation/';
 ```
 
 Then read it and decide whether to commit it. Treat it as a draft by an author who could

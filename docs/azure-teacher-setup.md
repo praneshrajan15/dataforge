@@ -1,5 +1,12 @@
 # Azure OpenAI teacher / measurement setup
 
+> **HISTORICAL / LEGACY.** This guide documents an earlier Azure OpenAI
+> trial-credit teacher and measurement workflow and is not part of the active
+> offline repair path. Deployment names, trial-credit rules, and `beers`
+> dataset examples below are retained as historical notes only (`beers` was
+> excluded on 2026-07-12, and `data_quality_env` is a retired local checkout
+> name).
+
 DataForge uses a strong hosted model for two **non-training** roles:
 
 1. **Teacher** — generate expert repair trajectories for SFT
@@ -81,8 +88,8 @@ Confirm the deployment is reachable and billable to credit with a single call
 (no loops, no cost guard needed for one call):
 
 ```powershell
-cd data_quality_env
-.venv\Scripts\python.exe -c "import asyncio, os; from dotenv import load_dotenv; load_dotenv('../.env'); from dataforge.agent.providers import complete; print(asyncio.run(complete([{'role':'user','content':'Reply with the single word: ready'}])))"
+# Historical (retired checkout name `data_quality_env`); run from the repo root instead.
+.venv\Scripts\python.exe -c "import asyncio, os; from dotenv import load_dotenv; load_dotenv('.env'); from dataforge.agent.providers import complete; print(asyncio.run(complete([{'role':'user','content':'Reply with the single word: ready'}])))"
 ```
 
 Expected: the model prints a short reply (e.g. `ready`). Common failures:
@@ -107,13 +114,13 @@ clean labels plus rich reasoning for the hard residual. Set `--min-episode-f1 1.
 for the strict, teacher-quality tier:
 
 ```powershell
-cd data_quality_env
+# Historical (retired checkout name `data_quality_env`; `beers` excluded 2026-07-12).
 .venv\Scripts\python.exe scripts/data/collect_sft_trajectories.py `
   --preset full `
   --teacher-provider azure `
   --teacher-model $env:DATAFORGE_AZURE_MODEL `
   --min-episode-f1 1.0 `
-  --datasets hospital,flights,beers `
+  --datasets hospital,flights `
   --output data/sft_traj/expert_v1_azure_verified.jsonl
 ```
 

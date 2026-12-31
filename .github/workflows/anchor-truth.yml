@@ -1,0 +1,89 @@
+name: Benchmark anchor truth
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - 'dataforge/bench/**'
+      - 'dataforge/detectors/**'
+      - 'dataforge/repairers/**'
+      - 'dataforge/verifier/**'
+      - 'dataforge/safety/**'
+      - 'eval/results/agent_comparison.json'
+      - 'scripts/ci/anchor_truth.py'
+      - '.github/workflows/anchor-truth.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dataforge/bench/**'
+      - 'dataforge/detectors/**'
+      - 'dataforge/repairers/**'
+      - 'dataforge/verifier/**'
+      - 'dataforge/safety/**'
+      - 'eval/results/agent_comparison.json'
+      - 'scripts/ci/anchor_truth.py'
+      - '.github/workflows/anchor-truth.yml'
+
+concurrency:
+  group: anchor-truth-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  anchor-truth:
+    if: github.repository == 'praneshrajan15/dataforge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install locked core runtime dependencies
+        shell: bash
+        run: |
+          python -m pip install uv==0.14.0
+          uv lock --check
+          uv sync --locked
+      - name: Fetch and hash-verify pinned benchmark datasets
+        shell: bash
+        env:
+          DATAFORGE_DOWNLOAD_TIMEOUT_S: '30'
+        run: |
+          .venv/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from dataforge.datasets.real_world import load_real_world_dataset
+
+          payload = json.loads(Path("eval/results/agent_comparison.json").read_text(encoding="utf-8"))
+          datasets = sorted(
+              {
+                  record["dataset"]
+                  for record in payload.get("records", [])
+                  if record.get("method") == "heuristic" and isinstance(record.get("dataset"), str)
+              }
+          )
+          if not datasets:
+              raise SystemExit("No heuristic datasets found in eval/results/agent_comparison.json")
+          for name in datasets:
+              loaded = load_real_world_dataset(
+                  name,
+                  verify_hashes=True,
+                  allow_embedded_fallback=False,
+              )
+              print(
+                  f"Verified {name}: {loaded.metadata.n_rows} rows x {loaded.metadata.n_columns} cols "
+                  f"(rev {loaded.metadata.source_revision})"
+              )
+          PY
+      - name: Re-measure committed heuristic anchors offline
+        shell: bash
+        run: |
+          sudo unshare --net -- bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i HOME="$3" PATH="$4" CI=true LANG=C.UTF-8 OPENBLAS_NUM_THREADS=1 python scripts/ci/anchor_truth.py --check' -- "$(id -u)" "$(id -g)" "$HOME" "$PWD/.venv/bin:$PATH"

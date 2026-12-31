@@ -12,7 +12,8 @@ command = "npm --prefix playground/web install && npm --prefix playground/web ru
 
 [build.environment]
 # Absolute, because an edge deployment cannot serve the API itself.
-BACKEND_URL = "https://dataforge-playground.grayflower-1f6e0578.eastus2.azurecontainerapps.io"
+# Historical FQDN removed; see playground/web/DEPLOY.md for the active Azure Container App.
+BACKEND_URL = "https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io"
 
 [assets]
 directory = "./playground/web/dist"

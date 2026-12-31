@@ -742,7 +742,7 @@ claims:
       The comma is part of the rendered claim, so the format carries it rather than the prose
       diverging from the artifact by a thousands separator.
   - id: product_warning_shipped_corrupted
-    doc: PRODUCT.md
+    doc: docs/trust/thesis-history-2026.md
     artifact: eval/results/deductive_coverage_hospital.json
     pointer: /arms/shipped_accept_all/write_exposure/by_rule/majority/corrupted_a_clean_cell
     format: "{:d}"
@@ -752,7 +752,7 @@ claims:
       PRODUCT.md's account of the corrected warning must age with the warning itself.
 
   - id: product_warning_shipped_rate
-    doc: PRODUCT.md
+    doc: docs/trust/thesis-history-2026.md
     artifact: eval/results/deductive_coverage_hospital.json
     pointer: /arms/shipped_accept_all/write_exposure/by_rule/majority/harmful_write_rate
     format: "{:.4f}"
@@ -766,7 +766,7 @@ claims:
   # user actually gets. They are the shipped arm on purpose: the oracle arm needs the
   # clean frame, so binding it would pin a number no user can reach.
   - id: product_shipped_proposals
-    doc: PRODUCT.md
+    doc: docs/trust/thesis-history-2026.md
     artifact: eval/results/deductive_coverage_hospital.json
     pointer: /arms/shipped_accept_all/write_exposure/by_rule/majority/proposals
     format: "{:d}"
@@ -776,14 +776,14 @@ claims:
       The write count and the repair count must move together or the precision sentence
       beside them stops following from them.
   - id: product_shipped_repaired
-    doc: PRODUCT.md
+    doc: docs/trust/thesis-history-2026.md
     artifact: eval/results/deductive_coverage_hospital.json
     pointer: /arms/shipped_accept_all/write_exposure/by_rule/majority/repaired_a_real_error
     format: "{:d}"
     expect: "451"
     context: "451"
   - id: product_shipped_write_precision
-    doc: PRODUCT.md
+    doc: docs/trust/thesis-history-2026.md
     artifact: eval/results/deductive_coverage_hospital.json
     pointer: /arms/shipped_accept_all/write_exposure/by_rule/majority/write_precision
     format: "{:.4f}"
@@ -793,7 +793,7 @@ claims:
       This is the number that replaced the non-additive "2037 repaired against 700
       harmful" aggregate. Binding it is what stops the aggregate coming back.
   - id: product_shipped_coverage
-    doc: PRODUCT.md
+    doc: docs/trust/thesis-history-2026.md
     artifact: eval/results/deductive_coverage_hospital.json
     pointer: /arms/mined/write_exposure/by_rule/majority/coverage_of_all_table_errors
     format: "{:.4f}"

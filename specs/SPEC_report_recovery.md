@@ -1,6 +1,7 @@
 # Recurring report recovery
 
-Status • development. Reference feeds are restricted to synthetic deployments.
+Status: draft / experimental (development; aligned with docs/operator/support.json). Reference feeds are restricted to synthetic deployments.
+Owner: unassigned (pending owner assignment)
 
 A report is a complete CSV keyed by series and period. A publisher supplies an
 independent roster and grants changes to specific existing integer cells. Signed

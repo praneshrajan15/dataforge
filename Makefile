@@ -11,7 +11,7 @@ ifndef PYTHON
 PYTHON := $(if $(wildcard $(VENV_PYTHON)),$(VENV_PYTHON),python)
 endif
 
-.PHONY: help setup setup-all lint format type test test-serial test-mapped test-map-check gate-population claim-coverage frontend-install frontend-build frontend-test frontend-gate backend-gate release-gate playground-release-check sft-preflight coverage coverage-gate mutation-gate bench bench-free mutation clean lock uv-lock
+.PHONY: help setup setup-all lint format type test test-serial test-mapped test-map-check gate-population claim-coverage frontend-install frontend-build frontend-test frontend-gate backend-gate release-gate playground-release-check sft-preflight coverage coverage-gate mutation-gate bench bench-free mutation clean lock uv-lock anchor-truth
 
 help:
 	@echo "DataForge dev targets"

@@ -66,3 +66,8 @@ HoloClean rows are transcribed from BClean Table 4; see [HoloClean 2017](https:/
 ## Methodology
 
 Local rows are reproduced from generated JSON. Citation-only SOTA rows are copied from literature and are not rerun in this repository. LLM quota units are free-tier fractions; GRPO compute cost is GPU-hours, not dollars.
+
+## Provenance & Errata
+
+- Snapshot provenance: generated from `git_commit=6280b643b9b47ff735c2476b534dd6bc979044ff` (`git_dirty=true`). This historical snapshot predates the 2026-08-25 changes; readers should treat it as a dated baseline rather than current end-to-end capability.
+- Cocoon flights errata (2026-09-12): `eval/results/sota_comparison.json` retains its original row note verbatim as a frozen artifact. Cocoon does **not** abstain on flights; it reports F1 0.57 at precision 0.91 and recall 0.42 (reduced recall from caution rather than abstention). See `PRODUCT.md` and `docs/trust/thesis-history-2026.md`.

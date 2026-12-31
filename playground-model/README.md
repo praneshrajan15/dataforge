@@ -14,6 +14,11 @@ tags:
   - zerogpu
 ---
 
+> **HISTORICAL / ARCHIVED.** This Hugging Face Gradio Space is a retired
+> research demo retained for archive reference only. Hosted deployment uses
+> Azure Container Apps (see
+> [`playground/web/DEPLOY.md`](https://github.com/praneshrajan15/dataforge/blob/main/playground/web/DEPLOY.md)).
+
 # DataForge 0.5B (GRPO)
 
 This is the historical Space for the GRPO checkpoint

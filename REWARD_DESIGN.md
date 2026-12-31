@@ -1,5 +1,13 @@
 # Reward Design Document
 
+> **HISTORICAL RL DESIGN — NOT THE ACTIVE CORE REPAIR CONTRACT.**
+> This document describes the pre-pivot OpenEnv RL environment reward formulation.
+> It does **not** govern DataForge's current deterministic, constraint-verified
+> tabular repair pipeline (see [PRODUCT.md](PRODUCT.md) and
+> [ARCHITECTURE.md](ARCHITECTURE.md)). Constants in sections 2, 3, and 6 remain
+> intact because `tests/unit/test_reward_design_parity.py` asserts legacy
+> environment parity against `dataforge/env/reward.py`.
+
 ## Overview
 
 This document formalizes the reward structure of the Data Quality RL environment, providing the theoretical grounding, design rationale, and empirical calibration behind every reward signal.
@@ -111,9 +119,15 @@ Separating detection from correction allows:
 
 Tasks include adversarial clean rows — data points at boundary values that look suspicious but are valid. These test false-positive discipline and prevent overly aggressive agents from achieving high scores through indiscriminate flagging.
 
-## 5. Grader Diagnostics
+## 5. Grader Diagnostics *(Removed in commit `26a3599`)*
 
-On episode termination (`finalize` or auto-finalize at max steps), the observation includes a `grader_diagnostics` field with:
+> **Removed.** The `grader_diagnostics` field was removed from episode termination
+> observations in commit `26a3599` (see [CHANGELOG.md](CHANGELOG.md), `0.1.0` fixes;
+> tests updated to expect `grader_diagnostics=None`). This section is retained for
+> historical RL design context only; `dataforge/` contains no active
+> `grader_diagnostics` implementation.
+
+On episode termination (`finalize` or auto-finalize at max steps), the observation previously included a `grader_diagnostics` field with:
 
 - **Formula decomposition**: detection_rate, fix_rate, fp_penalty, raw and clamped scores
 - **Per-issue hit/miss**: Which ground truth entries were detected and/or fixed

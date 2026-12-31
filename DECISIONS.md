@@ -40,6 +40,28 @@ it is a decision that has quietly become permanent. Named instances are in the 2
 below. Reading a reversal criterion as live therefore requires checking that its dataset, gate and
 benchmark still exist.
 
+### Chronology & Index Notice (added 2026-12-31)
+
+- **Entry count & chronology**: This log contains **81** dated H2 headings (83 total H2s
+  including the format template and standing notice). While intended to be newest-first,
+  it contains **14** newest-first date regressions (`current > previous`): 4 in the
+  `2026-04-19` to `2026-05-01` block (original lines 3708–3909) and 10 in the
+  out-of-order appended tail (original lines 4094–4838, climbing `2026-07-01` to
+  `2026-09-14`). Original entries are preserved verbatim in place.
+- **Pre-`2026-10-29` freeze**: This file contains no entries dated after `2026-10-29`.
+  Decisions made after that date live in [docs/adr/](docs/adr/README.md).
+- **Forward links added to superseded entries**:
+  - `2026-04-21` Cloudflare Workers + HF Docker Spaces →
+    [ADR 0001](docs/adr/0001-azure-container-apps-only.md)
+  - `2026-04-27` Cloudflare Workers Static Assets deploy path →
+    [ADR 0001](docs/adr/0001-azure-container-apps-only.md)
+  - `2026-06-03` Workers as canonical playground →
+    [ADR 0001](docs/adr/0001-azure-container-apps-only.md)
+  - `2026-07-11` Provable-only auto-apply → `2026-08-09` primitive-enforcement and
+    `2026-09-07` C4 provenance entries (invariant remains active)
+  - `2026-07-12` Dataset scope: exclude `beers` → `2026-08-27` / `2026-09-07` retractions
+    (`0.7926` floor and "one measured SOTA win" retracted; `beers` exclusion remains active)
+
 ---
 
 ## 2026-10-29 - Weak-authority disclosure, three-language clean-room conformance, browser attestation parity, and claim-coverage ratchet
@@ -3214,6 +3236,7 @@ README intent in practice, fold it back into a README preamble.
 ---
 
 ## 2026-07-11 - Enforce provable-only auto-apply; deep self-verifiable certificate
+> [Superseded in part by `2026-08-09` "Enforce proven-only inside the mutation primitives" and `2026-09-07` C4 provenance entry above; the proven-only invariant remains active and is now enforced inside `apply_transaction`.]
 **Context**: The Corruption Oracle proved the default deterministic auto-apply path
 never corrupts, and that the known verifier-floor gaps are LATENT (they live in the
 advisory inferred guard, reachable only by an LLM value with no authoritative schema).
@@ -3447,6 +3470,7 @@ with no safety regression, at which point the promotion gate may flip the defaul
 ---
 
 ## 2026-06-03 - Treat Workers as the canonical playground and harden external evidence
+> [Superseded by [docs/adr/0001-azure-container-apps-only.md](docs/adr/0001-azure-container-apps-only.md) — Cloudflare Workers Static Assets and HF Docker Spaces hosting were retired in favor of the existing Azure Container App.]
 **Context**: The full original DataForge vision still depends on external
 state: PyPI/TestPyPI trusted publishing, public package publication, live deployment
 verification, real dbt-duckdb proof, real design-partner evidence, and a public
@@ -3839,6 +3863,7 @@ further and make outreach the sole Week-6+ activity.
 ---
 
 ## 2026-04-21 - Cloudflare Workers Static Assets + HF Docker Spaces for the hosted playground
+> [Superseded by [docs/adr/0001-azure-container-apps-only.md](docs/adr/0001-azure-container-apps-only.md) — Cloudflare Workers Static Assets and HF Docker Spaces hosting were retired in favor of the existing Azure Container App.]
 **Context**: the playground needs a free-tier host for both a static frontend
 and a Python backend (FastAPI + pandas + dataforge). The choice must survive
 indefinitely on zero-cost infrastructure without maintenance burden.
@@ -3877,6 +3902,7 @@ feedback, consider a paid tier or a keep-alive cron.
 ---
 
 ## 2026-04-27 - Align the frontend deploy path with Cloudflare Workers Static Assets
+> [Superseded by [docs/adr/0001-azure-container-apps-only.md](docs/adr/0001-azure-container-apps-only.md) — Cloudflare Workers Static Assets hosting was retired in favor of the existing Azure Container App.]
 **Context**: the deployed Cloudflare project is running Workers Builds with
 `wrangler deploy`, but the repo still documents Cloudflare Pages and a
 build-time `sed` mutation of `playground/web/config.js`. This drift caused the
@@ -4178,6 +4204,7 @@ too slow at scale, batch it or gate it behind a size threshold, never behind
 correctness.
 
 ## 2026-07-12 - Dataset scope: exclude beers; focus hospital + flights
+> [Superseded in part by the `2026-08-27` / `2026-09-07` retractions summarized in the Standing Notice above (`0.7926` as a regression floor and "the one measured SOTA win" are retracted). The `beers` exclusion itself remains active.]
 
 **Decision**: The `beers` benchmark dataset is removed from the project's active,
 forward-looking surfaces and is not used in any new work. Removed from

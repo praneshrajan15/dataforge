@@ -3,8 +3,8 @@
   "note": "Grandfathered unsourced figures per document. The gate fails when any count RISES, so every new number in published prose must be bound, generated, or deliberately exempted. Ratcheting on unsourced-decreasing rather than bound-increasing is deliberate: a ratchet on the latter is satisfiable by registering the easiest numbers, which measures compliance instead of coverage.",
   "unsourced_by_document": {
     "ARCHITECTURE.md": 3,
-    "PRODUCT.md": 14,
-    "README.md": 44,
+    "PRODUCT.md": 10,
+    "README.md": 6,
     "docs/trust/accuracy-frontier.md": 11,
     "docs/trust/baseline-protocol-comparability.md": 8,
     "docs/trust/blind-elicitation-result.md": 19,
@@ -44,10 +44,11 @@
     "docs/trust/shipped-premise-result.md": 11,
     "docs/trust/spend-accountability.md": 11,
     "docs/trust/stratified-label-noise-result.md": 46,
+    "docs/trust/thesis-history-2026.md": 4,
     "docs/trust/wide-table-review-burden.md": 13,
     "docs/trust/wild-column-detection-result.md": 47,
     "docs/trust/wild-correction-determinability.md": 4,
     "docs/trust/withheld-repairer-result.md": 2
   },
-  "unsourced_total": 654
+  "unsourced_total": 616
 }

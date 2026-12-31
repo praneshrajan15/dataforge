@@ -1,7 +1,7 @@
 [project]
 name = "dataforge_07"
 version = "0.1.6"
-description = "DataForge: CLI-first data-quality detection and reversible repair for tabular data."
+description = "DataForge: autonomous tabular data repair with explicit premises, verification, and reversible receipts."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11,<3.13"

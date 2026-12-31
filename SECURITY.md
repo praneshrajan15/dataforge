@@ -2,8 +2,12 @@
 
 ## Reporting A Vulnerability
 
-Please do not open a public issue for security vulnerabilities. Contact the
-maintainer privately or open a draft GitHub security advisory.
+Please do not open a public issue for security vulnerabilities.
+[GitHub Private Vulnerability Reporting](https://github.com/praneshrajan15/dataforge/security/advisories/new)
+is the **sole official vulnerability reporting channel** for DataForge. No
+standalone security email address or PGP key is published; the repository owner
+may optionally add one later for reporters outside GitHub (tracked in
+[specs/QUESTIONS.md](specs/QUESTIONS.md)).
 
 Include:
 
@@ -19,7 +23,9 @@ We aim to acknowledge reports within 48 hours and patch critical issues within
 
 - `dataforge/` CLI and library code
 - `dataforge-mcp/` local MCP server source package, distributed as `dataforge_07_mcp`
-- `playground/api/` backend
+- `packages/reporting-engine/` (`dataforge-reporting-engine`, experimental)
+- `playground/api/` backend and Azure Container Apps deployment configuration
+- `.github/workflows/` CI/CD and publication workflows
 - safety filter and SMT verifier
 - transaction hash-chain integrity, audit verification, and revert behavior
 - provider-call paths that could leak user data or API keys

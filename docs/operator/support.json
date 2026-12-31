@@ -1,6 +1,9 @@
 {
   "schema": 1,
   "scope": "Synthetic offline, CPython 3.11 and 3.12 on Ubuntu 24.04. Conditional on successful qualification of the exact SHA.",
+  "distributionNotes": {
+    "dataforge-07-mcp": "Source 0.1.4; last recorded PyPI receipt 0.1.2 (2026-12-03); 0.1.4 not yet published on PyPI."
+  },
   "editions": {
     "dataforge-07": [
       "0.1.6",

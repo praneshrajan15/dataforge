@@ -16,7 +16,7 @@ repos:
 
   # Type-check the staged files through the mypy DAEMON rather than a cold `mypy` process.
   # The daemon keeps program state in memory and tracks dependencies finely, which is what makes
-  # a per-commit type check affordable at all -- `make type` covers 178 files and is a CI-scale
+  # a per-commit type check affordable at all -- `make type` covers 273 files and is a CI-scale
   # cost, not a commit-scale one.
   #
   # `language: system` is required, not stylistic: the standard `mirrors-mypy` hook runs `mypy` in
@@ -44,3 +44,15 @@ repos:
         language: system
         files: '^\.github/workflows/.*\.ya?ml$'
         pass_filenames: false
+      - id: doc-hygiene
+        name: doc hygiene check
+        entry: python scripts/ci/doc_hygiene.py --check
+        language: system
+        types: [markdown]
+        pass_filenames: false
+      - id: generate-docs-reference
+        name: generated docs reference check
+        entry: python scripts/ci/generate_docs_reference.py --check
+        language: system
+        pass_filenames: false
+        files: ^(dataforge/cli/|dataforge/detectors/|dataforge/domain/vocabulary\.py|dataforge/attestation/__init__\.py|docs/operator/support\.json|docs/docs/(reference|detectors)\.md|pyproject\.toml|scripts/ci/generate_docs_reference\.py)

@@ -602,6 +602,13 @@ def check_pypi_publish_report(path: Path = PUBLISH_REPORT, *, candidate: bool = 
                 f"{display_path} package {name} records future version {recorded_version} "
                 f"relative to candidate {expected_version}."
             )
+        if candidate and recorded < checkout:
+            print(
+                f"WARNING: {display_path} package {name} records published version "
+                f"{recorded_version}, behind candidate checkout version {expected_version}. "
+                "Update the publish report after releasing the newer version.",
+                file=sys.stderr,
+            )
         if not candidate and recorded_version != expected_version:
             errors.append(
                 f"{display_path} package {name} version does not match local "
@@ -895,7 +902,7 @@ def check_custom_domain_claims(paths: list[Path]) -> list[str]:
                 continue
             errors.append(
                 f"{display_path}:{index + 1} references the removed domain. "
-                "Use the Cloudflare workers.dev playground URL instead."
+                "Use the Azure Container Apps playground URL instead."
             )
     return errors
 

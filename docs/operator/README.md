@@ -4,6 +4,43 @@ Use [the support index](support.json) with the **Installed safety qualification*
 
 To check an integrated revision, open [Installed safety qualification](https://github.com/praneshrajan15/dataforge/actions/workflows/qualification.yml), select the automatic run for the target commit or choose **Run workflow** on `main`. Confirm the run's full commit ID before using the results. This workflow has read-only repository permissions and no deployment step. Record the workflow URL and save both qualification archives before they expire after seven days. Each archive includes `out/manifest.json`, the distribution hashes, test reports, signed history and observed results.
 
+## 3 a.m. Recovery Card (READ-DO)
+
+> [!CAUTION]
+> **STOP — KILLER ITEMS.**
+> - **NEVER delete a pending marker** to force a retry.
+> - **NEVER auto-retry** an interrupted, `unresolved`, `diverged`, or `stopped` write.
+> - **NEVER discard later edits** made after the recorded transaction.
+> - **Quarantine the export** whenever observed bytes differ from expectations.
+
+### Preconditions
+
+1. Stop all writers targeting the file or database.
+2. Preserve the target, `.dataforge/`, `.evidence-state/`, grants, and approval root intact.
+3. Gather saved `txn_id` (from apply output or `.dataforge/` journal files), `digest` (from approval records / `.evidence-state/approved-batches/`), `head`, and original source digests.
+4. Confirm authority and policy scope in [support.json](support.json) and [SECURITY.md](../../SECURITY.md).
+
+### Choose exactly one recovery path
+
+| Path | Inspect (read-only) | Revert (authorized, unchanged post-state only) |
+| --- | --- | --- |
+| **1. Journaled `repair` / `verify-apply`** | `dataforge audit <txn-id> --recovery --json` (add `--search-root <dir>` if needed) | `dataforge revert <txn-id> --json` (add `--search-root <dir>` if needed) |
+| **2. Exact approved batch (CSV)** | `dataforge batch-status <digest> --state-root <private-dir>` (CSV only; no DuckDB status CLI yet) | `dataforge undo-batch <digest> --state-root <private-dir>` (CSV or DuckDB) |
+| **3. Dispatch `evidence` (experimental; also `investigate`)** | `dataforge evidence status <target> <txn-id>` (`investigate verify <target> <grant> <sources>` replays) | `dataforge evidence undo <target> <txn-id> <head>` |
+| **4. Hosted Azure Playground (stateless dry-run)** | Check `/health` and revision list in [DEPLOY.md](../../playground/web/DEPLOY.md) | Roll back Container App revision per [DEPLOY.md](../../playground/web/DEPLOY.md) |
+
+*(Release parity note: `dataforge-07-mcp` source is `0.1.4`, while the last recorded PyPI receipt in [publish_report.json](../evidence/pypi/publish_report.json) is `0.1.2` from `2026-12-03`; see `distributionNotes` in [support.json](support.json).)*
+
+### Post-check and hold criteria
+
+1. On path 1, exit `2` from `--recovery` means pending, unconfirmed, or invalid/missing log; hold.
+2. On path 1, exit `1` means legacy v1 journal; verify bytes independently.
+3. On path 2, `unresolved` or `held` requires steward reconciliation; leave `.dataforge/locks` intact and never force.
+4. On path 3, `target`, `txn_id`, `head` are positional args; no `--` flags.
+5. On path 3, `investigate` has no `undo` command; use `evidence undo`.
+6. Reopen the file or relation independently; compare against retained original SHA-256.
+7. For security incidents or credential exposure, follow [SECURITY.md](../../SECURITY.md).
+
 ## Investigate partial dispatch evidence
 
 Install the `standing` extra on a disposable hosted Ubuntu 24.04 runner
@@ -293,7 +330,7 @@ Keep exclusive control of the workspace. DataForge coordinates cooperating write
 ## When a write stops
 
 1. Stop writers. Preserve the target and its entire adjacent `.dataforge` directory plus the private approval directory. Keep the original paths, permissions and digests. Never delete a pending marker to enable a retry.
-2. Use `dataforge audit <txn-id> --recovery --json` from the target directory. For a CSV batch use `dataforge batch-status <digest> --state-root <private-directory>`. Inspect the recorded phase and observed file separately.
+2. Use `dataforge audit <txn-id> --recovery --json` from the target directory. For a CSV batch use `dataforge batch-status <digest> --state-root <private-directory>`. For experimental dispatch `evidence`, use `dataforge evidence status <target> <txn-id>` and `dataforge evidence undo <target> <txn-id> <head>`. Inspect the recorded phase and observed file separately.
 3. An unconfirmed, missing, divergent or unreadable state needs explicit reconciliation. Even a match to the intended digest leaves an interrupted operation unconfirmed. A verified ordinary journal alone cannot lift a hold. A legacy v1 journal remains unverified even when byte-checked recovery succeeds.
 4. Have the data steward compare the preserved original, intended fields, independent reader copy, later edits and current authority. Record the disposition and supporting digests. If the result cannot be established, keep the target quarantined. Where reconstruction is authorized, create a separately reviewed copy from a verified source, preserve all intervening edits, issue fresh authority and verify the new reader before switching. Retain the interrupted tree intact. No automated reset or inferred approval is provided.
 

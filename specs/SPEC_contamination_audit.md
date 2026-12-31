@@ -1,6 +1,7 @@
 # SPEC: Contamination audit
 
 Status: **normative**. Adopted 2026-08-24.
+Owner: unassigned (pending owner assignment)
 Executable counterpart: `tests/unit/test_contamination_audit.py`.
 Implementation: `dataforge/bench/contamination.py`, `scripts/bench/probe_contamination.py`.
 Pre-registration: `eval/preregistration/contamination_audit.md`.

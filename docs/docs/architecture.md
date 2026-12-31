@@ -21,10 +21,15 @@ flowchart LR
 ## Runtime Layers
 
 - **CLI and terminal UI**: Typer commands in `dataforge/cli/` with Rich output
-  and a Textual constraint-review TUI. Public commands are `profile`, `repair`,
-  `revert`, `watch`, `audit`, `bench`, and `constraints review`.
-- **Detectors**: pandas-based scanners for `type_mismatch`, `decimal_shift`,
-  and `fd_violation`. Detectors emit typed issues and never mutate data.
+  and a Textual constraint-review TUI. The registry in `dataforge/cli/__init__.py`
+  exposes 23 top-level CLI commands (16 direct commands and 7 subcommand groups);
+  see the [CLI reference](reference.md) and the
+  [support index](https://github.com/praneshrajan15/dataforge/blob/main/docs/operator/support.json)
+  for qualification status and caller contracts.
+- **Detectors**: pandas-based scanners covering twelve issue families (only
+  `fd_violation` and `missing_value` may auto-apply, and only from a declared
+  functional dependency). Detectors emit typed issues and never mutate data.
+  See [detectors](detectors.md).
 - **Repairers**: deterministic proposal generators for shipped detector
   families. Optional LLM fallback remains explicit and is not part of the
   default write path.
@@ -35,8 +40,9 @@ flowchart LR
 - **Transactions**: append-only hash-chained JSONL journals, immutable source
   snapshots, post-state hash guards, local audit verification, and
   byte-for-byte revert.
-- **Benchmarks**: Hospital, Flights, and Beers loaders, method runners, quota
-  accounting, and generated markdown reports.
+- **Benchmarks**: Hospital and Flights active loaders (`beers` was excluded on
+  2026-07-12; see `DECISIONS.md`), method runners, quota accounting, and
+  generated markdown reports.
 - **OpenEnv environment**: HTTP and in-process environment with typed actions:
   `INSPECT_ROWS`, `SQL_QUERY`, `STAT_TEST`, `PATTERN_MATCH`, `HYPOTHESIS`,
   `DIAGNOSE`, `FIX`, and `ROOT_CAUSE`.
@@ -47,7 +53,8 @@ flowchart LR
   subscription. [Deployment](deployment.md)
 - **Training and model demos**: SFT trajectory builders, GRPO reward/config
   hooks, readiness and release verifiers, Kaggle notebooks, Hub metadata, and a
-  separate Gradio model-demo Space.
+  historical Gradio model-demo Space (`playground-model/`, archived research
+  surface; hosted deployment uses Azure Container Apps).
 - **MCP integration**: nested standalone `dataforge-mcp/` source directory
   building the `dataforge_07_mcp` distribution and exposing structured DataForge
   tools over stdio by default.
