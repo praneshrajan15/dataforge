@@ -151,9 +151,11 @@ class InvoiceEvidenceAuthorization(BaseModel):
         contract_path = contract_path.resolve()
         if not contract_path.is_relative_to(root) or not contract_path.is_file():
             raise ValueError("Keep the authorization file inside the operator state directory.")
-        policy = cls.model_validate(
-            json.loads(contract_path.read_bytes(), object_pairs_hook=_unique_object)
-        )
+        raw_bytes = contract_path.read_bytes()
+        # Reject duplicate JSON keys before delegating to Pydantic JSON strict validation
+        # (JSON mode accepts JSON arrays for tuple fields while keeping type checks strict).
+        json.loads(raw_bytes, object_pairs_hook=_unique_object)
+        policy = cls.model_validate_json(raw_bytes)
         source, target = Path(policy.source), Path(policy.target)
         if not source.is_relative_to(root) or target.is_relative_to(root):
             raise ValueError(

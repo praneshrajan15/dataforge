@@ -2,7 +2,7 @@ name: Frontier reconciliation benchmark
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/invoice-evidence-v2-frontier, feat/invoice-multiseed-bench-pilot]
     paths:
       - "dataforge/invoice_evidence.py"
       - "dataforge/invoice_proof.py"
@@ -11,12 +11,19 @@ on:
       - "dataforge/rules/**"
       - "dataforge/cli/reconcile_csv.py"
       - "dataforge/cli/attest.py"
+      - "dataforge/transactions/files.py"
+      - "dataforge-mcp/dataforge_mcp/server.py"
       - "specs/SPEC_invoice_evidence_v2.md"
       - "specs/SPEC_guarded_repair_rules.md"
       - "tests/unit/test_conformal_policy.py"
       - "tests/unit/test_guarded_rules.py"
       - "tests/integration/test_invoice_evidence_v2.py"
       - "tests/integration/frontier_reconcile_bench.py"
+      - "tests/integration/frontier_multiseed_bench.py"
+      - "tests/integration/frontier_conformal_ablation.py"
+      - "tests/integration/frontier_live_llm.py"
+      - "docs/operator/invoice_pilot_kit.md"
+      - "docs/operator/invoice_pilot_example.py"
       - ".github/workflows/frontier-reconcile-bench.yml"
   workflow_dispatch:
     inputs:
@@ -52,7 +59,7 @@ jobs:
         run: python -m pip install ".[standing]" duckdb sqlglot "pyarrow==24.0.0" tenacity pytest "ruff>=0.16.2,<0.17" "mypy>=2.3,<3" types-PyYAML pandas-stubs
       - name: Lint and strict-type-check changed frontier modules
         run: |
-          ruff check dataforge/invoice_evidence.py dataforge/invoice_proof.py dataforge/invoice_reconciliation.py dataforge/evidence/conformal_policy.py dataforge/rules dataforge/cli/reconcile_csv.py dataforge/cli/attest.py tests/unit/test_conformal_policy.py tests/unit/test_guarded_rules.py tests/integration/test_invoice_evidence_v2.py tests/integration/frontier_reconcile_bench.py
+          ruff check dataforge/invoice_evidence.py dataforge/invoice_proof.py dataforge/invoice_reconciliation.py dataforge/evidence/conformal_policy.py dataforge/rules dataforge/cli/reconcile_csv.py dataforge/cli/attest.py dataforge/transactions/files.py dataforge-mcp/dataforge_mcp/server.py tests/unit/test_conformal_policy.py tests/unit/test_guarded_rules.py tests/integration/test_invoice_evidence_v2.py tests/integration/frontier_reconcile_bench.py tests/integration/frontier_multiseed_bench.py tests/integration/frontier_conformal_ablation.py tests/integration/frontier_live_llm.py docs/operator/invoice_pilot_example.py
           mypy --strict dataforge/invoice_evidence.py dataforge/invoice_proof.py dataforge/invoice_reconciliation.py dataforge/evidence/conformal_policy.py dataforge/rules dataforge/cli/reconcile_csv.py dataforge/cli/attest.py
       - name: Run unit and integration suite for invoice evidence v2
         run: |
@@ -65,6 +72,21 @@ jobs:
             --junitxml=frontier-junit.xml
       - name: Execute 4-arm adversarial scorecard (offline-first)
         run: python tests/integration/frontier_reconcile_bench.py --output frontier-reconcile-bench.json
+      - name: Execute 20-seed unseen benchmark with ablations (6,000 rows per arm)
+        run: python tests/integration/frontier_multiseed_bench.py --seeds 20 --output frontier-multiseed-bench.json
+      - name: Execute 20-seed conformal drift-freeze ablation
+        run: python tests/integration/frontier_conformal_ablation.py --seeds 20 --output frontier-conformal-ablation.json
+      - name: Execute 2-close operator pilot walkthrough end to end
+        run: python docs/operator/invoice_pilot_example.py > operator-pilot-walkthrough.json
+      - name: Execute opt-in live LLM baseline (skipped unless explicitly dispatched with secret)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ "${{ inputs.run_live_llm_baseline }}" = "true" ]; then
+            python tests/integration/frontier_live_llm.py --enabled --output frontier-live-llm.json
+          else
+            python tests/integration/frontier_live_llm.py --output frontier-live-llm.json
+          fi
       - name: Upload scorecard and JUnit XML
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -73,4 +95,8 @@ jobs:
           retention-days: 7
           path: |
             frontier-reconcile-bench.json
+            frontier-multiseed-bench.json
+            frontier-conformal-ablation.json
+            operator-pilot-walkthrough.json
+            frontier-live-llm.json
             frontier-junit.xml

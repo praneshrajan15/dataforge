@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3615,
-    "node_ids_sha256": "ffb2965c0a2ebe2408d2b4ce786bfd3a13b2b6a882834a088313416182c3c59a",
+    "node_id_count": 3616,
+    "node_ids_sha256": "21c4ff49ac1a32615618601516fd54c94e48c98b20b7a3fd8ccb77bd3ede466b",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -201,6 +201,7 @@
       "tests/integration/test_help_text_promises.py::TestHelpTextDoesNotPromiseWhatTheCommandCannotProduce::test_a_module_promising_an_artifact_can_emit_one[verify_apply.py]",
       "tests/integration/test_help_text_promises.py::TestHelpTextDoesNotPromiseWhatTheCommandCannotProduce::test_every_cli_module_is_parseable_so_none_is_silently_skipped",
       "tests/integration/test_help_text_promises.py::TestHelpTextDoesNotPromiseWhatTheCommandCannotProduce::test_the_population_is_derived_and_not_empty",
+      "tests/integration/test_invoice_evidence_v2.py::test_authorization_load_accepts_json_arrays_and_rejects_duplicate_keys",
       "tests/integration/test_invoice_evidence_v2.py::test_cancelling_total_detected_and_repaired_with_independent_replay",
       "tests/integration/test_invoice_evidence_v2.py::test_guarded_rule_transform_verified_and_contradiction_held",
       "tests/integration/test_invoice_evidence_v2.py::test_invoice_proof_import_does_not_load_pandas",

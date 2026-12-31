@@ -164,7 +164,17 @@ def source_path_lock(
                 _acquire_file_lock(fd)
                 break
             except OSError as exc:
-                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                retryable_winerrors = (32, 33)  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+                is_win_lock = (
+                    sys.platform == "win32"
+                    and getattr(exc, "winerror", None) in retryable_winerrors
+                )
+                is_deadlock_retry = sys.platform == "win32" and exc.errno == errno.EDEADLK
+                if (
+                    exc.errno not in (errno.EACCES, errno.EAGAIN)
+                    and not is_win_lock
+                    and not is_deadlock_retry
+                ):
                     raise
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
