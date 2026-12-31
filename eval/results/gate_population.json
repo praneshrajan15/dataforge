@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3616,
-    "node_ids_sha256": "21c4ff49ac1a32615618601516fd54c94e48c98b20b7a3fd8ccb77bd3ede466b",
+    "node_id_count": 3617,
+    "node_ids_sha256": "138a007ecfd16139695a5b41854e5174e85c31c6dac42204e7844166c7810188",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1285,6 +1285,7 @@
       "tests/unit/test_check_workflows.py::test_rejects_deleted_codex_branch_and_missing_permissions",
       "tests/unit/test_check_workflows.py::test_rejects_extra_index_url_without_no_deps_and_token_clone",
       "tests/unit/test_check_workflows.py::test_rejects_id_token_without_environment_and_pip_upgrade",
+      "tests/unit/test_check_workflows.py::test_rejects_pypi_publish_inside_reusable_workflow",
       "tests/unit/test_check_workflows.py::test_rejects_unpinned_action_and_missing_persist_credentials",
       "tests/unit/test_check_workflows.py::test_repo_workflows_pass_all_checks",
       "tests/unit/test_checkpoint_quarantine.py::test_block_before_any_lookup[../outside]",
