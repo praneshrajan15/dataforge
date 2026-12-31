@@ -145,18 +145,55 @@ def verify(
 def verify_invoice(
     receipt: Path,
     before: Annotated[Path, typer.Option(help="Original invoice CSV from before reconciliation.")],
-    data: Annotated[Path, typer.Option(help="Corrected CSV reopened by the receiver.")],
+    data: Annotated[Path, typer.Option(help="Corrected or staged CSV reopened by the receiver.")],
     issuer_export: Annotated[Path, typer.Option(help="Operator-authorized issuer CSV.")],
     expect_issuer_sha256: Annotated[
         str, typer.Option(help="Issuer SHA-256 obtained independently from the operator.")
     ],
+    held: Annotated[
+        Path | None, typer.Option(help="Held-rows sidecar CSV for row_scoped v2 proofs.")
+    ] = None,
+    supplemental: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--supplemental",
+            help="Supplemental page binding 'page_id=path:sha256' (repeatable).",
+        ),
+    ] = None,
 ) -> None:
-    """Replay a source-authorized repair against the original and delivered CSVs."""
-    from dataforge.invoice_proof import verify_invoice_repair_proof
+    """Replay a source-authorized repair (v1 or v2) against original and delivered CSVs."""
+    from dataforge.invoice_proof import (
+        verify_invoice_evidence_proof,
+        verify_invoice_repair_proof,
+    )
 
     try:
+        raw_receipt = receipt.read_bytes()
+        parsed = json.loads(raw_receipt)
+        if isinstance(parsed, dict) and isinstance(parsed.get("proof"), dict):
+            supp_exports: dict[str, bytes] = {}
+            supp_digests: dict[str, str] = {}
+            for item in supplemental or ():
+                page_id, sep, rest = item.partition("=")
+                page_path, colon, expected_sha = rest.rpartition(":")
+                if not sep or not colon or not page_id or not page_path:
+                    raise ValueError("Use --supplemental page_id=path:sha256.")
+                supp_exports[page_id] = Path(page_path).read_bytes()
+                supp_digests[page_id] = expected_sha
+            v2_proof = verify_invoice_evidence_proof(
+                raw_receipt,
+                before=before.read_bytes(),
+                result=data.read_bytes(),
+                held=held.read_bytes() if held is not None else None,
+                issuer_export=issuer_export.read_bytes(),
+                expected_issuer_sha256=expect_issuer_sha256,
+                supplemental_exports=supp_exports,
+                expected_supplemental_sha256=supp_digests,
+            )
+            typer.echo(v2_proof.model_dump_json())
+            return
         proof = verify_invoice_repair_proof(
-            receipt.read_bytes(),
+            raw_receipt,
             before=before.read_bytes(),
             result=data.read_bytes(),
             issuer_export=issuer_export.read_bytes(),

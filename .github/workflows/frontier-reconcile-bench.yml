@@ -1,0 +1,76 @@
+name: Frontier reconciliation benchmark
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "dataforge/invoice_evidence.py"
+      - "dataforge/invoice_proof.py"
+      - "dataforge/invoice_reconciliation.py"
+      - "dataforge/evidence/conformal_policy.py"
+      - "dataforge/rules/**"
+      - "dataforge/cli/reconcile_csv.py"
+      - "dataforge/cli/attest.py"
+      - "specs/SPEC_invoice_evidence_v2.md"
+      - "specs/SPEC_guarded_repair_rules.md"
+      - "tests/unit/test_conformal_policy.py"
+      - "tests/unit/test_guarded_rules.py"
+      - "tests/integration/test_invoice_evidence_v2.py"
+      - "tests/integration/frontier_reconcile_bench.py"
+      - ".github/workflows/frontier-reconcile-bench.yml"
+  workflow_dispatch:
+    inputs:
+      run_live_llm_baseline:
+        description: "Opt-in live LLM tool-calling arm (requires secret & explicit approval)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install candidate wheel and minimal test dependencies
+        run: python -m pip install . pytest ruff mypy types-PyYAML pandas-stubs
+      - name: Lint and strict-type-check changed frontier modules
+        run: |
+          ruff check dataforge/invoice_evidence.py dataforge/invoice_proof.py dataforge/invoice_reconciliation.py dataforge/evidence/conformal_policy.py dataforge/rules dataforge/cli/reconcile_csv.py dataforge/cli/attest.py tests/unit/test_conformal_policy.py tests/unit/test_guarded_rules.py tests/integration/test_invoice_evidence_v2.py tests/integration/frontier_reconcile_bench.py
+          mypy --strict dataforge/invoice_evidence.py dataforge/invoice_proof.py dataforge/invoice_reconciliation.py dataforge/evidence/conformal_policy.py dataforge/rules dataforge/cli/reconcile_csv.py dataforge/cli/attest.py
+      - name: Run unit and integration suite for invoice evidence v2
+        run: |
+          python -m pytest -o addopts="" -q \
+            tests/unit/test_conformal_policy.py \
+            tests/unit/test_guarded_rules.py \
+            tests/integration/test_invoice_evidence_v2.py \
+            tests/integration/test_invoice_proof.py \
+            tests/integration/test_invoice_reconciliation.py \
+            --junitxml=frontier-junit.xml
+      - name: Execute 4-arm adversarial scorecard (offline-first)
+        run: python tests/integration/frontier_reconcile_bench.py --output frontier-reconcile-bench.json
+      - name: Upload scorecard and JUnit XML
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frontier-reconcile-bench-${{ matrix.python }}
+          retention-days: 7
+          path: |
+            frontier-reconcile-bench.json
+            frontier-junit.xml

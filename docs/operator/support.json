@@ -35,6 +35,7 @@
     {
       "id": "dispatch-inquiry-v2",
       "status": "experimental",
+      "freeze_expansion": true,
       "commands": ["investigate"],
       "caller": "dataforge.evidence.inquiry with the standing extra and optional chain forecasts or paired final requests",
       "operator": "dispatch data steward",
@@ -47,6 +48,7 @@
     {
       "id": "dispatch-evidence-v1",
       "status": "experimental",
+      "freeze_expansion": true,
       "commands": ["evidence"],
       "caller": "dataforge.evidence with the standing extra",
       "operator": "dispatch data steward",
@@ -150,6 +152,7 @@
     {
       "id": "invoice",
       "status": "experimental",
+      "track": "flagship",
       "commands": [
         "reconcile-csv",
         "verify-invoice-report"
@@ -252,6 +255,7 @@
     {
       "id": "surfaces",
       "status": "deferred",
+      "freeze_expansion": true,
       "commands": [
         "measure-on-my-table",
         "calibrate",
@@ -270,6 +274,7 @@
     {
       "id": "adapters",
       "status": "deferred",
+      "freeze_expansion": true,
       "commands": [],
       "caller": "dbt macro 0.1.0, dbt apply, run-dbt and export, warehouse URIs and general MCP profile, detect_errors, verify_fix, apply_repairs, verify_and_apply, review_rank, agent_repair, revert and HTTP transport",
       "operator": "integration owner",
@@ -284,6 +289,7 @@
     {
       "id": "checkpoint",
       "status": "deferred",
+      "freeze_expansion": true,
       "commands": [],
       "caller": "local agent, evaluation adapter, model demo and research jobs",
       "operator": "research maintainer",
