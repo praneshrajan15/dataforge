@@ -105,32 +105,78 @@ def create_server(
             return {"status": status, "digest": digest}
 
         if invoice_authorization is not None:
+            import json
+
             from dataforge.cli.emit import invoice_repair_result
             from dataforge.invoice_reconciliation import (
                 InvoiceSourceAuthorization,
+                _unique_object,
                 reconcile_invoice_csv,
             )
 
-            policy = InvoiceSourceAuthorization.load(invoice_authorization, state_root=state_root)
-            _resolve_csv_path(policy.target)
-
-            @mcp.tool(
-                name="dataforge_reconcile_csv",
-                description="Reconcile the single CSV configured by the local operator.",
-                annotations=_WRITE_ANNOTATIONS,
+            raw_contract = json.loads(
+                invoice_authorization.read_bytes(), object_pairs_hook=_unique_object
             )
-            def reconcile_csv(
-                mode: Literal["preview", "apply"] = "preview",
-                expected_target_sha256: str | None = None,
-            ) -> dict[str, object]:
-                receipt = reconcile_invoice_csv(
-                    policy,
-                    state_root=state_root,
-                    contract_path=invoice_authorization,
-                    mode=mode,
-                    expected_target_sha256=expected_target_sha256,
+            contract_version = (
+                raw_contract.get("version") if isinstance(raw_contract, dict) else None
+            )
+
+            if contract_version == "invoice_evidence_v2":
+                from dataforge.invoice_evidence import (
+                    InvoiceEvidenceAuthorization,
+                    reconcile_invoice_evidence,
                 )
-                return invoice_repair_result(receipt, policy)
+
+                v2_policy = InvoiceEvidenceAuthorization.load(
+                    invoice_authorization, state_root=state_root
+                )
+                _resolve_csv_path(v2_policy.target)
+                if v2_policy.release_mode == "row_scoped":
+                    assert v2_policy.staged_output is not None and v2_policy.held_output is not None
+                    _ensure_under_allowed_root(Path(v2_policy.staged_output))
+                    _ensure_under_allowed_root(Path(v2_policy.held_output))
+
+                @mcp.tool(
+                    name="dataforge_reconcile_csv",
+                    description="Reconcile the single CSV configured by the local operator (v2).",
+                    annotations=_WRITE_ANNOTATIONS,
+                )
+                def reconcile_csv_v2(
+                    mode: Literal["preview", "apply"] = "preview",
+                    expected_target_sha256: str | None = None,
+                ) -> dict[str, object]:
+                    receipt = reconcile_invoice_evidence(
+                        v2_policy,
+                        state_root=state_root,
+                        contract_path=invoice_authorization,
+                        mode=mode,
+                        expected_target_sha256=expected_target_sha256,
+                    )
+                    return receipt.model_dump(mode="json")
+
+            else:
+                policy = InvoiceSourceAuthorization.load(
+                    invoice_authorization, state_root=state_root
+                )
+                _resolve_csv_path(policy.target)
+
+                @mcp.tool(
+                    name="dataforge_reconcile_csv",
+                    description="Reconcile the single CSV configured by the local operator.",
+                    annotations=_WRITE_ANNOTATIONS,
+                )
+                def reconcile_csv(
+                    mode: Literal["preview", "apply"] = "preview",
+                    expected_target_sha256: str | None = None,
+                ) -> dict[str, object]:
+                    receipt = reconcile_invoice_csv(
+                        policy,
+                        state_root=state_root,
+                        contract_path=invoice_authorization,
+                        mode=mode,
+                        expected_target_sha256=expected_target_sha256,
+                    )
+                    return invoice_repair_result(receipt, policy)
 
         if invoice_report_authorization is not None:
             from dataforge.invoice_report import (
