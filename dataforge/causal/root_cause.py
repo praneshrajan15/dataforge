@@ -101,48 +101,42 @@ class CausalRootCauseAnalyzer:
                 explanation="No errors were supplied.",
             )
 
-        roots: list[ErrorEvidence] = []
-        for candidate in errors:
-            if not self._has_upstream_selected_error(candidate, errors):
-                roots.append(candidate)
-
-        covered: list[int] = []
-        path_confidences: list[float] = []
+        # Reachability depends on columns, not on the number of issues in each column.
+        first_index: dict[str, int] = {}
         for error in errors:
-            for root in roots:
-                if root.column == error.column or self._dag.is_reachable(root.column, error.column):
-                    covered.append(error.index)
-                    path_confidences.append(self._dag.path_confidence(root.column, error.column))
+            first_index[error.column] = min(first_index.get(error.column, error.index), error.index)
+        root_column_set = set(self._dag.minimal_root_columns(tuple(first_index)))
+        root_columns = list(
+            dict.fromkeys(
+                error.column
+                for error in errors
+                if error.column in root_column_set and error.index == first_index[error.column]
+            )
+        )
+
+        confidence_by_column: dict[str, float] = {}
+        for column in first_index:
+            for root in root_columns:
+                if root == column or self._dag.is_reachable(root, column):
+                    confidence_by_column[column] = self._dag.path_confidence(root, column)
                     break
+        covered = [error.index for error in errors if error.column in confidence_by_column]
+        path_confidences = [
+            confidence_by_column[error.column]
+            for error in errors
+            if error.column in confidence_by_column
+        ]
 
         confidence = (
             round(sum(path_confidences) / len(path_confidences), 4) if path_confidences else 0.0
         )
-        root_columns = [root.column for root in roots]
         return RootCauseResult(
-            root_indices=[root.index for root in roots],
+            root_indices=[first_index[column] for column in root_columns],
             root_columns=root_columns,
             covered_indices=covered,
             confidence=confidence,
             explanation=self._explain(root_columns, len(covered), len(errors)),
         )
-
-    def _has_upstream_selected_error(
-        self,
-        candidate: ErrorEvidence,
-        errors: list[ErrorEvidence] | tuple[ErrorEvidence, ...],
-    ) -> bool:
-        """Return whether another selected error causally precedes candidate."""
-        for other in errors:
-            if other.index == candidate.index:
-                continue
-            if other.column == candidate.column and other.index < candidate.index:
-                return True
-            if other.column != candidate.column and self._dag.is_reachable(
-                other.column, candidate.column
-            ):
-                return True
-        return False
 
     @staticmethod
     def _explain(root_columns: list[str], covered_count: int, total_count: int) -> str:

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from asyncio import get_running_loop
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,7 +19,7 @@ from dataforge.agent.tool_actions import (
     StatTest,
 )
 from dataforge.env import environment as environment_mod
-from dataforge.env.environment import DataForgeEnv
+from dataforge.env.environment import DataForgeEnv, StepResult
 from dataforge.env.server import app
 
 
@@ -268,8 +272,13 @@ class TestState:
 class TestServerState:
     """Tests for OpenEnv HTTP state endpoint."""
 
-    def test_state_endpoint_returns_snapshot(self) -> None:
-        client = TestClient(app)
+    @pytest.fixture()
+    def client(self) -> Iterator[TestClient]:
+        """Run the HTTP server with its episode worker lifespan."""
+        with TestClient(app) as client:
+            yield client
+
+    def test_state_endpoint_returns_snapshot(self, client: TestClient) -> None:
         client.post("/reset", params={"seed": 42})
         response = client.get("/state")
         assert response.status_code == 200
@@ -277,8 +286,17 @@ class TestServerState:
         assert body["step_count"] == 0
         assert body["is_done"] is False
 
-    def test_episode_id_sessions_do_not_cross_contaminate(self) -> None:
-        client = TestClient(app)
+    def test_episode_id_sessions_do_not_cross_contaminate(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        original_step = DataForgeEnv.step
+
+        def step_off_loop(env: DataForgeEnv, action: dict[str, Any]) -> StepResult:
+            with pytest.raises(RuntimeError, match="no running event loop"):
+                get_running_loop()
+            return original_step(env, action)
+
+        monkeypatch.setattr(DataForgeEnv, "step", step_off_loop)
         first = client.post("/reset", params={"seed": 1}).json()["info"]["episode_id"]
         second = client.post("/reset", params={"seed": 2}).json()["info"]["episode_id"]
 
@@ -290,15 +308,16 @@ class TestServerState:
         assert step_response.status_code == 200
         assert client.get("/state", params={"episode_id": first}).json()["step_count"] == 1
         assert client.get("/state", params={"episode_id": second}).json()["step_count"] == 0
+        assert client.post("/close", json={"episode_id": first}).status_code == 200
+        assert client.get("/state", params={"episode_id": first}).status_code == 404
 
     def test_session_registry_is_bounded_and_evicts_oldest(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         import dataforge.env.server as server_mod
 
         monkeypatch.setattr(server_mod, "_MAX_SESSIONS", 3)
         server_mod._sessions.clear()
-        client = TestClient(app)
         ids = [
             client.post("/reset", params={"seed": seed}).json()["info"]["episode_id"]
             for seed in (10, 20, 30, 40)

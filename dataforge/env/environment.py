@@ -555,7 +555,9 @@ class DataForgeEnv:
                 error={"verdict": "error", "reason": "No detected issues are available"},
             ), P_INVALID
 
-        invalid = [idx for idx in action.error_indices if idx >= len(self._found_issues)]
+        # An issue is evidence once, regardless of how often it was selected.
+        indices = dict.fromkeys(action.error_indices)
+        invalid = [idx for idx in indices if not 0 <= idx < len(self._found_issues)]
         if invalid:
             return ToolResult(
                 action_type="ROOT_CAUSE",
@@ -572,9 +574,7 @@ class DataForgeEnv:
         if self._causal_dag_cache is None:
             self._causal_dag_cache = discover_causal_dag(self._df).dag
 
-        selected = [
-            evidence_from_issue(index, self._found_issues[index]) for index in action.error_indices
-        ]
+        selected = [evidence_from_issue(index, self._found_issues[index]) for index in indices]
         result = CausalRootCauseAnalyzer(self._causal_dag_cache).analyze(selected)
         data = result.model_dump(mode="json")
         reward = self._root_cause_reward(set(result.root_indices))

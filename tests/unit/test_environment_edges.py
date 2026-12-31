@@ -132,7 +132,8 @@ def test_hypothesis_root_cause_and_fix_scoring_branches(
         lambda df: SimpleNamespace(dag=CausalDAG(["rating"])),
     )
     first_root = env.step(RootCause(action_type="ROOT_CAUSE", error_indices=[0]))
-    cached_root = env.step(RootCause(action_type="ROOT_CAUSE", error_indices=[0]))
+    cached_root = env.step({"action_type": "ROOT_CAUSE", "indices": [0, 0]})
+    assert cached_root.observation.latest_result == first_root.observation.latest_result
 
     monkeypatch.setattr(env, "_check_safety", lambda action: (True, "ok"))
     detection_only = env.step(
