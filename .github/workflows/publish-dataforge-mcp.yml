@@ -15,11 +15,15 @@ concurrency:
 
 jobs:
   release:
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/_publish-package.yml
     with:
       package_dir: dataforge-mcp
       package_name: dataforge_07_mcp
+      dist_name: dataforge-07-mcp
       tag_prefix: dataforge-mcp-v
       target: pypi
-      smoke_mode: installed_package_smoke
+      smoke_mode: registry_approval_smoke
       build_core_wheel: true

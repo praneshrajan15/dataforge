@@ -132,19 +132,28 @@ def test_all_dataforge07_publish_workflows_exist_and_use_oidc() -> None:
             testpypi = yaml.load(testpypi_text, Loader=yaml.BaseLoader)
             pypi = yaml.load(pypi_text, Loader=yaml.BaseLoader)
             assert "workflow_dispatch" in testpypi["on"]
+            assert testpypi["jobs"]["release"]["permissions"] == {
+                "contents": "read",
+                "id-token": "write",
+            }
             assert testpypi["jobs"]["release"]["uses"] == "./.github/workflows/_publish-package.yml"
             assert testpypi["jobs"]["release"]["with"]["package_name"] == package
             assert testpypi["jobs"]["release"]["with"]["target"] == "testpypi"
 
+            assert pypi["jobs"]["release"]["permissions"] == {
+                "contents": "read",
+                "id-token": "write",
+            }
             assert pypi["jobs"]["release"]["uses"] == "./.github/workflows/_publish-package.yml"
             assert pypi["jobs"]["release"]["with"]["package_name"] == package
             assert pypi["jobs"]["release"]["with"]["target"] == "pypi"
             assert pypi["jobs"]["release"]["with"]["tag_prefix"] == tag_glob.removesuffix("*")
 
-            if package == "dataforge_07_dbt":
+            if package in {"dataforge_07_dbt", "dataforge_07_mcp"}:
+                expected_dist = package.replace("_", "-")
                 assert (
                     testpypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
                 )
                 assert pypi["jobs"]["release"]["with"]["smoke_mode"] == "registry_approval_smoke"
-                assert testpypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"
-                assert pypi["jobs"]["release"]["with"]["dist_name"] == "dataforge-07-dbt"
+                assert testpypi["jobs"]["release"]["with"]["dist_name"] == expected_dist
+                assert pypi["jobs"]["release"]["with"]["dist_name"] == expected_dist

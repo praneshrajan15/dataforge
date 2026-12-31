@@ -12,6 +12,9 @@ concurrency:
 
 jobs:
   release:
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/_publish-package.yml
     with:
       package_dir: packages/dataforge-agent-patterns
