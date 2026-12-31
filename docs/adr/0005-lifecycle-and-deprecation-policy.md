@@ -45,6 +45,18 @@ Any item may be overridden by the repository owner via PR.
    `.github/workflows/anchor-truth.yml` with `workflow_dispatch`, weekly
    `schedule`, and path-filtered `push`/`pull_request` triggers under read-only
    permissions (`contents: read`).
+   *Dual-anchor addendum (2026-12-31):* Hosted attribution (run `52993955816`,
+   `docs/evidence/benchmarks/anchor-drift-2026-12-31.json`) confirmed that
+   `ac7fd5c`'s identifier-role guard in `dataforge/detectors/decimal_shift.py`
+   removed 13 clean-cell identifier false positives (`hospital.index` values
+   `4`–`7` at 0-based rows `3`–`6`, and `flights.tuple_id` values `1`, `9`–`16`
+   at 0-based rows `0`, `8`–`15`) with `tp` and `fn`
+   unchanged (`hospital` `tp=451, fp 120 -> 116, fn=58`; `flights`
+   `tp=0, fp 9 -> 0, fn=4920`). Frozen `eval/results/agent_comparison.json`
+   remains byte-identical (`7a893cd6cc1fecbd353184036b0e637f56ab8db7`, pinned
+   by `scripts/ci/synthetic_anchor.py`); `scripts/ci/anchor_truth.py` and
+   `.github/workflows/anchor-truth.yml` track the clean hosted snapshot
+   `eval/results/agent_comparison_2026-12-31.json` (`git_dirty: false`).
 7. **`Q-09` — `BENCHMARK_REPORT.md` Provenance & Errata.** Render Provenance &
    Errata (snapshot commit/dirty metadata and the 2026-09-12 Cocoon flights
    correction) directly from `dataforge/bench/report.py` without mutating frozen

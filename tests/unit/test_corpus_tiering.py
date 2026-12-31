@@ -99,6 +99,27 @@ class TestAnchorNumbers:
         assert record["fp"] == 9
 
 
+class TestCurrentStackAnchor:
+    """Clean hosted current-stack anchor coexists with the frozen 2026-09-07 baseline."""
+
+    def test_current_stack_anchor_records_clean_ac7fd5c_precision_gain(self) -> None:
+        current = PROJECT_ROOT / "eval" / "results" / "agent_comparison_2026-12-31.json"
+        payload = json.loads(current.read_text(encoding="utf-8"))
+        meta = payload["metadata"]
+        assert meta["schema_version"] == "dataforge_benchmark_run_v2"
+        assert meta["git_dirty"] is False
+        assert meta["seed_list"] == [0, 1, 2]
+        records = payload["records"]
+        assert len(records) == 12
+        by_key = {(r["method"], r["dataset"], r["seed"]): r for r in records}
+        hospital = by_key[("heuristic", "hospital", 0)]
+        flights = by_key[("heuristic", "flights", 0)]
+        assert (hospital["tp"], hospital["fp"], hospital["fn"]) == (451, 116, 58)
+        assert abs(hospital["f1"] - 0.8383) < _TOLERANCE
+        assert (flights["tp"], flights["fp"], flights["fn"]) == (0, 0, 4920)
+        assert flights["f1"] == 0.0
+
+
 class TestCorpusTiering:
     """Tier assignments, and the reasons that keep them from rotting."""
 

@@ -1,0 +1,624 @@
+{
+  "schema_version": "dataforge_anchor_drift_attribution_v1",
+  "frozen_artifact": "eval/results/agent_comparison.json",
+  "frozen_expectations": {
+    "hospital": {
+      "tp": 451,
+      "fp": 120,
+      "fn": 58,
+      "f1": 0.8352
+    },
+    "flights": {
+      "tp": 0,
+      "fp": 9,
+      "fn": 4920,
+      "f1": 0.0
+    }
+  },
+  "baseline_ref": "ac7fd5c^",
+  "baseline_commit": {
+    "sha": "0bddfd3869057c6e53a864cdb0d74343f758e6fc",
+    "short": "0bddfd3",
+    "date": "2026-12-19T00:49:49+05:30",
+    "subject": "fix: secure dependency profiles and qualify offline repair and reporting on main"
+  },
+  "head_commit": {
+    "sha": "384146956ded13cb2585ced332e1d984fb9b26e0",
+    "short": "3841469",
+    "date": "2026-12-31T21:20:09+05:30",
+    "subject": "Merge pull request #93 from praneshrajan15/fix/q08-q12-batch1"
+  },
+  "baseline_matches_frozen": true,
+  "baseline_equals_head": false,
+  "timeline": [
+    {
+      "sha": "0bddfd3869057c6e53a864cdb0d74343f758e6fc",
+      "short": "0bddfd3",
+      "date": "2026-12-19T00:49:49+05:30",
+      "subject": "fix: secure dependency profiles and qualify offline repair and reporting on main",
+      "datasets": {
+        "hospital": {
+          "tp": 451,
+          "fp": 120,
+          "fn": 58,
+          "f1": 0.8352,
+          "prediction_count": 571,
+          "detected_count": 10373
+        },
+        "flights": {
+          "tp": 0,
+          "fp": 9,
+          "fn": 4920,
+          "f1": 0.0,
+          "prediction_count": 9,
+          "detected_count": 2846
+        }
+      }
+    },
+    {
+      "sha": "ac7fd5cc93925ea239d25008ba7191fb07097b2c",
+      "short": "ac7fd5c",
+      "date": "2026-12-20T11:14:33+05:30",
+      "subject": "fix: recover missing-value suggestions and require lasting evidence for repairs",
+      "datasets": {
+        "hospital": {
+          "tp": 451,
+          "fp": 116,
+          "fn": 58,
+          "f1": 0.8383,
+          "prediction_count": 567,
+          "detected_count": 10373
+        },
+        "flights": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 4920,
+          "f1": 0.0,
+          "prediction_count": 0,
+          "detected_count": 2837
+        }
+      }
+    },
+    {
+      "sha": "384146956ded13cb2585ced332e1d984fb9b26e0",
+      "short": "3841469",
+      "date": "2026-12-31T21:20:09+05:30",
+      "subject": "Merge pull request #93 from praneshrajan15/fix/q08-q12-batch1",
+      "datasets": {
+        "hospital": {
+          "tp": 451,
+          "fp": 116,
+          "fn": 58,
+          "f1": 0.8383,
+          "prediction_count": 567,
+          "detected_count": 10373
+        },
+        "flights": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 4920,
+          "f1": 0.0,
+          "prediction_count": 0,
+          "detected_count": 2837
+        }
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "from": {
+        "sha": "0bddfd3869057c6e53a864cdb0d74343f758e6fc",
+        "short": "0bddfd3",
+        "date": "2026-12-19T00:49:49+05:30",
+        "subject": "fix: secure dependency profiles and qualify offline repair and reporting on main"
+      },
+      "to": {
+        "sha": "ac7fd5cc93925ea239d25008ba7191fb07097b2c",
+        "short": "ac7fd5c",
+        "date": "2026-12-20T11:14:33+05:30",
+        "subject": "fix: recover missing-value suggestions and require lasting evidence for repairs"
+      },
+      "moved": {
+        "hospital": {
+          "before": {
+            "tp": 451,
+            "fp": 120,
+            "fn": 58,
+            "f1": 0.8352,
+            "prediction_count": 571,
+            "detected_count": 10373
+          },
+          "after": {
+            "tp": 451,
+            "fp": 116,
+            "fn": 58,
+            "f1": 0.8383,
+            "prediction_count": 567,
+            "detected_count": 10373
+          },
+          "tp_fn_unchanged": true,
+          "cell_diff": {
+            "removed": [
+              {
+                "row": 3,
+                "column": "index",
+                "dirty_value": "4",
+                "clean_value": "4",
+                "new_value": "400",
+                "reason": "Value 4 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 4,
+                "column": "index",
+                "dirty_value": "5",
+                "clean_value": "5",
+                "new_value": "500",
+                "reason": "Value 5 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 5,
+                "column": "index",
+                "dirty_value": "6",
+                "clean_value": "6",
+                "new_value": "600",
+                "reason": "Value 6 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 6,
+                "column": "index",
+                "dirty_value": "7",
+                "clean_value": "7",
+                "new_value": "700",
+                "reason": "Value 7 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+                "outcome": "fp_clean_cell"
+              }
+            ],
+            "changed": [],
+            "added": []
+          }
+        },
+        "flights": {
+          "before": {
+            "tp": 0,
+            "fp": 9,
+            "fn": 4920,
+            "f1": 0.0,
+            "prediction_count": 9,
+            "detected_count": 2846
+          },
+          "after": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 4920,
+            "f1": 0.0,
+            "prediction_count": 0,
+            "detected_count": 2837
+          },
+          "tp_fn_unchanged": true,
+          "cell_diff": {
+            "removed": [
+              {
+                "row": 0,
+                "column": "tuple_id",
+                "dirty_value": "1",
+                "clean_value": "1",
+                "new_value": "1000",
+                "reason": "Value 1 in column 'tuple_id' appears to be ~1000x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 8,
+                "column": "tuple_id",
+                "dirty_value": "9",
+                "clean_value": "9",
+                "new_value": "900",
+                "reason": "Value 9 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 9,
+                "column": "tuple_id",
+                "dirty_value": "10",
+                "clean_value": "10",
+                "new_value": "1000",
+                "reason": "Value 10 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 10,
+                "column": "tuple_id",
+                "dirty_value": "11",
+                "clean_value": "11",
+                "new_value": "1100",
+                "reason": "Value 11 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 11,
+                "column": "tuple_id",
+                "dirty_value": "12",
+                "clean_value": "12",
+                "new_value": "1200",
+                "reason": "Value 12 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 12,
+                "column": "tuple_id",
+                "dirty_value": "13",
+                "clean_value": "13",
+                "new_value": "1300",
+                "reason": "Value 13 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 13,
+                "column": "tuple_id",
+                "dirty_value": "14",
+                "clean_value": "14",
+                "new_value": "1400",
+                "reason": "Value 14 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 14,
+                "column": "tuple_id",
+                "dirty_value": "15",
+                "clean_value": "15",
+                "new_value": "1500",
+                "reason": "Value 15 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              },
+              {
+                "row": 15,
+                "column": "tuple_id",
+                "dirty_value": "16",
+                "clean_value": "16",
+                "new_value": "1600",
+                "reason": "Value 16 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+                "outcome": "fp_clean_cell"
+              }
+            ],
+            "changed": [],
+            "added": []
+          }
+        }
+      }
+    }
+  ],
+  "baseline_vs_head": {
+    "hospital": {
+      "baseline": {
+        "tp": 451,
+        "fp": 120,
+        "fn": 58,
+        "f1": 0.8352,
+        "prediction_count": 571,
+        "detected_count": 10373
+      },
+      "head": {
+        "tp": 451,
+        "fp": 116,
+        "fn": 58,
+        "f1": 0.8383,
+        "prediction_count": 567,
+        "detected_count": 10373
+      },
+      "tp_fn_unchanged": true,
+      "by_class_baseline": {
+        "value_format": {
+          "error_class": "value_format",
+          "support": 77,
+          "detected": 77,
+          "detection_recall": 1.0,
+          "tp": 76,
+          "fn": 1,
+          "recall": 0.987,
+          "predicted_on_class": 76,
+          "precision_on_class": 1.0
+        },
+        "text_normalization": {
+          "error_class": "text_normalization",
+          "support": 423,
+          "detected": 369,
+          "detection_recall": 0.8723,
+          "tp": 366,
+          "fn": 57,
+          "recall": 0.8652,
+          "predicted_on_class": 366,
+          "precision_on_class": 1.0
+        },
+        "other": {
+          "error_class": "other",
+          "support": 9,
+          "detected": 9,
+          "detection_recall": 1.0,
+          "tp": 9,
+          "fn": 0,
+          "recall": 1.0,
+          "predicted_on_class": 9,
+          "precision_on_class": 1.0
+        }
+      },
+      "by_class_head": {
+        "value_format": {
+          "error_class": "value_format",
+          "support": 77,
+          "detected": 77,
+          "detection_recall": 1.0,
+          "tp": 76,
+          "fn": 1,
+          "recall": 0.987,
+          "predicted_on_class": 76,
+          "precision_on_class": 1.0
+        },
+        "text_normalization": {
+          "error_class": "text_normalization",
+          "support": 423,
+          "detected": 369,
+          "detection_recall": 0.8723,
+          "tp": 366,
+          "fn": 57,
+          "recall": 0.8652,
+          "predicted_on_class": 366,
+          "precision_on_class": 1.0
+        },
+        "other": {
+          "error_class": "other",
+          "support": 9,
+          "detected": 9,
+          "detection_recall": 1.0,
+          "tp": 9,
+          "fn": 0,
+          "recall": 1.0,
+          "predicted_on_class": 9,
+          "precision_on_class": 1.0
+        }
+      },
+      "cell_diff": {
+        "removed": [
+          {
+            "row": 3,
+            "column": "index",
+            "dirty_value": "4",
+            "clean_value": "4",
+            "new_value": "400",
+            "reason": "Value 4 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 4,
+            "column": "index",
+            "dirty_value": "5",
+            "clean_value": "5",
+            "new_value": "500",
+            "reason": "Value 5 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 5,
+            "column": "index",
+            "dirty_value": "6",
+            "clean_value": "6",
+            "new_value": "600",
+            "reason": "Value 6 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 6,
+            "column": "index",
+            "dirty_value": "7",
+            "clean_value": "7",
+            "new_value": "700",
+            "reason": "Value 7 in column 'index' appears to be ~100x too small compared to the typical value (median ~500.5)",
+            "outcome": "fp_clean_cell"
+          }
+        ],
+        "changed": [],
+        "added": []
+      }
+    },
+    "flights": {
+      "baseline": {
+        "tp": 0,
+        "fp": 9,
+        "fn": 4920,
+        "f1": 0.0,
+        "prediction_count": 9,
+        "detected_count": 2846
+      },
+      "head": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 4920,
+        "f1": 0.0,
+        "prediction_count": 0,
+        "detected_count": 2837
+      },
+      "tp_fn_unchanged": true,
+      "by_class_baseline": {
+        "missing_value": {
+          "error_class": "missing_value",
+          "support": 2370,
+          "detected": 2370,
+          "detection_recall": 1.0,
+          "tp": 0,
+          "fn": 2370,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        },
+        "value_format": {
+          "error_class": "value_format",
+          "support": 143,
+          "detected": 73,
+          "detection_recall": 0.5105,
+          "tp": 0,
+          "fn": 143,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        },
+        "text_normalization": {
+          "error_class": "text_normalization",
+          "support": 1729,
+          "detected": 104,
+          "detection_recall": 0.0602,
+          "tp": 0,
+          "fn": 1729,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        },
+        "other": {
+          "error_class": "other",
+          "support": 678,
+          "detected": 226,
+          "detection_recall": 0.3333,
+          "tp": 0,
+          "fn": 678,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        }
+      },
+      "by_class_head": {
+        "missing_value": {
+          "error_class": "missing_value",
+          "support": 2370,
+          "detected": 2370,
+          "detection_recall": 1.0,
+          "tp": 0,
+          "fn": 2370,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        },
+        "value_format": {
+          "error_class": "value_format",
+          "support": 143,
+          "detected": 73,
+          "detection_recall": 0.5105,
+          "tp": 0,
+          "fn": 143,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        },
+        "text_normalization": {
+          "error_class": "text_normalization",
+          "support": 1729,
+          "detected": 104,
+          "detection_recall": 0.0602,
+          "tp": 0,
+          "fn": 1729,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        },
+        "other": {
+          "error_class": "other",
+          "support": 678,
+          "detected": 226,
+          "detection_recall": 0.3333,
+          "tp": 0,
+          "fn": 678,
+          "recall": 0.0,
+          "predicted_on_class": 0,
+          "precision_on_class": 0.0
+        }
+      },
+      "cell_diff": {
+        "removed": [
+          {
+            "row": 0,
+            "column": "tuple_id",
+            "dirty_value": "1",
+            "clean_value": "1",
+            "new_value": "1000",
+            "reason": "Value 1 in column 'tuple_id' appears to be ~1000x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 8,
+            "column": "tuple_id",
+            "dirty_value": "9",
+            "clean_value": "9",
+            "new_value": "900",
+            "reason": "Value 9 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 9,
+            "column": "tuple_id",
+            "dirty_value": "10",
+            "clean_value": "10",
+            "new_value": "1000",
+            "reason": "Value 10 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 10,
+            "column": "tuple_id",
+            "dirty_value": "11",
+            "clean_value": "11",
+            "new_value": "1100",
+            "reason": "Value 11 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 11,
+            "column": "tuple_id",
+            "dirty_value": "12",
+            "clean_value": "12",
+            "new_value": "1200",
+            "reason": "Value 12 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 12,
+            "column": "tuple_id",
+            "dirty_value": "13",
+            "clean_value": "13",
+            "new_value": "1300",
+            "reason": "Value 13 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 13,
+            "column": "tuple_id",
+            "dirty_value": "14",
+            "clean_value": "14",
+            "new_value": "1400",
+            "reason": "Value 14 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 14,
+            "column": "tuple_id",
+            "dirty_value": "15",
+            "clean_value": "15",
+            "new_value": "1500",
+            "reason": "Value 15 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          },
+          {
+            "row": 15,
+            "column": "tuple_id",
+            "dirty_value": "16",
+            "clean_value": "16",
+            "new_value": "1600",
+            "reason": "Value 16 in column 'tuple_id' appears to be ~100x too small compared to the typical value (median ~1188.5)",
+            "outcome": "fp_clean_cell"
+          }
+        ],
+        "changed": [],
+        "added": []
+      }
+    }
+  },
+  "probe_errors": {}
+}

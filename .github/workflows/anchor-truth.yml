@@ -12,6 +12,7 @@ on:
       - 'dataforge/verifier/**'
       - 'dataforge/safety/**'
       - 'eval/results/agent_comparison.json'
+      - 'eval/results/agent_comparison_2026-12-31.json'
       - 'scripts/ci/anchor_truth.py'
       - '.github/workflows/anchor-truth.yml'
   pull_request:
@@ -23,6 +24,7 @@ on:
       - 'dataforge/verifier/**'
       - 'dataforge/safety/**'
       - 'eval/results/agent_comparison.json'
+      - 'eval/results/agent_comparison_2026-12-31.json'
       - 'scripts/ci/anchor_truth.py'
       - '.github/workflows/anchor-truth.yml'
 
@@ -45,6 +47,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+      - name: Verify frozen 2026-09-07 historical baseline hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object eval/results/agent_comparison.json)" = "7a893cd6cc1fecbd353184036b0e637f56ab8db7"
       - name: Install locked core runtime dependencies
         shell: bash
         run: |
@@ -62,7 +69,7 @@ jobs:
 
           from dataforge.datasets.real_world import load_real_world_dataset
 
-          payload = json.loads(Path("eval/results/agent_comparison.json").read_text(encoding="utf-8"))
+          payload = json.loads(Path("eval/results/agent_comparison_2026-12-31.json").read_text(encoding="utf-8"))
           datasets = sorted(
               {
                   record["dataset"]
@@ -71,7 +78,7 @@ jobs:
               }
           )
           if not datasets:
-              raise SystemExit("No heuristic datasets found in eval/results/agent_comparison.json")
+              raise SystemExit("No heuristic datasets found in eval/results/agent_comparison_2026-12-31.json")
           for name in datasets:
               loaded = load_real_world_dataset(
                   name,
