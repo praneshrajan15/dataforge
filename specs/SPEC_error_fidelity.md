@@ -1,6 +1,7 @@
 # SPEC: Error-injection fidelity
 
 Status: **normative**. Adopted 2026-08-23.
+Owner: unassigned (pending owner assignment)
 Executable counterpart: `tests/integration/test_error_fidelity_gate.py`.
 Implementation: `dataforge/datasets/inject.py`.
 Pre-registration: `eval/preregistration/error_fidelity.md`.

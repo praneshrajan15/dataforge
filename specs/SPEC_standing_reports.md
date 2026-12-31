@@ -1,5 +1,8 @@
 # Synthetic standing reports
 
+Status: draft / experimental (aligned with docs/operator/support.json)
+Owner: unassigned (pending owner assignment)
+
 Development command group for the offline qualification environment. Install
 the standing extra on a disposable Linux runner with PostgreSQL and Calc.
 The launcher provisions a Unix socket and a peer-authenticated database

@@ -51,9 +51,9 @@ It was wrong. Those were **two different commands**. The 91.3 s run passed `-n 0
 runs came from `measure_loop_cost.py`, which omits `-n` entirely. Compared within a fixed command,
 110.9 against 111.6 is a 0.6% spread — not variance at all.
 
-The repository was relocated to `C:\dev\dataforge`, off OneDrive, and each command re-run there:
+The repository was relocated to `<repo-root>` (a local path off OneDrive), and each command re-run there:
 
-| Command | OneDrive path | `C:\dev\dataforge` |
+| Command | OneDrive path | `<repo-root>` (off OneDrive) |
 | --- | --- | --- |
 | `pytest tests/ -n 0` | 91.3 s (1 run) | 85.6 / 86.0 / 86.5 s |
 | `pytest tests/` (no `-n`) | 110.9 / 111.6 s | 99.75 / 100.01 s |

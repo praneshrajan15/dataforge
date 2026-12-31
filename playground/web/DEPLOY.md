@@ -59,5 +59,20 @@ scheduled monitor checks the public route periodically. The canonical
 [Playground](https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io/playground/)
 uses a same-origin runtime configuration and no cross-origin browser backend.
 
-If the smoke fails after a revision switch, restore the preceding verified digest
-and its `DATAFORGE_BUILD_SHA` with the same update command, then repeat the smoke.
+If the smoke fails after a revision switch, list prior revisions and inspect
+recent logs before restoring the preceding verified digest and its
+`DATAFORGE_BUILD_SHA` with the update command, then repeat the smoke:
+
+```powershell
+# Confirm health endpoint directly
+Invoke-RestMethod "$origin/health"
+
+# List recent revisions and their images
+az containerapp revision list --subscription $subscription -g $appGroup -n $appName `
+  --query "[].{name:name, active:properties.active, created:properties.createdTime, image:properties.template.containers[0].image}" -o table
+
+# Tail recent container logs (replace <revision-name> if targeting an older revision)
+az containerapp logs show --subscription $subscription -g $appGroup -n $appName --tail 50
+```
+
+*(If `gh` is unavailable locally, pass the Azure subscription ID explicitly from your approved Azure login via `az login` and `az account show`.)*

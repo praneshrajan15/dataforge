@@ -51,7 +51,7 @@ flowchart LR
   - **Mark Zuckerberg** (Founder & CEO, Meta, July 2026 *Wall Street Journal* op-ed *"The AI Future Is for Everyone"*, analyzed by a VC operator, Lines 61–74)
   - **Joe Schmidt IV & Julian Marx** (*Lighthouse vs. Landgrab* enterprise AI GTM framework, Lines 78–92)
   - **Sarvaswa AI Labs** (*Decoder* fine-tuning pitch, Lines 110–117)
-  - **Satya Nadella** (Chairman & CEO, Microsoft, July 2026 *Reverse Information Paradox* essay, synthesized by **Aarthi** at **Schema VC**, `aarthi@schemavc.com`, Lines 121–129)
+  - **Satya Nadella** (Chairman & CEO, Microsoft, July 2026 *Reverse Information Paradox* essay, synthesized by **Aarthi** at **Schema VC**, `[redacted-email]`, Lines 121–129)
   - **Anthropic Applied AI Team** (*Founder's Playbook* & *The AI-Native SDLC*, Lines 133–147)
   - **Boris Cherny** (Member of Technical Staff & Creator of Claude Code, Anthropic, *Steps of AI Adoption* 0–4 ladder, Lines 151–163)
   - **Papers with Code / Ruben Casas** (*MCP Apps* & *Excalidraw Visual Explainers*, Lines 167–191)

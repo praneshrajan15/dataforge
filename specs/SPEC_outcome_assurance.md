@@ -1,5 +1,8 @@
 # Synthetic recipient assurance
 
+Status: draft / experimental (aligned with docs/operator/support.json)
+Owner: unassigned (pending owner assignment)
+
 This development contract runs only in the disposable GitHub-hosted lab. The
 existing command group selects the new protocol for a provisioned workspace
 under `/tmp/assurance`. Other supported standing installations retain their

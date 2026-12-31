@@ -1,7 +1,8 @@
 # SPEC: Week 9 SFT warmup
 
-> Status: Draft
-> Owner: DataForge maintainers
+> Status: Historical Draft (pre-pivot SFT warmup spec; `beers` excluded 2026-07-12 per `DECISIONS.md`)
+> Owner: unassigned (pending owner confirmation)
+> Last verified: 2026-12-31
 > Last updated: 2026-05-02
 
 ## 1. Purpose

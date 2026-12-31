@@ -1,5 +1,8 @@
 # Verify a disposable invoice report at delivery
 
+Status: experimental (aligned with docs/operator/support.json)
+Owner: unassigned (pending owner assignment)
+
 Use this workflow to verify the invoice population and gross USD amounts of a
 closed report, then check the copy the recipient actually uses. The operator
 authorizes a single seller, report scope, edition and cutoff. The issuer export

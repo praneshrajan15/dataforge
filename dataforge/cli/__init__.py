@@ -146,7 +146,7 @@ class _LazyTyperGroup(typer.core.TyperGroup):
 
 app: typer.Typer = typer.Typer(
     cls=_LazyTyperGroup,
-    help="DataForge - AI-powered data-quality detection and repair.",
+    help="DataForge - autonomous tabular data repair.",
     no_args_is_help=True,
 )
 
@@ -161,7 +161,7 @@ def _main(
         is_eager=True,
     ),
 ) -> None:
-    """DataForge - AI-powered data-quality detection and repair."""
+    """DataForge - autonomous tabular data repair."""
     if version:
         from dataforge import __version__
 

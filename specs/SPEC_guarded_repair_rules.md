@@ -1,5 +1,8 @@
 # Guarded repair rules v1
 
+Status: experimental (flagship expansion track; aligned with `PRODUCT.md` §12 and `docs/operator/support.json`)
+Owner: unassigned (pending owner assignment)
+
 `guarded_repair_rule_v1` captures recurring, adjudicated data-cleaning logic as
 strictly typed, side-effect-free, revocable rules verified before execution —
 without arbitrary `eval`, dynamic Python execution, or model weight training.

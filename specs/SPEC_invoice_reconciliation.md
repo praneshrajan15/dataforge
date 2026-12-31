@@ -1,5 +1,8 @@
 # Reconcile a disposable invoice CSV against its issuer export
 
+Status: experimental (aligned with docs/operator/support.json)
+Owner: unassigned (pending owner assignment)
+
 The operator authorizes one issuer edition for one target path. Reconciliation uses all target rows and changes only the `amount` field for an exact `(invoice_id, currency, revision)` match. The target's amount must be the gross invoice total in USD dollars. Amounts allow US thousands separators and up to two fractional digits. For equal quantities, the original field is preserved.
 
 The UTF-8 issuer CSV carries `invoice_id,currency,revision,amount,issuer,edition,amount_basis`. Its issuer and edition must agree with the operator's authorization. Its amount basis must be `gross_total_usd_major`. If the target declares any of those three fields, every value in that column must agree with the authorization. Existing target columns and extra source records are allowed. The target's identities must be unique and every record must have exactly one matching source identity. Blank keys, repeated keys, different editions, contradictory evidence and unresolved target rows hold the whole file. Neither file supplies changes to identity fields.

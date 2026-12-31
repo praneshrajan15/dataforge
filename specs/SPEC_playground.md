@@ -1,7 +1,8 @@
 # SPEC: Playground (Hosted Demo)
 
-> Status: Reviewed
-> Owner: @Praneshrajan15
+> Status: Reviewed (Azure-only hosting; HF Space / Cloudflare `workers.dev` mentions below are historical/superseded)
+> Owner: unassigned (pending owner confirmation)
+> Last verified: 2026-12-31
 > Last updated: 2026-06-02
 
 ## 1. Purpose (2 sentences)
@@ -133,8 +134,8 @@ project subscription. [Azure deployment runbook](../playground/web/DEPLOY.md)
 - Depends on: 6.1
 - Estimated complexity: M
 
-### 6.5 HF staging and runbooks
-- Acceptance: `scripts/playground/stage_space.py` produces a Docker-buildable Space tree and docs reference that flow.
+### 6.5 HF staging and runbooks (historical / superseded by Azure Container Apps)
+- Acceptance: `scripts/playground/stage_space.py` produces a Docker-buildable Space tree and docs reference that flow. *(Historical: active hosting moved to Azure Container Apps on 2026-12-10; see Section 5.)*
 - Depends on: 6.1
 - Estimated complexity: M
 
@@ -234,11 +235,11 @@ Expected output: first 10 accepted, 11th returns 429
 Reasoning: validates the free-tier abuse guard and the single-worker contract.
 
 ### Case A.6: CORS is exact-origin in production
-Input: production request from an unconfigured `workers.dev` origin
+Input: production request from an unconfigured `workers.dev` origin *(historical Cloudflare example; rule applies to any unconfigured origin)*
 Expected output: no `Access-Control-Allow-Origin` response header
 Reasoning: prevents another Cloudflare account from calling the API by virtue of sharing the same platform domain.
 
-### Case A.7: HF staging is internally consistent
+### Case A.7: HF staging is internally consistent (historical / superseded)
 Input: `python scripts/playground/stage_space.py --output-dir <tmp>`
 Expected output: staged repo contains every Docker COPY source and omits the frontend tree
 Reasoning: prevents deploy docs from drifting away from the actual Docker build context.

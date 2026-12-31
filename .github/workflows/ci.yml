@@ -108,6 +108,8 @@ jobs:
             contracts)
               check python -I scripts/ci/check_workflows.py
               check python scripts/ci/check_repo_hygiene.py
+              check python scripts/ci/generate_docs_reference.py --check
+              check python scripts/ci/doc_hygiene.py --check
               check python scripts/ci/test_map_coverage.py --check
               check make gate-population
               check make claim-coverage

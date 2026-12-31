@@ -1,6 +1,7 @@
 # SPEC: Abstention-neutral detection scoring
 
 Status: **normative**. Adopted 2026-08-23.
+Owner: unassigned (pending owner assignment)
 Executable counterpart: `tests/integration/test_abstention_scoring_table.py`.
 Implementation: `dataforge/bench/abstention.py`.
 

@@ -331,7 +331,22 @@ def render_benchmark_report(
         + "\n\n## Methodology\n\n"
         + "Local rows are reproduced from generated JSON. Citation-only SOTA rows are copied "
         + "from literature and are not rerun in this repository. LLM quota units are free-tier "
-        + "fractions; GRPO compute cost is GPU-hours, not dollars.\n"
+        + "fractions; GRPO compute cost is GPU-hours, not dollars.\n\n"
+        + "## Provenance & Errata\n\n"
+        + f"- Snapshot provenance: generated from `git_commit={git_commit}` "
+        + f"(`git_dirty={git_dirty}`). "
+        + (
+            "This historical snapshot predates the 2026-08-25 changes; readers should "
+            "treat it as a dated baseline rather than current end-to-end capability.\n"
+            if git_commit.startswith("6280b643b9b4")
+            else "Check `git_commit` and `git_dirty` in `eval/results/agent_comparison.json` "
+            "when comparing this snapshot against current code.\n"
+        )
+        + "- Cocoon flights errata (2026-09-12): `eval/results/sota_comparison.json` retains "
+        + "its original row note verbatim as a frozen artifact. Cocoon does **not** abstain "
+        + "on flights; it reports F1 0.57 at precision 0.91 and recall 0.42 (reduced recall "
+        + "from caution rather than abstention). See `PRODUCT.md` and "
+        + "`docs/trust/thesis-history-2026.md`.\n"
     )
 
 

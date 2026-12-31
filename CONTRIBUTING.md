@@ -26,15 +26,31 @@ material uncertainty before relying on it or extending write authority.
 3. Keep public interfaces, examples and their specs in sync. For guidance-only
    changes, check the actual instructions, links and affected examples.
 4. Select checks by the surface changed. The [Makefile](Makefile) defines
-   lint, type, mapped tests and regression targets. Include the independent
-   receiver or recovery check for write paths. Respect local execution limits.
-   On the owner's laptop, use GitHub-hosted Actions for project checks.
-   Inspect trigger paths and the tested revision. Report pending checks.
+   lint, type, mapped tests (`make test-mapped FILE=path/to/module.py`), and
+   regression targets. Include the independent receiver or recovery check for
+   write paths. On the owner's laptop, keep local runs to targeted checks on
+   changed files and offload full test suites, coverage, mutation gates, and
+   builds to GitHub-hosted Actions. Inspect trigger paths and the tested
+   revision; report pending checks.
 5. Inspect the outgoing diff and commits. Use a concise imperative subject
    with a Conventional Commit prefix, for example `fix(mcp): describe staging writes`.
 
 Hosting changes require authorization and the existing Azure subscription.
 Use the [deployment runbook](playground/web/DEPLOY.md) for rollout or rollback.
+
+### Adding a CLI Command
+
+1. Add the Typer module under `dataforge/cli/` and register it lazily in
+   `dataforge/cli/__init__.py` (`_LAZY_COMMANDS` or `_LAZY_GROUPS`).
+2. Add the command to the matching effect in
+   [docs/operator/support.json](docs/operator/support.json).
+3. Regenerate CLI/detector/authority tables with
+   `python scripts/ci/generate_docs_reference.py --write`.
+4. Run targeted checks: `python scripts/ci/doc_hygiene.py --check`,
+   `python scripts/ci/readme_truth.py --candidate`, and
+   `make test-mapped FILE=dataforge/cli/<module>.py`.
+5. Keep full test suites, coverage, mutation gates, and wheel builds in
+   GitHub-hosted Actions (especially on constrained owner laptops).
 
 ## Code Standards
 

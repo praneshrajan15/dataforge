@@ -1,6 +1,9 @@
 # SPEC: The auto-apply decision
 
-Status: **normative**. Measured 2026-08-22 on `data_quality_env` @ working tree.
+> Status: **normative** (measured 2026-08-22; `data_quality_env` is the retired checkout name at measurement time)
+> Owner: unassigned (pending owner confirmation)
+> Last verified: 2026-12-31
+
 Executable counterpart: `tests/integration/test_autoapply_decision_table.py`.
 Every row below is asserted there against **bytes on disk**, on **both write surfaces**.
 

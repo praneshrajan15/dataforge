@@ -451,7 +451,7 @@ def build_schema() -> dict[str, Any]:
 
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://dataforge.dev/schemas/RepairAttestation/v1.json",
+        "$id": "https://raw.githubusercontent.com/praneshrajan15/dataforge/main/specs/repair_attestation.schema.json",
         "title": "DataForge repair attestation (in-toto statement)",
         "description": (
             "Structural schema for the attestation promised at "

@@ -12,7 +12,16 @@ python -m pip install dataforge_07_mcp
 dataforge-mcp serve --allowed-root /path/to/csv/workspace
 ```
 
+## Version and release status
+
+- **Checkout source version:** `0.1.4` (`dataforge-mcp/pyproject.toml`), requiring `dataforge_07>=0.1.5,<0.2` and `mcp>=1.30.0,<2`.
+- **Live PyPI version:** `0.1.3` (uploaded `2026-12-04`, workflow run `47376476145`; `0.1.4` is not yet published on PyPI).
+- **Last recorded PyPI receipt:** `0.1.2` (`docs/evidence/pypi/publish_report.json`, uploaded `2026-12-03`; `0.1.3` receipt not yet backfilled).
+- **Checkout vs. historical `0.1.0`:** The **General server in this checkout** tools below describe this repository's source. The `0.1.0` notes immediately below and **Tools in the PyPI 0.1.0 server** apply strictly to the historical `0.1.0` release.
+
 ## Before enabling writes in 0.1.0
+
+> **Historical release note:** These caveats apply only to the PyPI `0.1.0` distribution, not the current `0.1.4` checkout or PyPI `0.1.3` / `0.1.2`.
 
 Check the server environment with `python -m pip show dataforge_07_mcp dataforge_07`.
 For the PyPI 0.1.0 server, leave `--enable-apply` off and
@@ -122,6 +131,8 @@ the core CLI with the same approval directory. Use a client that cannot write
 files directly when relying on the operator's approval boundary.
 
 ### Tools in the PyPI 0.1.0 server
+
+> **Historical (`0.1.0` only):** Retained for users inspecting the older PyPI `0.1.0` release; see **General server in this checkout** above for the `0.1.4` source tools.
 
 The PyPI 0.1.0 server exposes these five tools. Use the MCP client's tool list
 to identify the capabilities of the running server.

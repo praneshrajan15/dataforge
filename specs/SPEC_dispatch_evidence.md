@@ -1,5 +1,8 @@
 # Dispatch evidence v1
 
+Status: experimental (aligned with docs/operator/support.json)
+Owner: unassigned (pending owner assignment)
+
 The data steward may delegate one field of one synthetic CSV to a named
 reader. This experimental Python and CLI contract uses the candidate with
 the standing extra on Ubuntu 24.04. See the [walkthrough](../docs/operator/README.md#dispatch-evidence-v1)

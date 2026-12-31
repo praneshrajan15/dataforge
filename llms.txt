@@ -10,7 +10,17 @@ Check the installed command or server mode before acting. Determine the intended
 - [Product constitution](PRODUCT.md) defines the mission and the evidence required for product decisions.
 - [System Architecture](ARCHITECTURE.md): End-to-end verification pipeline, N-version solvers, safety filter, and transaction journal.
 - [Azure deployment](playground/web/DEPLOY.md) gives the only hosting and rollback procedure for DataForge services.
+- [Operator Guide](docs/operator/README.md): Offline installation, qualification runs, dispatch workflows, and recovery operations.
+- [Support Matrix](docs/operator/support.json): Authoritative qualification status, callers, protected state, readers, and recovery rules.
 - [Decision Log](DECISIONS.md): Append-only engineering and empirical decision history.
+
+## Do Not Use
+
+- Do not import or install the deleted legacy root compatibility package from older checkouts; only `dataforge/` is canonical (`tests/regression/test_env.py` guards this boundary).
+- Do not target retired Cloudflare Pages / Workers (`workers.dev`) or Hugging Face Spaces hosting paths; use only the Azure Container Apps procedure in [Azure deployment](playground/web/DEPLOY.md).
+- Do not use the excluded legacy beverage benchmark dataset in evaluations or corpus claims; preserve frozen historical artifacts and measure baselines by error profile.
+- Do not apply unpremised writes, bypass column-level verification, or treat dry-run, validator, or model outputs as write authority.
+- Do not run full-suite `make test`, full coverage, full mutation gates, or container builds locally on the owner's laptop; run targeted checks locally and offload heavy runs to GitHub Actions.
 
 ## Specifications & Trust Proofs
 

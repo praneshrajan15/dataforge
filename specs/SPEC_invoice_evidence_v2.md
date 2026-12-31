@@ -1,5 +1,8 @@
 # Evidence-backed invoice reconciliation v2
 
+Status: experimental (flagship expansion track; aligned with `PRODUCT.md` §12 and `docs/operator/support.json`)
+Owner: unassigned (pending owner assignment)
+
 `invoice_evidence_v2` extends [invoice CSV reconciliation v1](SPEC_invoice_reconciliation.md)
 from a single-source, all-or-nothing USD check into a multi-source, budgeted,
 row-scoped reconciliation engine with cancelling-total detection, explicit

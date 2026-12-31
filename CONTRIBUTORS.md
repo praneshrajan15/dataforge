@@ -1,6 +1,6 @@
 # Contributors
 
-Design Partner Gate: NOT MET as of 2026-05-22.
+Design Partner Gate: NOT MET as of 2026-12-31 (core 0.1.6).
 
 DataForge does not currently claim design-partner, pilot-user, or customer
 validation evidence. Contributors and external feedback partners will be listed
