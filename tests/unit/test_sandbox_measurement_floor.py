@@ -175,6 +175,7 @@ class TestTheStatedCountMatchesTheDerivedSet:
             "ten": 10,
             "eleven": 11,
             "twelve": 12,
+            "thirteen": 13,
         }
         stated_word = match.group(1).lower()
         stated = words.get(stated_word)

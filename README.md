@@ -189,10 +189,15 @@ follow [playground/web/DEPLOY.md](playground/web/DEPLOY.md).
 - **Model demo (`playground-model/`):** Historical Gradio demo for the smoke-test
   `DataForge-0.5B-SFT` checkpoint; not a production model claim.
 
-## Coverage and honesty caveats
+## Coverage: what DataForge can and cannot safely fix
 
-Detection and correction are reported separately. Every dataset below is non-headline;
-read the linked trust reports before citing any figure:
+Detection and Correction are reported separately (`PRODUCT.md` §5). Every dataset below
+is non-headline; read the linked trust reports before citing any figure:
+
+| Corpus | Detection | Correction (proposal stage) | Correction (shipped write path) |
+| --- | --- | --- | --- |
+| Hospital (tripwire tier, injected `x` errors) | Separate per-class report in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) | **0.8352** F1 snapshot (includes removed detectors; not comparable to baselines; `anchor-truth` drift logged in `Q-08`) | **0.0000** default (100-cell cap); **0.4599** F1 only with `--confirm-escalations` |
+| Flights (diagnostic tier) | Separate per-class report in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) | Snapshot in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) (`anchor-truth` drift logged in `Q-08`) | **0.0000** (zero declared/mined FD writes) |
 
 - **Hospital (injected single-character `x` errors, tripwire tier):** Proposal-stage
   correction F1 is **0.8352** (includes removed detectors; not reproducible by

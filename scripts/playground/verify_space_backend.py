@@ -11,9 +11,7 @@ import httpx
 
 # The Azure Container App now serves the API. This script previously defaulted to the retired HF
 # Space, so it could report a healthy backend that nothing was using.
-DEFAULT_BACKEND_URL = (
-    "https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io"
-)
+DEFAULT_BACKEND_URL = "https://dataforge-playground.kindsand-04870c41.eastus2.azurecontainerapps.io"
 
 
 def _normalize_url(value: str) -> str:

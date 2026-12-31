@@ -818,12 +818,14 @@ Two things a fire must get right when it does:
   aborts the session, so everything after the abort goes untested. See the gate note below.
 
 
-**Eleven** scripts under `scripts/ci/` import only the standard library. The inventory is derived
-by `tests/unit/test_sandbox_measurement_floor.py`. The following check runs unattended without
+**Thirteen** scripts under `scripts/ci/` import only the standard library. The inventory is derived
+by `tests/unit/test_sandbox_measurement_floor.py`. The following checks run unattended without
 installing dependencies:
 
 | Zero-install command | Reports |
 | --- | --- |
+| `python scripts/ci/doc_hygiene.py --check` | broken links, banned paths/handles, and spec metadata |
+| `python scripts/ci/generate_docs_reference.py --check` | generated CLI, detector, authority, and normative-check tables |
 | `python scripts/ci/test_map_coverage.py --check` | modules carrying a mapping decision |
 
 `dependency_inventory.py` needs authorized advisory access and writes an inventory. Keep it on the hosted runner.
