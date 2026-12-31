@@ -2,8 +2,10 @@
 
 Compares under identical inputs and independently authored ground truth:
 1. ``native_sqlite_strong``  — clean SQLite key-join reconciler (no partial/conformal/proof).
-2. ``llm_tool_agent_replay`` — deterministic offline replay of an uncalibrated tool-using LLM
-   proposer (clearly marked ``offline_replay``; never misrepresented as a live API trial).
+2. ``llm_tool_agent_replay`` — pessimistic offline stress fixture simulating an unguarded
+   proposer (marked ``offline_replay``; never representative of live LLMs — see
+   ``eval/results/live_llm_foundry_gpt41mini_2026-12-31.json``, where live ``gpt-4.1-mini``
+   passed 3/3 measured 2-row prompts with 1 unmeasured due to HTTP 429 throttling).
 3. ``dataforge_v1``          — existing ``invoice_csv_reconciliation_v1`` all-or-nothing engine.
 4. ``dataforge_v2``          — fused ``invoice_evidence_v2`` + conformal policy + guarded rules
    + independent ``invoice_evidence_proof_v2`` receiver replay.
