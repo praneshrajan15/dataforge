@@ -42,7 +42,7 @@ jobs:
         env:
           AUDIT_REVISION: ${{ matrix.rev }}
         run: python scripts/ci/measure_artifacts.py "$AUDIT_REVISION"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: paths-${{ matrix.label }}
           path: metrics/
@@ -60,7 +60,7 @@ jobs:
           printf '%s\n' "$code" > ../checks/pytest-exit.txt
           python ../scripts/ci/summarize_audit_tests.py ../junit.xml ../checks/tests.json || exit 1
           exit "$code"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.mode == 'full' }}
         with:
           name: tests-${{ matrix.label }}

@@ -60,11 +60,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: candidate-wheel-${{ github.run_attempt }}
           path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: candidate-sdist-${{ github.run_attempt }}
           path: dist
@@ -156,7 +156,7 @@ jobs:
           python -I scripts/ci/installed_cli_smoke.py --output observations/testpypi-installed-cli-smoke.json
           python -I docs/operator/investigation.py observations/investigation.json
           OFFLINE
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: dataforge-testpypi-installed-cli-smoke

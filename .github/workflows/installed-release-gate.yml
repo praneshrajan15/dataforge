@@ -54,7 +54,7 @@ jobs:
           python -I scripts/ci/dependency_inventory.py --check-installed
           python -I scripts/ci/dependency_inventory.py --audit-source
           python -m dataforge.release.gate --candidate --keep-artifacts --json > build-evidence.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: build-evidence-${{ github.run_attempt }}
@@ -81,12 +81,12 @@ jobs:
           "sha256=$($result.artifact_sha256[$expectedWheel])" >> $env:GITHUB_OUTPUT
           "sdist=$expectedSdist" >> $env:GITHUB_OUTPUT
           "sdist_sha256=$($result.artifact_sha256[$expectedSdist])" >> $env:GITHUB_OUTPUT
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: candidate-wheel-${{ github.run_attempt }}
           path: dist/release-gate-latest/dist/*.whl
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: candidate-sdist-${{ github.run_attempt }}
           path: dist/release-gate-latest/dist/*.tar.gz
@@ -112,7 +112,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: candidate-wheel-${{ github.run_attempt }}
           path: candidate
@@ -145,7 +145,7 @@ jobs:
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
             env -i LANG=C.UTF-8 HOME="$RUNNER_TEMP" PATH="$bin:/usr/bin:/bin" \
             python -I docs/operator/investigation.py observations/investigation.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: observation-${{ github.run_attempt }}-${{ matrix.label }}
@@ -180,7 +180,7 @@ jobs:
           & $exe -I -m pip check
           & $exe -I scripts/ci/installed_release_gate.py capture observations historical
           & $exe -I scripts/ci/installed_cli_smoke.py --dataforge "$venv/bin/dataforge" --output observations/legacy-smoke.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: observation-${{ github.run_attempt }}-historical
@@ -200,7 +200,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: observation-${{ github.run_attempt }}-*
           path: observations
@@ -219,7 +219,7 @@ jobs:
           if ($env:JOB_RESULTS -cne 'success,success,success') {
             throw "Required jobs did not all succeed: $env:JOB_RESULTS"
           }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: release-gate-verdict-${{ github.run_attempt }}

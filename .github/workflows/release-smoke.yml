@@ -97,7 +97,7 @@ jobs:
             minimum-mcp-install.json minimum-mcp-wheel-sha256.txt
           PATH="$PWD/.minimum-mcp/bin:$PATH" .minimum-mcp/bin/python scripts/ci/installed_package_smoke.py \
             --package dataforge_07_mcp --output minimum-mcp-smoke.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: minimum-mcp-python-${{ matrix.python-version }}
           path: |
@@ -137,7 +137,7 @@ jobs:
             ".registry-$package/bin/python" scripts/ci/registry_approval_smoke.py \
               "$index" "$package" --output-dir registry-evidence "${options[@]}"
           done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: registry-evidence
           path: registry-evidence/
@@ -213,7 +213,7 @@ jobs:
                                 workflow_run_url=Path("core-run.txt").read_text())
           (output / "publish_report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: core-publication
           path: |
@@ -285,7 +285,7 @@ jobs:
           args.extend(["--output", "publication-evidence/publish_report.json"])
           subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: publication-report
           path: publication-evidence/publish_report.json
