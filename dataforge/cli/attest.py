@@ -19,7 +19,10 @@ import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
+
+if TYPE_CHECKING:
+    from dataforge.rules.engine import GuardedRule
 
 import typer
 from rich.console import Console
@@ -160,6 +163,19 @@ def verify_invoice(
             help="Supplemental page binding 'page_id=path:sha256' (repeatable).",
         ),
     ] = None,
+    rules: Annotated[
+        Path | None,
+        typer.Option(
+            "--rules",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help=(
+                "JSON array of the executable guarded rules used by the writer. "
+                "When omitted, v2 replay uses the rules embedded in the receipt proof."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Replay a source-authorized repair (v1 or v2) against original and delivered CSVs."""
     from dataforge.invoice_proof import (
@@ -180,6 +196,7 @@ def verify_invoice(
                     raise ValueError("Use --supplemental page_id=path:sha256.")
                 supp_exports[page_id] = Path(page_path).read_bytes()
                 supp_digests[page_id] = expected_sha
+            supplied_rules = _load_replay_rules(rules) if rules is not None else ()
             v2_proof = verify_invoice_evidence_proof(
                 raw_receipt,
                 before=before.read_bytes(),
@@ -189,6 +206,7 @@ def verify_invoice(
                 expected_issuer_sha256=expect_issuer_sha256,
                 supplemental_exports=supp_exports,
                 expected_supplemental_sha256=supp_digests,
+                active_rules=supplied_rules,
             )
             typer.echo(v2_proof.model_dump_json())
             return
@@ -203,6 +221,19 @@ def verify_invoice(
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
     typer.echo(proof.model_dump_json())
+
+
+def _load_replay_rules(path: Path) -> tuple[GuardedRule, ...]:
+    """Load independently supplied guarded rules for invoice receiver replay."""
+    from dataforge.invoice_reconciliation import _unique_object
+    from dataforge.rules.engine import GuardedRule
+
+    payload = json.loads(path.read_bytes(), object_pairs_hook=_unique_object)
+    if isinstance(payload, dict) and "active_rules" in payload:
+        payload = payload["active_rules"]
+    if not isinstance(payload, list):
+        raise ValueError("Provide a JSON array of guarded rules, or an object with active_rules.")
+    return tuple(GuardedRule.model_validate(item) for item in payload)
 
 
 def _load_private_key(path: Path) -> object:

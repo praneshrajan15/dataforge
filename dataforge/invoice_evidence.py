@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
@@ -108,7 +109,7 @@ class InvoiceEvidenceAuthorization(BaseModel):
     page_history: tuple[PageOutcome, ...] = ()
     reference_scores: tuple[float, ...] = ()
     live_scores: tuple[float, ...] = ()
-    psi_limit: float = Field(default=0.25, gt=0.0)
+    psi_limit: float = Field(default=0.25, gt=0.0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def check_contract(self) -> Self:
@@ -143,6 +144,7 @@ class InvoiceEvidenceAuthorization(BaseModel):
                     raise ValueError("staged_output and held_output must be absolute .csv paths.")
         elif self.staged_output is not None or self.held_output is not None:
             raise ValueError("staged_output and held_output are only valid in row_scoped mode.")
+        _require_finite_psi_inputs(self.reference_scores, self.live_scores, self.psi_limit)
         return self
 
     @classmethod
@@ -190,6 +192,7 @@ class RowEvidenceVerdict(BaseModel):
     cancelling_partner_keys: tuple[InvoiceKey, ...] = ()
     rule_id: str | None = None
     calibration_digest: str | None = None
+    new_currency: str | None = None
 
 
 class AcquisitionStep(BaseModel):
@@ -227,6 +230,15 @@ class InvoiceEvidenceProofData(BaseModel):
     net_delta: str = "0"
     abs_row_delta: str = "0"
     rule_applications: tuple[dict[str, str], ...] = ()
+    active_rules: tuple[GuardedRule, ...] = ()
+    reference_scores: tuple[float, ...] = ()
+    live_scores: tuple[float, ...] = ()
+    psi_limit: float = 0.25
+
+    @model_validator(mode="after")
+    def check_finite_psi_inputs(self) -> Self:
+        _require_finite_psi_inputs(self.reference_scores, self.live_scores, self.psi_limit)
+        return self
 
 
 class InvoiceEvidenceReceipt(BaseModel):
@@ -254,6 +266,18 @@ class InvoiceEvidenceReceipt(BaseModel):
     acquisition_log: tuple[AcquisitionStep, ...] = ()
     rule_suspensions: tuple[RuleSuspensionEvent, ...] = ()
     proof: InvoiceEvidenceProofData | None = None
+
+
+def _require_finite_psi_inputs(
+    reference_scores: tuple[float, ...],
+    live_scores: tuple[float, ...],
+    psi_limit: float,
+) -> None:
+    """Reject PSI inputs that JSON receipts cannot round-trip."""
+    if not math.isfinite(psi_limit):
+        raise ValueError("psi_limit must be a finite number.")
+    if any(not math.isfinite(score) for score in (*reference_scores, *live_scores)):
+        raise ValueError("PSI reference_scores and live_scores must be finite.")
 
 
 def parse_basis_amount(value: str, basis: AmountBasis, key: InvoiceKey) -> Decimal:
@@ -677,7 +701,15 @@ def evaluate_invoice_evidence(
         ref_amt, ref_raw, evidence_id = combined_map[key]
         eff_amt = parsed_amounts[index]
         partners = cancelling_partners.get(key, ())
-        if eff_amt == ref_amt and (row_app is None or eff_row["amount"] == orig_row["amount"]):
+        new_currency = (
+            row_app.currency_update
+            if row_app is not None
+            and row_app.currency_update is not None
+            and orig_row["currency"] != row_app.currency_update
+            else None
+        )
+        amount_unchanged = row_app is None or eff_row["amount"] == orig_row["amount"]
+        if eff_amt == ref_amt and amount_unchanged and new_currency is None:
             verdicts.append(
                 RowEvidenceVerdict(
                     key=key,
@@ -713,6 +745,7 @@ def evaluate_invoice_evidence(
                 cancelling_partner_keys=partners,
                 rule_id=row_app.rule_id if row_app else None,
                 calibration_digest=row_app.calibration_digest if row_app else None,
+                new_currency=new_currency,
             )
         )
         if orig_row["amount"] != new_val:
@@ -722,6 +755,15 @@ def evaluate_invoice_evidence(
                     column="amount",
                     old_value=orig_row["amount"],
                     new_value=new_val,
+                )
+            )
+        if new_currency is not None:
+            edits.append(
+                ApprovedEdit(
+                    row=index,
+                    column="currency",
+                    old_value=orig_row["currency"],
+                    new_value=new_currency,
                 )
             )
         if row_app is not None:
@@ -765,6 +807,8 @@ def render_row_scoped_outputs(
             staged_copy = dict(row)
             if verdict.verdict == "repair" and verdict.new_value is not None:
                 staged_copy["amount"] = verdict.new_value
+            if verdict.verdict == "repair" and verdict.new_currency is not None:
+                staged_copy["currency"] = verdict.new_currency
             staged_rows.append(staged_copy)
     staged_bytes = _serialize_csv_subset(columns, staged_rows)
     held_bytes = _serialize_csv_subset(
@@ -924,6 +968,10 @@ def reconcile_invoice_evidence(
                     net_delta=str(net_delta),
                     abs_row_delta=str(abs_row_delta),
                     rule_applications=tuple(rule_apps_proof),
+                    active_rules=policy.active_rules,
+                    reference_scores=policy.reference_scores,
+                    live_scores=policy.live_scores,
+                    psi_limit=policy.psi_limit,
                 )
                 if mode == "preview":
                     return InvoiceEvidenceReceipt(
@@ -1027,6 +1075,10 @@ def reconcile_invoice_evidence(
                 net_delta=str(net_delta),
                 abs_row_delta=str(abs_row_delta),
                 rule_applications=tuple(rule_apps_proof),
+                active_rules=policy.active_rules,
+                reference_scores=policy.reference_scores,
+                live_scores=policy.live_scores,
+                psi_limit=policy.psi_limit,
             )
             if mode == "preview":
                 return InvoiceEvidenceReceipt(

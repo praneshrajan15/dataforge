@@ -1,8 +1,9 @@
 """Lifecycle engine for guarded_repair_rule_v1 (no eval, no arbitrary code).
 
 Implements the TabClean-inspired propose -> differential verify -> held-out
-conformal certify -> deterministic execute -> auto-suspend lifecycle over five
-closed, typed repair templates.
+conformal certify -> deterministic execute -> auto-suspend lifecycle over four
+closed, typed repair templates. `cutoff_revision_select` is withdrawn until a
+revision select can run without mutating identity columns.
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ RuleTemplate = Literal[
     "gross_net_reconcile",
     "fx_convert_dated",
     "vendor_alias_map",
-    "cutoff_revision_select",
 ]
 RuleStatus = Literal["candidate", "active", "suspended", "revoked"]
 
@@ -43,7 +43,6 @@ ALLOWED_RULE_TEMPLATES: tuple[RuleTemplate, ...] = (
     "gross_net_reconcile",
     "fx_convert_dated",
     "vendor_alias_map",
-    "cutoff_revision_select",
 )
 
 _DIGEST = r"^[0-9a-f]{64}$"
@@ -69,7 +68,7 @@ class GuardedRule(BaseModel):
     target_basis: str | None = None
     calibration_digest: str | None = Field(default=None, pattern=_DIGEST)
     expires_edition: str = Field(min_length=1, max_length=64)
-    psi_limit: float = Field(default=0.25, gt=0.0)
+    psi_limit: float = Field(default=0.25, gt=0.0, allow_inf_nan=False)
     status: RuleStatus = "candidate"
 
     @model_validator(mode="after")
@@ -107,10 +106,6 @@ class GuardedRule(BaseModel):
                 raise ValueError("vendor_alias_map requires 1..256 alias entries.")
             if any(not k or not v for k, v in self.mapping.items()):
                 raise ValueError("vendor_alias_map aliases and targets must be non-empty.")
-        elif self.template == "cutoff_revision_select":
-            allowed = self.parameters.get("allowed_revisions", "")
-            if not [item.strip() for item in allowed.split(",") if item.strip()]:
-                raise ValueError("cutoff_revision_select requires non-empty allowed_revisions.")
         if self.status == "active" and self.calibration_digest is None:
             raise ValueError("Active rules require a calibration_digest.")
         return self
@@ -219,11 +214,6 @@ def _transform_row(rule: GuardedRule, row: Mapping[str, str]) -> tuple[str, str 
     if rule.template == "vendor_alias_map":
         mapped = rule.mapping.get(current)
         return (mapped, None) if mapped is not None and mapped != current else None
-    allowed = {
-        item.strip() for item in rule.parameters["allowed_revisions"].split(",") if item.strip()
-    }
-    if current in allowed:
-        return None
     return None
 
 

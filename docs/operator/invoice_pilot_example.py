@@ -198,6 +198,22 @@ def run_walkthrough() -> dict[str, Any]:
             expected_issuer_sha256=i2_sha,
             active_rules=(active_rule,),
         )
+        verify2 = _cli(
+            "attest",
+            "verify-invoice",
+            str(_save_json(work / "r2.json", receipt2)),
+            "--before",
+            str(target2),
+            "--data",
+            str(staged2),
+            "--held",
+            str(held2),
+            "--issuer-export",
+            str(issuer2),
+            "--expect-issuer-sha256",
+            i2_sha,
+        )
+        assert verify2["rule_applications"]
 
         # --- Close #3: poisoned issuer auto-suspends the rule ---
         issuer3 = state / "issuer3.csv"
