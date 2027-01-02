@@ -267,7 +267,8 @@ def reverify_certificate(
 
     from dataforge.repairers.base import ProposedFix
     from dataforge.schema_inference import infer_verification_schema
-    from dataforge.table import read_csv, table_to_csv_bytes
+    from dataforge.table import read_csv
+    from dataforge.transactions.conservation import records
     from dataforge.transactions.txn import CellFix
     from dataforge.verifier import SMTVerifier, VerificationVerdict
     from dataforge.verifier.differential import differential_verify
@@ -295,14 +296,20 @@ def reverify_certificate(
         post_path = Path(temp_dir) / "post.csv"
         post_path.write_bytes(data_bytes)
         post_df = read_csv(post_path)
-        # Confirm the loaded table round-trips to the same bytes (parse integrity).
-        checks.append(
-            _check(
-                "reverify_parse_integrity",
-                table_to_csv_bytes(post_df) == data_bytes,
-                "repaired data parses back to identical bytes",
-            )
-        )
+        # Field-preserving writes keep the source dialect, quoting, and BOM, so
+        # parse integrity is agreement of the strict CSV records with the loaded
+        # table. Byte identity of the delivered file is already bound by post_sha256.
+        parse_ok = False
+        parse_detail = "repaired data parses to the loaded table records"
+        try:
+            parsed = records(data_bytes)
+            loaded = [list(post_df.columns)] + [
+                [post_df.at[row, column] for column in post_df.columns] for row in post_df.index
+            ]
+            parse_ok = parsed == loaded
+        except ValueError as exc:
+            parse_detail = f"repaired data is not a strict CSV table: {exc}"
+        checks.append(_check("reverify_parse_integrity", parse_ok, parse_detail))
 
         verification_schema = infer_verification_schema(post_df) if schema is None else None
         verifier = SMTVerifier()

@@ -179,9 +179,9 @@ class TestConcurrentApplyToOneSource:
             f"exits={[r.returncode for r in results]}"
         )
 
-        # Compared cell by cell rather than byte by byte, because apply also normalises line
-        # endings -- see TestApplyRewritesEveryLineEnding below. Every row must survive and only
-        # row 10's `city` may differ, which is the invariant a torn write would break.
+        # Compared cell by cell so a torn write is visible even if a later dialect
+        # change is introduced. Every row must survive and only row 10's `city` may
+        # differ.
         before = [line.split(",") for line in original.decode("utf-8").splitlines() if line]
         after = [
             line.split(",") for line in source.read_text(encoding="utf-8").splitlines() if line
@@ -291,34 +291,18 @@ class TestConcurrentApplyToOneSource:
         _acquire_and_release(workspace / SOURCE_NAME)
 
 
-class TestApplyRewritesEveryLineEnding:
-    """CHARACTERISATION of shipped behaviour that is reversible but harms reviewability.
+class TestApplyPreservesCrlfLineEndings:
+    """Qualified CSV repair patches the authorized cell and leaves CRLF terminators in place.
 
-    Found 2026-08-26 while writing the concurrency tests above, which failed on it. Applying a
-    one-cell repair to a CRLF-delimited CSV rewrites EVERY line ending in the file: measured on the
-    11-line fixture, 11 CRLF became 11 LF and the file shrank by 12 bytes to change one cell. The
-    cause is that the apply path re-serialises the table rather than patching bytes in place.
-
-    This does NOT violate the reversibility floor, and the tests above prove it: revert restores
-    byte identity from the snapshot and the journal audits clean. So it is not a data-safety defect.
-
-    What it costs is human review, which is the product. A reviewer asking "what did DataForge
-    change?" sees every line of the diff modified and cannot see the one line that matters. The
-    boundary this product sells is the one between a change a human must look at and one they need
-    not; a diff that hides its own content degrades exactly that. It is also collateral modification
-    of rows that were already correct, which the project measures unconditionally everywhere else.
-
-    Recorded rather than fixed in this session. Preserving the input dialect is a change to the
-    write path with its own blast radius -- the snapshot, the post-apply hash, the patch plan and
-    the warehouse surfaces all consume the serialised form -- and it is not in the approved scope.
-    See ``docs/trust/inferred-guard-gaps.md``.
-
-    DO NOT fix a failure here by editing the assertion. This test documents what the product does,
-    so a change in behaviour SHOULD fail it; update it only together with the trust document.
+    The 2026-08-26 finding in ``docs/trust/apply-rewrites-line-endings.md`` measured the
+    previous re-serialising writer: 11 CRLF terminators became 11 LF and the file shrank
+    by 12 bytes to change one cell. The write path now uses the same field-preserving
+    patch as invoice and evidence writes.
     """
 
-    def test_a_crlf_source_is_normalised_to_lf_across_the_whole_file(self, workspace: Path) -> None:
-        """The measured behaviour, pinned to the numbers in the docstring."""
+    def test_a_crlf_source_keeps_its_terminators_outside_the_repaired_cell(
+        self, workspace: Path
+    ) -> None:
         source = workspace / SOURCE_NAME
         source.write_bytes(source.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
         before = source.read_bytes()
@@ -327,16 +311,12 @@ class TestApplyRewritesEveryLineEnding:
         assert _receipt(_apply(workspace)).get("applied") is True
 
         after = source.read_bytes()
-        assert after.count(b"\r\n") == 0
+        assert after == before.replace(b"bostonn", b"boston")
+        assert after.count(b"\r\n") == 11
         assert after.count(b"\n") == 11
-        assert len(before) - len(after) == 12
+        assert len(before) - len(after) == 1
 
-    def test_reversibility_still_holds_despite_the_rewrite(self, workspace: Path) -> None:
-        """The reason this is a reviewability finding and not a safety one.
-
-        Stated as a test rather than only in prose, because "reversible" is the claim that makes
-        the rewrite tolerable, and an untested claim is the thing this file exists to replace.
-        """
+    def test_reversibility_still_holds_after_a_crlf_repair(self, workspace: Path) -> None:
         source = workspace / SOURCE_NAME
         source.write_bytes(source.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
         original = source.read_bytes()
@@ -363,3 +343,48 @@ class TestApplyRewritesEveryLineEnding:
 
         assert revert.returncode == 0, revert.stderr[-2000:]
         assert source.read_bytes() == original
+
+
+class TestQualifiedRepairPreservesUntouchedBytes:
+    """Required check: a one-cell repair must not rewrite bytes it was not asked to change.
+
+    Invoice and evidence writes already patch only the authorized tokens. Qualified CSV
+    repair is the remaining writer that re-serialised the table, converting CRLF to LF
+    and hiding the repaired cell in a whole-file diff. This test is the forward-direction
+    counterpart of the revert byte-identity check.
+    """
+
+    def test_a_one_cell_crlf_repair_changes_only_that_cell_bytes(self, workspace: Path) -> None:
+        source = workspace / SOURCE_NAME
+        source.write_bytes(source.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        before = source.read_bytes()
+        assert before.count(b"\r\n") == 11
+        assert before.count(b"bostonn") == 1
+
+        receipt = _receipt(_apply(workspace))
+        assert receipt.get("applied") is True
+
+        after = source.read_bytes()
+        expected = before.replace(b"bostonn", b"boston")
+        assert after == expected
+        assert after.count(b"\r\n") == 11
+        assert after.count(b"\n") == 11
+
+        revert = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "dataforge",
+                "revert",
+                str(receipt["txn_id"]),
+                "--search-root",
+                str(workspace),
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(workspace),
+            timeout=90,
+        )
+        assert revert.returncode == 0, revert.stderr[-2000:]
+        assert source.read_bytes() == before

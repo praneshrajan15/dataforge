@@ -293,21 +293,19 @@ claims:
     note: >-
       The miner emits nothing on rayyan either. With flights at 0 and tax at 4-of-4 true,
       no corpus can confirm or refute hospital's separation.
-  # --- Apply rewrites every line ending (2026-08-26) ---
-  # Found by a concurrency test that failed on line endings rather than on the race. Bound here
-  # because the numbers argue a REVIEWABILITY cost, not a safety one, and the two revert claims are
-  # what keep that distinction honest: if either flipped, this would become a retraction.
+  # --- Apply preserves untouched CSV bytes (closed; originally measured 2026-08-26) ---
+  # Bound to the current writer. Historical 2026-08-26 figures remain in the trust document
+  # as the original finding, not as live claims about the current apply path.
   - id: line_ending_lines_reterminated
     doc: docs/trust/apply-rewrites-line-endings.md
     artifact: eval/results/line_ending_rewrite.json
     pointer: /crlf/lines_reterminated
     format: "{:d}"
-    expect: "11"
+    expect: "0"
     context: "Lines re-terminated"
     note: >-
-      Every line of an 11-line CRLF file is re-terminated to change one cell. The count is the
-      table's ROW COUNT, not a constant, so the collateral scales with the table while the repair
-      does not.
+      A one-cell repair on an 11-line CRLF file re-terminates zero lines. Untouched
+      terminators survive because the write patches only the authorized token.
 
   - id: line_ending_cells_changed
     doc: docs/trust/apply-rewrites-line-endings.md
@@ -317,18 +315,18 @@ claims:
     expect: "1"
     context: "Cells changed"
     note: >-
-      The denominator of the 11-to-1 ratio. Exactly one cell was repaired, which is why the fixture
-      was chosen: its repair is provable from a declared functional dependency.
+      Exactly one cell was repaired, which is why the fixture was chosen: its repair is
+      provable from a declared functional dependency.
 
   - id: line_ending_bytes_delta
     doc: docs/trust/apply-rewrites-line-endings.md
     artifact: eval/results/line_ending_rewrite.json
     pointer: /crlf/bytes_delta
     format: "{:d}"
-    expect: "12"
+    expect: "1"
     context: "Bytes removed"
     note: >-
-      11 carriage returns removed plus one byte from bostonn -> boston.
+      One byte from bostonn -> boston. Carriage returns stay in the file.
 
   - id: line_ending_crlf_before
     doc: docs/trust/apply-rewrites-line-endings.md
@@ -354,7 +352,7 @@ claims:
     artifact: eval/results/line_ending_rewrite.json
     pointer: /crlf/bytes_after
     format: "{:d}"
-    expect: "135"
+    expect: "146"
     note: >-
       File size after apply.
 
@@ -366,9 +364,8 @@ claims:
     expect: "0"
     context: "source has"
     note: >-
-      The control arm, and it is what makes the claim precise. An LF source has ZERO lines
-      re-terminated, so the defect is dialect CONVERSION and not unconditional rewriting -- a
-      different and much larger claim that this number refutes.
+      The control arm. An LF source has ZERO lines re-terminated, matching the CRLF
+      result now that apply preserves the source dialect.
   # --- The two withheld repairers (2026-08-26) ---
   # Pre-registered in eval/preregistration/withheld_repairer_coverage.md. The totals in the trust
   # document (10356 writes, 0 repaired) are arithmetic over the per-corpus numbers bound below, so

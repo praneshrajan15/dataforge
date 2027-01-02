@@ -38,13 +38,14 @@ mutation and every revert must restore the exact original bytes.
 - Repairer protocol and three Week 1 repairers
 - Thin safety + verifier gate scaffolds in the apply path
 - Property test proving exact byte restoration after revert
+- Field-preserving CSV mutation so a qualified repair changes only the authorized
+  cell tokens and leaves untouched quoting, identifier spelling, and line endings
 
 **OUT** (explicitly excluded, to prevent scope creep):
 - SMT-backed semantic repair validation beyond a thin typed verifier stub
 - Constitution-driven PII policy enforcement beyond a thin typed safety stub
 - Warehouse / dbt / remote-table repair
 - Parallel or streaming repair
-- Patch-based CSV mutation that preserves applied-file byte layout
 
 ## 4. Constraints
 
