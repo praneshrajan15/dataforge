@@ -167,7 +167,7 @@ MUST NOT re-parse the envelope after signature verification to obtain the payloa
 | `reversible` | bool | yes | |
 | `source.digest.sha256` | hex(64) | yes | Pre-state. |
 | `post.digest.sha256` | hex(64) | when `applied` | Post-state; MUST equal the subject digest. |
-| `authority.authoritative_columns` | string[] | yes | May be empty. Empty means only a deterministic fix can honestly be `proven`. |
+| `authority.authoritative_columns` | string[] | yes | May be empty. Empty means only a deterministic fix can honestly be `proven`. `proven` means checkable against the stated premise, not a claim that the value is true in the world. |
 | `authority.accepted_constraint_ids` | string[] | yes | |
 | `authority.constraints_digest.sha256` | hex(64) \| null | yes | Digest of the constraint set. |
 | `authority.constraints` | object \| null | yes | **The constraint set embedded in full.** Null only when no authority existed. |

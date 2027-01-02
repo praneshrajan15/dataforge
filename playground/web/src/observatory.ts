@@ -363,6 +363,13 @@ import {
   verificationStrengthFor,
 } from "./domain/vocabulary.generated";
 
+/** Same claim the receipt carries: proven is premise-checkable, not world truth. */
+export const VERIFICATION_STRENGTH_HUMAN = {
+  proven:
+    "proven: checkable against the stated premise, not a claim that the value is true in the world",
+  plausibility_only: "plausibility-only -- not written",
+} as const;
+
 export {
   CALIBRATED_PROVENANCE,
   TRUSTED_PROVENANCE,
@@ -667,7 +674,7 @@ export function buildTrustVerdict(analysis: AnalyzeResponse | null): TrustVerdic
   const guaranteeLine =
     plausibilityCount > 0
       ? "A plausibility-only value is not auto-applied unless you opt in — it is recorded as unproven."
-      : "No unproven change would be written. Everything not proven is held with a reason.";
+      : `No unproven change would be written. ${VERIFICATION_STRENGTH_HUMAN.proven}. Everything not proven is held with a reason.`;
 
   const detail =
     level === "clear"
@@ -690,7 +697,7 @@ export function buildTrustVerdict(analysis: AnalyzeResponse | null): TrustVerdic
         label: "Proven, would apply",
         value: provenCount,
         tone: provenCount > 0 ? "verified" : "neutral",
-        hint: "Deterministic or authoritative-schema-verified. Safe to auto-apply.",
+        hint: VERIFICATION_STRENGTH_HUMAN.proven,
       },
       {
         label: "Held for review",
@@ -818,7 +825,7 @@ export function buildGuardrailVerdict(response: VerifyFixesResponse | null): Gua
         label: "Proven, would apply",
         value: proven,
         tone: proven > 0 ? "verified" : "neutral",
-        hint: "Verified against an authoritative schema. Safe to auto-apply.",
+        hint: VERIFICATION_STRENGTH_HUMAN.proven,
       },
       {
         label: "Held for review",

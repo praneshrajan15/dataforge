@@ -88,7 +88,7 @@ complete perceptual sentence (color + motion + form + text). See §4 for the sen
 
 | Rung | Meaning (product vocabulary) | Salience |
 |---|---|---|
-| **Proven** | `verification_strength = proven`: deterministic, or verified against an authoritative declared/reviewed schema. Applied and byte-for-byte reversible. | Highest. Solid fill-weight, may glow, motion *settles*. |
+| **Proven** | `verification_strength = proven`: checkable against the stated premise (deterministic, or verified against an authoritative declared/reviewed schema). Not a claim that the value is true in the world. Applied and byte-for-byte reversible. | Highest. Solid fill-weight, may glow, motion *settles*. |
 | **Corroborated** | Proven **and** `independent_verification = agreed`: two independent verifiers concurred. | Proven + a distinct witness accent. The only intensifier above proven. |
 | **Plausibility-only** | `verification_strength = plausibility_only`: an LLM/`external` value with no authoritative schema. Never silently written. | Deliberately low. Provisional hairline/dashed form, **never glows**, motion *hovers* and never settles. |
 | **Held / Abstention** | Detected but not applied, with a `review_reason`. Includes honest abstention ("the correct value is not derivable — refusing to guess is correct behavior"). | Warm, arrested. Motion *pauses*. Framed as a first-class outcome, not a failure. |

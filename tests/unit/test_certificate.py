@@ -7,8 +7,19 @@ from unittest.mock import patch
 
 from dataforge.calibration import AbstentionPolicy
 from dataforge.certificate import reverify_certificate, verify_certificate
-from dataforge.engine.repair import RepairPipelineRequest, run_repair_pipeline
-from tests.support.tables import build_premised_repairable_table
+from dataforge.domain.vocabulary import (
+    VERIFICATION_STRENGTH_HUMAN,
+    verification_strength_for,
+)
+from dataforge.engine.repair import (
+    RepairPipelineRequest,
+    enforce_constraint_checkable_only,
+    run_repair_pipeline,
+)
+from tests.support.tables import (
+    build_premised_repairable_table,
+    build_unpremised_shifted_table,
+)
 
 
 def _premised_csv(path: Path) -> object:
@@ -42,6 +53,11 @@ def test_certificate_verifies_against_repaired_data(tmp_path: Path) -> None:
     proven = {c.name: c.ok for c in verification.checks}
     assert proven["auto_apply_is_proven_deterministic"] is True
     assert proven["data_identity"] is True
+    proven_detail = next(
+        c.detail for c in verification.checks if c.name == "auto_apply_is_proven_deterministic"
+    )
+    assert VERIFICATION_STRENGTH_HUMAN["proven"] in proven_detail
+    assert "true in the world" in proven_detail
 
 
 def test_tampered_data_is_detected(tmp_path: Path) -> None:
@@ -448,6 +464,59 @@ def test_reverify_accepts_honest_unproven_optin(tmp_path: Path) -> None:
     assert verification.ok, [c for c in verification.checks if not c.ok]
     strengths = {f["verification_strength"] for f in receipt["applied_fixes"]}
     assert strengths == {"plausibility_only"}
+
+
+def test_deterministic_fd_write_applies_and_receipt_does_not_claim_world_truth(
+    tmp_path: Path,
+) -> None:
+    """F5: keep the write gates; receipts and certificates must not claim world truth.
+
+    ``verification_strength_for`` still returns ``proven`` for every deterministic
+    provenance. ``enforce_constraint_checkable_only`` still blocks distributional
+    detectors. A declared FD write still lands. The receipt and certificate now say
+    that ``proven`` means checkable against the stated premise.
+    """
+    assert (
+        verification_strength_for("deterministic", authoritative_schema_present=False) == "proven"
+    )
+    assert callable(enforce_constraint_checkable_only)
+
+    held = build_unpremised_shifted_table(tmp_path / "shifted.csv")
+    held_before = held.csv_path.read_bytes()
+    held_result = run_repair_pipeline(
+        RepairPipelineRequest(source_path=held.csv_path, mode="apply", schema=held.schema)
+    )
+    assert held_result.receipt.applied is False
+    assert held.csv_path.read_bytes() == held_before
+
+    table = build_premised_repairable_table(tmp_path / "premised.csv")
+    before = table.csv_path.read_bytes()
+    result = run_repair_pipeline(
+        RepairPipelineRequest(source_path=table.csv_path, mode="apply", schema=table.schema)
+    )
+    after = table.csv_path.read_bytes()
+
+    assert result.receipt.applied is True
+    assert after != before
+    assert table.new_value in table.cell_line()
+    assert result.receipt.applied_fixes
+    assert result.receipt.applied_fixes[0].verification_strength == "proven"
+    assert result.receipt.applied_fixes[0].detector_id == "fd_violation"
+
+    receipt = result.receipt.model_dump(mode="json")
+    receipt_text = str(receipt)
+    assert VERIFICATION_STRENGTH_HUMAN["proven"] in result.receipt.limitations
+    assert "correct by construction" not in receipt_text
+    assert "true in the world" in VERIFICATION_STRENGTH_HUMAN["proven"]
+
+    verification = verify_certificate(receipt, data_bytes=after)
+    assert verification.ok, [c for c in verification.checks if not c.ok]
+    proven_detail = next(
+        c.detail for c in verification.checks if c.name == "auto_apply_is_proven_deterministic"
+    )
+    assert "checkable against the stated premise" in proven_detail
+    assert "true in the world" in proven_detail
+    assert "correct by construction" not in proven_detail
 
 
 def _make_complete(value: str):  # noqa: ANN202

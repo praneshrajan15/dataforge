@@ -19,7 +19,7 @@ import os
 import sys
 from typing import IO
 
-from dataforge.domain.vocabulary import REVIEW_REASON_HUMAN
+from dataforge.domain.vocabulary import REVIEW_REASON_HUMAN, VERIFICATION_STRENGTH_HUMAN
 
 __all__ = [
     "REVIEW_REASON_HUMAN",
@@ -45,13 +45,14 @@ def humanize_review_reason(reason: str | None) -> str:
 def verification_strength_label(strength: str | None) -> str:
     """Text label for ``verification_strength``.
 
-    ``proven`` reads as trustworthy; ``plausibility_only`` always carries the
-    "not written" frame, because an unproven value is never silently applied.
+    ``proven`` is explained as checkable against the stated premise, not as world
+    truth. ``plausibility_only`` always carries the "not written" frame, because an
+    unproven value is never silently applied.
     """
     if strength == "proven":
-        return "proven"
+        return VERIFICATION_STRENGTH_HUMAN["proven"]
     if strength == "plausibility_only":
-        return "plausibility-only -- not written"
+        return VERIFICATION_STRENGTH_HUMAN["plausibility_only"]
     return "unverified -- not written"
 
 

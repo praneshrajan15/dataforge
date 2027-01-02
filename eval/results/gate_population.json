@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3618,
-    "node_ids_sha256": "9901f28a9eb2fd555cbbaf6cedf5884b7b552d9df6dbb96bff87e2d887ec464a",
+    "node_id_count": 3619,
+    "node_ids_sha256": "bd6ec50dfedcf280eaad99dfc160af2f9d6badcd4e867e6ca14df6edb3a1a14c",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -1224,6 +1224,7 @@
       "tests/unit/test_certificate.py::test_an_honest_downgrade_in_the_receipt_is_respected",
       "tests/unit/test_certificate.py::test_authority_is_credited_per_column_not_per_table",
       "tests/unit/test_certificate.py::test_certificate_verifies_against_repaired_data",
+      "tests/unit/test_certificate.py::test_deterministic_fd_write_applies_and_receipt_does_not_claim_world_truth",
       "tests/unit/test_certificate.py::test_dry_run_certificate_verifies_against_source",
       "tests/unit/test_certificate.py::test_entity_consensus_applied_is_flagged_not_proven",
       "tests/unit/test_certificate.py::test_llm_applied_is_flagged_not_proven",

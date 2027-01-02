@@ -182,7 +182,8 @@ def _run_disaster_demo(*, json_output: bool) -> None:
             f"Completed zero-key guardrail simulation in [bold]{elapsed:.2f}s[/bold].\n"
             f"Submitted [bold]{len(rogue_agent_batch)}[/bold] agent edits; "
             f"intercepted [red]{len(intercepted_details)}[/red] corrupting edits (no bad writes) "
-            f"and applied [green]{len(result.fixes)}[/green] SMT-proven FD repair.\n\n"
+            f"and applied [green]{len(result.fixes)}[/green] FD repair labelled proven "
+            "(checkable against the stated premise).\n\n"
             f"Intercepted rogue edits:\n{held_lines}\n\n"
             f"Attestation verified: [green]{verification.ok}[/green] "
             f"(journal head `{journal_head[:16]}...`)\n"
@@ -200,8 +201,9 @@ def quickstart(
         bool,
         typer.Option(
             "--disaster-demo",
-            help="Simulate a rogue agent batch: intercept 3 corruptions, apply 1 proven FD fix, "
-            "verify portable attestation, and revert byte-for-byte with zero API keys.",
+            help="Simulate a rogue agent batch: intercept 3 corruptions, apply 1 proven FD fix "
+            "(checkable against the stated premise), verify portable attestation, and revert "
+            "byte-for-byte with zero API keys.",
         ),
     ] = False,
     json_output: Annotated[

@@ -108,6 +108,12 @@ _UNPROJECTED: Final[dict[str, str]] = {
         "checks must test membership in ENFORCEABLE_CONSTRAINT_KINDS directly so unknown kinds "
         "fail closed; projecting the complement is redundant and invites fail-open checks."
     ),
+    "VERIFICATION_STRENGTH_HUMAN": (
+        "Receipt, certificate, and CLI labels for verification strength. The browser already "
+        "renders its own strength explanation, and the attestation chunk currently inlines the "
+        "generated vocabulary module, so projecting this map would grow a kernel that does not "
+        "read it. Project it when a browser consumer needs the same sentence the receipt carries."
+    ),
     # DISCRIMINATING_COLUMN_TYPES was withheld here on 2026-09-16 and is now PROJECTED, in the same
     # change that added its consumer. The withheld entry read, in full:
     #
@@ -193,7 +199,8 @@ def render() -> str:
         _union(
             "VerificationStrength",
             vocab.VERIFICATION_STRENGTHS,
-            "How strong the claim behind an applied value is. The product's core distinction.",
+            "How strong the claim behind an applied value is. The product's core distinction. "
+            "`proven` means checkable against the stated premise, not true in the world.",
         )
     )
     parts.append(
@@ -223,7 +230,7 @@ def render() -> str:
         _string_set(
             "TRUSTED_PROVENANCE",
             vocab.TRUSTED_PROVENANCE,
-            "Provenances correct by construction. Trust decisions read THIS set, never a denylist.",
+            "Trusted provenances for the write-gate strength predicate. Trust decisions read THIS set, never a denylist. Membership is not a claim that the value is true in the world.",
         )
     )
     parts.append(
@@ -286,7 +293,10 @@ def render() -> str:
     )
     parts.append(
         """/**
- * True only for a provenance known to be correct by construction.
+ * True only for a provenance on the trusted allowlist.
+ *
+ * Trusted provenance is a write-gate input, not a claim that the inferred value is
+ * true in the world.
  *
  * Written against the allowlist deliberately. Testing membership of an untrusted
  * denylist fails OPEN: a provenance added by a future corrector, a typo, or a missing

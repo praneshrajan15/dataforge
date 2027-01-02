@@ -169,7 +169,13 @@ def verify_apply(
     ] = False,
     apply: Annotated[
         bool,
-        typer.Option("--apply", help="Apply proven fixes and record a reversible transaction."),
+        typer.Option(
+            "--apply",
+            help=(
+                "Apply proven fixes and record a reversible transaction. "
+                "Proven means checkable against the stated premise, not true in the world."
+            ),
+        ),
     ] = False,
     proposer: Annotated[
         str,

@@ -61,8 +61,10 @@ proves nothing and this command reports zero fixes:
 dataforge repair dataforge/fixtures/hospital_10rows.csv --schema dataforge/fixtures/hospital_schema.yaml --dry-run
 ```
 
-Use the premised fixture to see a repair actually proven. `state -> city` is a declared
-functional dependency, so `fd_violation` can derive the fix:
+Use the premised fixture to see a repair labelled `proven`. That label means the
+write is checkable against the stated premise (`state -> city` is a declared
+functional dependency), not that the value is true in the world. `fd_violation`
+can derive the fix:
 
 ```bash
 dataforge repair dataforge/fixtures/premised_fd_10rows.csv --schema dataforge/fixtures/premised_fd_10rows.schema.yaml --dry-run

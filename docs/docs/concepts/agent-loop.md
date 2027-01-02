@@ -48,9 +48,11 @@ LLM-YOLO:
    rejection returns its reason and SMT unsat-core so the policy self-corrects on
    the next turn.
 3. **Proven-only gate.** An agent value is LLM-derived, so it is *proven* only when
-   an authoritative schema verified it. Otherwise it was checked solely by the
-   advisory inferred guard (whose gaps are enumerated in `docs/trust/inferred-guard-gaps.md`),
-   so it is `plausibility_only` and is **held** in `held_fixes` rather than written.
+   an authoritative schema verified it. `proven` means the write is checkable against
+   the stated premise, not that the value is true in the world. Otherwise it was
+   checked solely by the advisory inferred guard (whose gaps are enumerated in
+   `docs/trust/inferred-guard-gaps.md`), so it is `plausibility_only` and is **held**
+   in `held_fixes` rather than written.
 4. **Single verified commit.** Floor and proven agent fixes commit through the existing
    `apply_transaction` — atomic, journaled, byte-for-byte reversible.
 

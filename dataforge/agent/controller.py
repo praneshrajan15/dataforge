@@ -51,6 +51,7 @@ from dataforge.detectors.base import Issue, Schema
 from dataforge.domain.premise import authoritative_columns
 from dataforge.domain.vocabulary import (
     CONSTRAINT_CHECKABLE_DETECTORS,
+    VERIFICATION_STRENGTH_HUMAN,
     ReviewReason,
     VerificationStrength,
 )
@@ -239,6 +240,7 @@ class AgentRepairResult(BaseModel):
             fixes_count=self.fixes_count,
             reason=self.reason,
             machine_outcome=self.machine_outcome,
+            limitations=[VERIFICATION_STRENGTH_HUMAN["proven"]],
         )
 
 
@@ -452,7 +454,8 @@ def run_agent_repair(
     #
     #    Only the STRENGTH dimension is enforced here, not the calibration-confidence
     #    dimension that ``partition_auto_apply`` also applies. Those are separable: a
-    #    proven fix is correct by construction or schema-verified, whereas the
+    #    proven fix is deterministic or schema-verified (checkable against the
+    #    stated premise, not a claim of world truth), whereas the
     #    per-class calibrated thresholds are a disabled-by-default product policy
     #    (every committed threshold is the 1.01 sentinel). Imposing them here would
     #    make agent mode apply nothing even WITH a schema, which is a different and

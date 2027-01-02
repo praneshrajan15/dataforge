@@ -58,7 +58,7 @@ from dataforge.domain.premise import premise_to_canonical
 
 # The severity ENUM is exported from dataforge; this is the string form the HTTP
 # contract speaks. Aliased so the two cannot be confused at a call site.
-from dataforge.domain.vocabulary import ReviewReason
+from dataforge.domain.vocabulary import VERIFICATION_STRENGTH_HUMAN, ReviewReason
 from dataforge.domain.vocabulary import Severity as SeverityName
 from dataforge.http.problem import problem_exception_handler, problem_response
 from dataforge.observability import configure_fastapi_observability
@@ -2202,6 +2202,7 @@ def _analyze_upload(
             "Hosted analysis is stateless and dry-run only.",
             "Inferred constraints are pending unless explicitly accepted for this run.",
             "Current detectors cover 11 deterministic and statistical families across schema, value, and relational constraints.",
+            VERIFICATION_STRENGTH_HUMAN["proven"],
         ],
         meta=ResponseMeta(api_version=app.version, contract_version=CONTRACT_VERSION),
     )
@@ -2430,7 +2431,8 @@ def _verify_fixes_upload(
         limitations=[
             "Hosted verification is stateless and dry-run only; no upload is ever mutated.",
             "External values are untrusted: a fix is proven (would auto-apply) only against an "
-            "authoritative schema (accepted constraints); otherwise it is held for review.",
+            "authoritative schema (accepted constraints); otherwise it is held for review. "
+            + VERIFICATION_STRENGTH_HUMAN["proven"],
             "Every external write escalates the unconfirmed-write safety rule; applying proven "
             "fixes and byte-for-byte revert are local CLI workflows.",
         ],

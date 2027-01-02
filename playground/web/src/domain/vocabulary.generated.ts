@@ -2,7 +2,7 @@
  * GENERATED FILE -- DO NOT EDIT BY HAND.
  *
  * Source:      dataforge/domain/vocabulary.py
- * Source hash: sha256:8f26d0c7b7f9287f694a6a7dbb2ca455bd47a15464c621aeb62b0b01030e59c9
+ * Source hash: sha256:41fa68949c1e687b5632df835b1b7989a1688df8fca83846446ca5af8edebad1
  * Generator:   scripts/ci/generate_domain_vocabulary.py
  * Verify:      python scripts/ci/generate_domain_vocabulary.py --check
  *              (or, without Python: npm run audit:vocabulary)
@@ -17,7 +17,7 @@
  * A constant in two places is a constant that will disagree.
  */
 
-/** How strong the claim behind an applied value is. The product's core distinction. */
+/** How strong the claim behind an applied value is. The product's core distinction. `proven` means checkable against the stated premise, not true in the world. */
 export type VerificationStrength =
   | "proven"
   | "plausibility_only";
@@ -36,7 +36,7 @@ export type Provenance =
 /** Every provenance, in declaration order. */
 export const PROVENANCE_ORDER: readonly Provenance[] = ["deterministic", "llm_live", "llm_cache", "external", "entity_consensus"] as const;
 
-/** Provenances correct by construction. Trust decisions read THIS set, never a denylist. */
+/** Trusted provenances for the write-gate strength predicate. Trust decisions read THIS set, never a denylist. Membership is not a claim that the value is true in the world. */
 export const TRUSTED_PROVENANCE: ReadonlySet<string> = new Set(["deterministic"]);
 
 /** Provenances that cannot be proven without an authoritative schema. */
@@ -58,7 +58,10 @@ export const STRONG_AUTHORITY_CONSTRAINT_KINDS: ReadonlySet<string> = new Set(["
 export const WEAK_AUTHORITY_CONSTRAINT_KINDS: ReadonlySet<string> = new Set(["not_null_columns", "unique_columns"]);
 
 /**
- * True only for a provenance known to be correct by construction.
+ * True only for a provenance on the trusted allowlist.
+ *
+ * Trusted provenance is a write-gate input, not a claim that the inferred value is
+ * true in the world.
  *
  * Written against the allowlist deliberately. Testing membership of an untrusted
  * denylist fails OPEN: a provenance added by a future corrector, a typo, or a missing

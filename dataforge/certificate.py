@@ -9,8 +9,9 @@ That is what makes trust portable: it travels with the data.
 Pure and dependency-free (stdlib ``hashlib`` only). It does not re-execute repairs;
 it re-checks the claims that can be verified from the certificate plus the data:
 cryptographic identity (SHA-256), reversibility completeness, verifier acceptance,
-and provenance honesty (whether the auto-applied set is proven-deterministic or a
-policy-permitted plausible LLM write).
+and provenance honesty (whether the auto-applied set is proven -- checkable against
+the stated premise -- or a policy-permitted plausible LLM write). `proven` is not a
+claim that the value is true in the world.
 """
 
 from __future__ import annotations
@@ -21,7 +22,11 @@ from typing import cast
 
 from pydantic import BaseModel
 
-from dataforge.domain.vocabulary import is_trusted_provenance, verification_strength_for
+from dataforge.domain.vocabulary import (
+    VERIFICATION_STRENGTH_HUMAN,
+    is_trusted_provenance,
+    verification_strength_for,
+)
 
 __all__ = [
     "CertificateCheck",
@@ -151,7 +156,8 @@ def verify_certificate(
 
     # Proof honesty: is the auto-applied set PROVEN (deterministic OR verified
     # against an authoritative schema), or did a policy permit a plausibility-only
-    # (not proven) write?
+    # (not proven) write? `proven` means checkable against the stated premise, not
+    # true in the world.
     #
     # Both branches below derive strength from PROVENANCE rather than trusting a
     # recorded label, and both read the TRUSTED allowlist rather than an untrusted
@@ -201,7 +207,11 @@ def verify_certificate(
                 "auto_apply_is_proven_deterministic",
                 not unproven_applied,
                 (
-                    "auto-applied set is proven (deterministic or authoritative-schema-verified)"
+                    (
+                        "auto-applied set is proven (deterministic or "
+                        "authoritative-schema-verified); "
+                        f"{VERIFICATION_STRENGTH_HUMAN['proven']}"
+                    )
                     if not unproven_applied
                     else f"auto-applied set includes unproven writes: {unproven}"
                 ),
@@ -218,7 +228,10 @@ def verify_certificate(
                     "auto_apply_is_proven_deterministic",
                     not untrusted_applied,
                     (
-                        "auto-applied set is deterministic (proven)"
+                        (
+                            "auto-applied set is deterministic (proven); "
+                            f"{VERIFICATION_STRENGTH_HUMAN['proven']}"
+                        )
                         if not untrusted_applied
                         else f"auto-applied set includes non-deterministic writes: {untrusted}"
                     ),
@@ -388,7 +401,10 @@ def reverify_certificate(
             _check(
                 "reverify_recorded_strength_truthful",
                 strength_truthful,
-                "recorded verification_strength labels are truthful",
+                (
+                    "recorded verification_strength labels are truthful; "
+                    f"{VERIFICATION_STRENGTH_HUMAN['proven']}"
+                ),
             )
         )
 
