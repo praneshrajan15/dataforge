@@ -259,6 +259,7 @@ def run_table_store_verify_and_apply(
                 new_value=vfix.new_value,
                 detector_id=vfix.detector_id,
                 operation=vfix.operation,
+                record_key=dict(vfix.record_key),
             ),
             reason=vfix.reason,
             confidence=vfix.confidence,

@@ -2291,14 +2291,19 @@ def run_repair_pipeline(
     batch_held_reason: ReviewReason = "safety_escalation"
 
     key_columns = declared_business_key_columns(declared_repair_schema)
-    accepted_fixes = _bind_proposed_record_keys(accepted_fixes, df, key_columns)
+    accepted_fixes, unbound_accepted = _partition_record_key_binding(
+        accepted_fixes, df, key_columns
+    )
     calibration_suggestions = _bind_proposed_record_keys(calibration_suggestions, df, key_columns)
     plausibility_suggestions = _bind_proposed_record_keys(plausibility_suggestions, df, key_columns)
+    inferred_fd_held = _bind_proposed_record_keys(inferred_fd_held, df, key_columns)
+    escalated_suggestions = _bind_proposed_record_keys(escalated_suggestions, df, key_columns)
 
     if not batch_disposition.allowed:
-        batch_held = list(batch_disposition.held)
+        batch_held = _bind_proposed_record_keys(list(batch_disposition.held), df, key_columns)
         batch_held_reason = batch_disposition.held_reason or "safety_escalation"
         accepted_fixes = []
+        unbound_accepted = []
         reason = batch_disposition.reason
     elif request.mode == "apply" and accepted_fixes:
         txn_id, post_sha256 = _commit_transaction(
@@ -2416,8 +2421,19 @@ def run_repair_pipeline(
                 )
             ),
         )
-        + _detection_only_suggestions(issues)
-        + peer_suggestions
+        + [
+            _stamp_candidate_record_key(item, df, key_columns)
+            for item in _detection_only_suggestions(issues)
+        ]
+        + [_stamp_candidate_record_key(item, df, key_columns) for item in peer_suggestions]
+        + _suggestion_candidates(
+            unbound_accepted,
+            review_reason="invalid_target",
+            verifier_reason=(
+                "Held: the declared business key could not name this record, so the "
+                "verified repair was not applied."
+            ),
+        )
         + _suggestion_candidates(
             batch_held,
             review_reason=batch_held_reason,
@@ -2593,15 +2609,42 @@ def _bind_proposed_record_keys(
     df: TableLike,
     key_columns: tuple[str, ...],
 ) -> list[ProposedFix]:
-    """Bind declared keys onto proposals that can be named; drop the rest."""
+    """Bind declared keys onto proposals that can be named; keep the rest unbound."""
+    bound, _unbound = _partition_record_key_binding(fixes, df, key_columns)
+    return bound
+
+
+def _partition_record_key_binding(
+    fixes: list[ProposedFix],
+    df: TableLike,
+    key_columns: tuple[str, ...],
+) -> tuple[list[ProposedFix], list[ProposedFix]]:
+    """Split proposals into those whose declared key binds and those that cannot."""
     if not key_columns:
-        return fixes
+        return fixes, []
     bound: list[ProposedFix] = []
+    unbound: list[ProposedFix] = []
     for proposed in fixes:
         stamped = _bind_proposed_record_key(proposed, df, key_columns)
-        if stamped is not None:
+        if stamped is None:
+            unbound.append(proposed)
+        else:
             bound.append(stamped)
-    return bound
+    return bound, unbound
+
+
+def _stamp_candidate_record_key(
+    candidate: CandidateRepair,
+    df: TableLike,
+    key_columns: tuple[str, ...],
+) -> CandidateRepair:
+    """Record declared key values on a public candidate when they can bind."""
+    if not key_columns:
+        return candidate
+    recorded = record_key_for_row(df, candidate.row, key_columns)
+    if recorded is None:
+        return candidate
+    return candidate.model_copy(update={"record_key": recorded})
 
 
 class VerifyAndApplyRequest(Instruction):
@@ -3055,7 +3098,10 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
         + _suggestion_candidates(
             invalid_target,
             review_reason="invalid_target",
-            verifier_reason="Rejected: unknown column, out-of-range row, or duplicate cell edit.",
+            verifier_reason=(
+                "Rejected: unknown column, out-of-range row, duplicate cell edit, or the "
+                "declared business key was missing or did not name exactly one record."
+            ),
         )
         + _suggestion_candidates(
             batch_held,
