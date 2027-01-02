@@ -359,10 +359,16 @@ import {
   PROVENANCE_HUMAN,
   REVIEW_REASON_HUMAN,
   SAFETY_VERDICT_HUMAN,
-  VERIFICATION_STRENGTH_HUMAN,
   VERIFIER_VERDICT_HUMAN,
   verificationStrengthFor,
 } from "./domain/vocabulary.generated";
+
+/** Same claim the receipt carries: proven is premise-checkable, not world truth. */
+export const VERIFICATION_STRENGTH_HUMAN = {
+  proven:
+    "proven: checkable against the stated premise, not a claim that the value is true in the world",
+  plausibility_only: "plausibility-only -- not written",
+} as const;
 
 export {
   CALIBRATED_PROVENANCE,

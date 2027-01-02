@@ -108,6 +108,12 @@ _UNPROJECTED: Final[dict[str, str]] = {
         "checks must test membership in ENFORCEABLE_CONSTRAINT_KINDS directly so unknown kinds "
         "fail closed; projecting the complement is redundant and invites fail-open checks."
     ),
+    "VERIFICATION_STRENGTH_HUMAN": (
+        "Receipt, certificate, and CLI labels for verification strength. The browser already "
+        "renders its own strength explanation, and the attestation chunk currently inlines the "
+        "generated vocabulary module, so projecting this map would grow a kernel that does not "
+        "read it. Project it when a browser consumer needs the same sentence the receipt carries."
+    ),
     # DISCRIMINATING_COLUMN_TYPES was withheld here on 2026-09-16 and is now PROJECTED, in the same
     # change that added its consumer. The withheld entry read, in full:
     #
@@ -203,13 +209,6 @@ def render() -> str:
             vocab.VERIFICATION_STRENGTHS,
             "VerificationStrength",
             "Every strength, for runtime membership checks in a verifier.",
-        )
-    )
-    parts.append(
-        _record(
-            "VERIFICATION_STRENGTH_HUMAN",
-            vocab.VERIFICATION_STRENGTH_HUMAN,
-            "What a human, a receipt, or a certificate should read for each strength token.",
         )
     )
     parts.append(

@@ -25,12 +25,6 @@ export type VerificationStrength =
 /** Every strength, for runtime membership checks in a verifier. */
 export const VERIFICATION_STRENGTHS: readonly VerificationStrength[] = ["proven", "plausibility_only"] as const;
 
-/** What a human, a receipt, or a certificate should read for each strength token. */
-export const VERIFICATION_STRENGTH_HUMAN: Record<string, string> = {
-  proven: "proven: checkable against the stated premise, not a claim that the value is true in the world",
-  plausibility_only: "plausibility-only -- not written",
-};
-
 /** Where a proposed value came from. */
 export type Provenance =
   | "deterministic"

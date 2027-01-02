@@ -1,8 +1,7 @@
 /** Small shared display components: badges, metrics, and the undesigned-state surfaces. */
 import { problemToMessage } from "../csv";
 import { motionDurations, motionSprings } from "../motion";
-import { formatLabel, formatPercent } from "../observatory";
-import { VERIFICATION_STRENGTH_HUMAN } from "../domain/vocabulary.generated";
+import { formatLabel, formatPercent, VERIFICATION_STRENGTH_HUMAN } from "../observatory";
 import type { DatasetInput, ProblemDetail, RepairReadiness, RiskLevel, Severity, VerificationStrength } from "../types";
 import { AlertTriangle, BadgeCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
