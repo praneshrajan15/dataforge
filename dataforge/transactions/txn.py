@@ -44,6 +44,8 @@ class CellFix(BaseModel):
         old_value: The value observed before repair.
         new_value: The value to write during repair.
         detector_id: The detector / repairer family that produced the fix.
+        record_key: Declared business-key values observed at ``row``, when the
+            operator named a primary key. Empty when no key was declared.
     """
 
     row: int = Field(ge=0, description="Zero-indexed row number")
@@ -54,6 +56,13 @@ class CellFix(BaseModel):
     operation: Literal["update", "delete_row"] = Field(
         default="update",
         description="Repair operation kind",
+    )
+    record_key: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Declared business-key values for the targeted record. Empty when "
+            "the operator did not declare primary_key_columns."
+        ),
     )
 
     model_config = {"frozen": True}

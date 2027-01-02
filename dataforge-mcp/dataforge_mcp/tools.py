@@ -819,6 +819,7 @@ def dataforge_verify_and_apply(
     """Evaluate caller-supplied edits. Eligible edits may be applied independently.
 
     Use one row or unique where selector, a column and a new value per edit.
+    When the schema declares primary_key_columns, name those columns in where.
     Supply expected_old_value to detect stale values. A schema can constrain
     a target without identifying its intended value. Reference matches may be
     classified as deterministic. Preview explicitly with dry_run. The confirm

@@ -10,6 +10,7 @@ from typing import Any
 
 from dataforge.detectors.base import Schema
 from dataforge.domain.premise import authoritative_columns
+from dataforge.record_identity import record_key_matches_row
 from dataforge.repairers.base import ProposedFix
 from dataforge.safety.cumulative import table_store_write_permitted
 from dataforge.safety.filter import SafetyContext
@@ -124,6 +125,11 @@ class DuckDBStore(TableStore):
         operations: list[PatchOperation] = []
         for proposed in fixes:
             fix = proposed.fix
+            if fix.record_key and not record_key_matches_row(table, fix.row, fix.record_key):
+                raise TableStoreError(
+                    "Refusing to plan a warehouse write: the declared business key at "
+                    f"row {fix.row} no longer matches the recorded record."
+                )
             identity = self._identity_for_row(table, fix.row)
             precondition_sql = forward_sql = rollback_sql = None
             verification_sql: tuple[str, ...] = ()
