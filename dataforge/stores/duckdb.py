@@ -24,12 +24,15 @@ from dataforge.stores.sql import ensure_safe_relation, quote_identifier, sql_lit
 from dataforge.table import Table, TableLike, cell_value, column_names, row_count
 from dataforge.transactions.files import private_file_opener, source_path_lock
 from dataforge.transactions.log import (
+    TransactionAuditVerdict,
     append_applied_event,
     append_created_transaction,
     append_reverted_event,
     load_transaction,
     sha256_bytes,
+    verify_transaction_log,
 )
+from dataforge.transactions.pending import clear_pending_relation, record_pending_relation
 from dataforge.transactions.txn import CellFix, RepairTransaction, generate_txn_id
 
 
@@ -236,6 +239,11 @@ class DuckDBStore(TableStore):
             rows = self._relation_rows(connection)
         return self._snapshot_payload_bytes(rows, plan)
 
+    def _observe_relation_digest(self) -> str:
+        """Read the live relation through a fresh connection after the writer has closed."""
+        with self._connect(read_only=True) as connection:
+            return self._post_state_sha256(self._relation_rows(connection))
+
     def _write_snapshot(self, state_root: Path, txn_id: str, payload: bytes) -> Path:
         snapshot_path = state_root.resolve() / ".dataforge" / "snapshots" / f"{txn_id}.bin"
         snapshot_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -328,6 +336,9 @@ class DuckDBStore(TableStore):
                 snapshot_path.unlink(missing_ok=True)
                 raise
 
+            pending_intent: bytes | None = None
+            committed = False
+            post_sha256 = ""
             with self._connect(read_only=False) as connection:
                 try:
                     connection.execute("BEGIN TRANSACTION")
@@ -349,11 +360,38 @@ class DuckDBStore(TableStore):
                             "DuckDB apply violated table row/column conservation."
                         )
                     post_sha256 = self._post_state_sha256(post_rows)
+                    pending_intent = record_pending_relation(
+                        self.database_path,
+                        txn_id,
+                        "apply",
+                        self._post_state_sha256(pre_rows),
+                        post_sha256,
+                        log_path,
+                        relation=self.relation,
+                    )
                     connection.execute("COMMIT")
-                    append_applied_event(log_path, txn_id, post_sha256=post_sha256)
+                    committed = True
                 except Exception:
-                    connection.execute("ROLLBACK")
+                    if not committed:
+                        connection.execute("ROLLBACK")
                     raise
+
+            if pending_intent is None:
+                raise TableStoreError("DuckDB apply committed without recording a pending write.")
+            observed = self._observe_relation_digest()
+            if observed != post_sha256:
+                raise TableStoreError("Apply readback failed. Preserve the pending write.")
+            append_applied_event(log_path, txn_id, post_sha256=post_sha256)
+            report = verify_transaction_log(txn_id, log_path=log_path)
+            applied = load_transaction(log_path)
+            if (
+                report.verdict != TransactionAuditVerdict.VERIFIED
+                or report.event_count != 2
+                or not applied.applied
+                or applied.post_sha256 != post_sha256
+            ):
+                raise TableStoreError("Apply event unconfirmed. Reconcile before writing.")
+            clear_pending_relation(self.database_path, pending_intent)
 
         return StoreApplyReceipt(
             ok=True,
@@ -402,18 +440,21 @@ class DuckDBStore(TableStore):
 
         expected_rows = self._snapshot_rows(transaction, plan)
 
+        pending_intent: bytes | None = None
+        committed = False
+        restored_sha256 = ""
+        restored_digest = ""
         with source_path_lock(self.database_path), self._connect(read_only=False) as connection:
             try:
                 connection.execute("BEGIN TRANSACTION")
 
-                if transaction.post_sha256 is not None:
-                    current = self._post_state_sha256(self._relation_rows(connection))
-                    if current != transaction.post_sha256:
-                        raise TableStoreError(
-                            "Refusing to revert because the relation no longer matches the "
-                            "recorded post-state hash. The table may have been modified after "
-                            "apply, so the recorded rollback statements no longer describe it."
-                        )
+                current = self._post_state_sha256(self._relation_rows(connection))
+                if transaction.post_sha256 is not None and current != transaction.post_sha256:
+                    raise TableStoreError(
+                        "Refusing to revert because the relation no longer matches the "
+                        "recorded post-state hash. The table may have been modified after "
+                        "apply, so the recorded rollback statements no longer describe it."
+                    )
 
                 for sql in reversed(plan.rollback_sql):
                     changed = self._execute_dml_rows_changed(connection, sql)
@@ -425,6 +466,7 @@ class DuckDBStore(TableStore):
 
                 restored_rows = self._relation_rows(connection)
                 restored_sha256 = sha256_bytes(self._snapshot_payload_bytes(restored_rows, plan))
+                restored_digest = self._post_state_sha256(restored_rows)
                 if restored_rows != expected_rows:
                     raise TableStoreError(
                         "Revert failed integrity verification: the restored relation does not "
@@ -436,11 +478,36 @@ class DuckDBStore(TableStore):
                         f"does not match the recorded source digest for '{transaction.txn_id}'."
                     )
 
+                pending_intent = record_pending_relation(
+                    self.database_path,
+                    transaction.txn_id,
+                    "revert",
+                    current,
+                    restored_digest,
+                    log_path,
+                    relation=self.relation,
+                )
                 connection.execute("COMMIT")
-                append_reverted_event(log_path, transaction.txn_id)
+                committed = True
             except Exception:
-                connection.execute("ROLLBACK")
+                if not committed:
+                    connection.execute("ROLLBACK")
                 raise
+
+        if pending_intent is None:
+            raise TableStoreError("DuckDB revert committed without recording a pending write.")
+        observed = self._observe_relation_digest()
+        if observed != restored_digest:
+            raise TableStoreError("Revert readback failed. Preserve the pending write.")
+        append_reverted_event(log_path, transaction.txn_id)
+        report = verify_transaction_log(transaction.txn_id, log_path=log_path)
+        reverted = load_transaction(log_path)
+        if reverted.reverted_at is None or report.verdict not in {
+            TransactionAuditVerdict.VERIFIED,
+            TransactionAuditVerdict.LEGACY_UNVERIFIED,
+        }:
+            raise TableStoreError("Revert acknowledgement failed. Reconcile before writing.")
+        clear_pending_relation(self.database_path, pending_intent)
 
         return restored_sha256
 

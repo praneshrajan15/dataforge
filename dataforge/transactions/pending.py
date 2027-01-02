@@ -90,15 +90,110 @@ def pending_write(
     fsync_parent_directory(marker)
 
 
-def observe_pending(identity: str, journal: Path) -> dict[str, object]:
-    """Inspect sidecars independently of a possibly torn terminal event. Never infer success."""
-    root = journal.parent.parent.parent
-    directory = root / ".dataforge" / "locks"
+def record_pending_relation(
+    database: Path,
+    identity: str,
+    effect: str,
+    before: str,
+    intended: str,
+    journal: Path,
+    *,
+    relation: str,
+) -> bytes:
+    """Persist a DuckDB relation intent before COMMIT. Callers own the target lock."""
+    marker = lock_path_for(database).with_suffix(".pending")
+    if database != database.resolve() or database.stat().st_nlink != 1 or not database.is_file():
+        raise ValueError("Expected a single, resolved DuckDB database file.")
+    if journal != journal.resolve():
+        raise ValueError("Unexpected journal link.")
+    head = (
+        verify_transaction_log(identity, log_path=journal).head_sha256
+        if effect in {"apply", "revert"}
+        else None
+    )
+    entry = {
+        "version": 1,
+        "kind": "duckdb_relation",
+        "identity": identity,
+        "effect": effect,
+        "target": database.name,
+        "database": str(database),
+        "relation": relation,
+        "before": before,
+        "intended": intended,
+        "journal_sha256": sha256_file(journal),
+        "head_sha256": head,
+    }
+    for child in [journal.parent, marker.parent, marker.parent.parent]:
+        fsync_parent_directory(child)
+    intent = json.dumps(entry, sort_keys=True).encode()
+    with open(marker, "xb", opener=private_file_opener) as out:
+        out.write(intent)
+        out.flush()
+        os.fsync(out.fileno())
+    fsync_parent_directory(marker)
+    return intent
+
+
+def clear_pending_relation(database: Path, intent: bytes) -> None:
+    """Drop the DuckDB pending marker only after independent readback and journal acknowledgement."""
+    marker = lock_path_for(database).with_suffix(".pending")
+    if marker.is_symlink() or marker.read_bytes() != intent:
+        raise OSError("Target changed during acknowledgement. Reconcile the pending write.")
+    marker.unlink()
+    fsync_parent_directory(marker)
+
+
+def _observed_digest(digest: str | None, entry: dict[str, object]) -> str:
+    if digest is None:
+        return "missing"
+    if digest == entry["before"]:
+        return "before"
+    if digest == entry["intended"]:
+        return "intended"
+    return "diverged"
+
+
+def _observe_duckdb_marker(
+    identity: str, journal: Path, marker: Path, entry: dict[str, object]
+) -> dict[str, object]:
+    database = Path(str(entry["database"]))
     if (
-        journal.name != f"{identity}.jsonl"
-        or journal.parent != root / ".dataforge" / "transactions"
+        not database.is_absolute()
+        or database.resolve() != database
+        or lock_path_for(database).with_suffix(".pending") != marker
+        or entry.get("kind") != "duckdb_relation"
+        or entry.get("identity") != identity
     ):
         return {"state": "unknown"}
+    digest: str | None
+    if not database.is_file():
+        digest = None
+    else:
+        from dataforge.stores.base import TableStoreError
+        from dataforge.stores.duckdb import load_duckdb_transaction
+
+        try:
+            store, _ = load_duckdb_transaction(journal)
+            if store.database_path != database or store.relation != entry["relation"]:
+                return {"state": "unknown"}
+            with store._connect(read_only=True) as connection:
+                digest = store._post_state_sha256(store._relation_rows(connection))
+        except TableStoreError:
+            return {"state": "unknown"}
+    return {
+        "state": "unconfirmed",
+        "observed": _observed_digest(digest, entry),
+        "observed_sha256": digest,
+        "intent": entry,
+    }
+
+
+def _scan_pending_markers(
+    directory: Path, identity: str, journal: Path, *, journal_root: Path
+) -> dict[str, object] | None:
+    if not directory.is_dir():
+        return None
     if directory.resolve() != directory:
         return {"state": "unknown"}
     for marker in directory.glob("*.pending"):
@@ -108,29 +203,60 @@ def observe_pending(identity: str, journal: Path) -> dict[str, object]:
             entry = json.loads(marker.read_bytes())
             if entry["identity"] != identity:
                 continue
-            target = root / entry["target"]
+            if entry.get("kind") == "duckdb_relation":
+                return _observe_duckdb_marker(identity, journal, marker, entry)
+            target = journal_root / entry["target"]
             if (
-                target.parent != root
+                target.parent != journal_root
                 or target.resolve() != target
                 or lock_path_for(target).with_suffix(".pending") != marker
             ):
                 return {"state": "unknown"}
             digest = sha256_file(target) if target.is_file() else None
-            observed = (
-                "missing"
-                if digest is None
-                else "before"
-                if digest == entry["before"]
-                else "intended"
-                if digest == entry["intended"]
-                else "diverged"
-            )
             return {
                 "state": "unconfirmed",
-                "observed": observed,
+                "observed": _observed_digest(digest, entry),
                 "observed_sha256": digest,
                 "intent": entry,
             }
         except (OSError, KeyError, ValueError, TypeError):
             return {"state": "unknown"}
+    return None
+
+
+def observe_pending(identity: str, journal: Path) -> dict[str, object]:
+    """Inspect sidecars independently of a possibly torn terminal event. Never infer success."""
+    root = journal.parent.parent.parent
+    directory = root / ".dataforge" / "locks"
+    if (
+        journal.name != f"{identity}.jsonl"
+        or journal.parent != root / ".dataforge" / "transactions"
+    ):
+        return {"state": "unknown"}
+    if directory.exists() and directory.resolve() != directory:
+        return {"state": "unknown"}
+    found = _scan_pending_markers(directory, identity, journal, journal_root=root)
+    if found is not None:
+        return found
+    try:
+        from dataforge.transactions.log import TransactionLogError, load_transaction
+
+        transaction = load_transaction(journal)
+    except (OSError, ValueError, TypeError, TransactionLogError):
+        return {"state": "no_pending_record"}
+    if transaction.source_kind != "table_store" or transaction.backend != "duckdb":
+        return {"state": "no_pending_record"}
+    try:
+        from dataforge.stores.base import TableStoreError
+        from dataforge.stores.duckdb import load_duckdb_transaction
+
+        store, _ = load_duckdb_transaction(journal)
+    except (OSError, ValueError, TypeError, TableStoreError):
+        return {"state": "unknown"}
+    duckdb_directory = store.database_path.parent / ".dataforge" / "locks"
+    found = _scan_pending_markers(
+        duckdb_directory, identity, journal, journal_root=store.database_path.parent
+    )
+    if found is not None:
+        return found
     return {"state": "no_pending_record"}

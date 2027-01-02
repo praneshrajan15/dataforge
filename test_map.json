@@ -1078,6 +1078,7 @@
   "dataforge/transactions/pending.py": {
     "direct_tests": [
       "tests/unit/test_transactions.py",
+      "tests/unit/test_duckdb_apply_interruption.py",
       "tests/integration/test_approved_batch.py",
       "tests/integration/test_surface_uniformity.py"
     ],
