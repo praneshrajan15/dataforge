@@ -190,6 +190,7 @@ class RowEvidenceVerdict(BaseModel):
     cancelling_partner_keys: tuple[InvoiceKey, ...] = ()
     rule_id: str | None = None
     calibration_digest: str | None = None
+    new_currency: str | None = None
 
 
 class AcquisitionStep(BaseModel):
@@ -227,6 +228,7 @@ class InvoiceEvidenceProofData(BaseModel):
     net_delta: str = "0"
     abs_row_delta: str = "0"
     rule_applications: tuple[dict[str, str], ...] = ()
+    active_rules: tuple[GuardedRule, ...] = ()
 
 
 class InvoiceEvidenceReceipt(BaseModel):
@@ -677,7 +679,15 @@ def evaluate_invoice_evidence(
         ref_amt, ref_raw, evidence_id = combined_map[key]
         eff_amt = parsed_amounts[index]
         partners = cancelling_partners.get(key, ())
-        if eff_amt == ref_amt and (row_app is None or eff_row["amount"] == orig_row["amount"]):
+        new_currency = (
+            row_app.currency_update
+            if row_app is not None
+            and row_app.currency_update is not None
+            and orig_row["currency"] != row_app.currency_update
+            else None
+        )
+        amount_unchanged = row_app is None or eff_row["amount"] == orig_row["amount"]
+        if eff_amt == ref_amt and amount_unchanged and new_currency is None:
             verdicts.append(
                 RowEvidenceVerdict(
                     key=key,
@@ -713,6 +723,7 @@ def evaluate_invoice_evidence(
                 cancelling_partner_keys=partners,
                 rule_id=row_app.rule_id if row_app else None,
                 calibration_digest=row_app.calibration_digest if row_app else None,
+                new_currency=new_currency,
             )
         )
         if orig_row["amount"] != new_val:
@@ -722,6 +733,15 @@ def evaluate_invoice_evidence(
                     column="amount",
                     old_value=orig_row["amount"],
                     new_value=new_val,
+                )
+            )
+        if new_currency is not None:
+            edits.append(
+                ApprovedEdit(
+                    row=index,
+                    column="currency",
+                    old_value=orig_row["currency"],
+                    new_value=new_currency,
                 )
             )
         if row_app is not None:
@@ -765,6 +785,8 @@ def render_row_scoped_outputs(
             staged_copy = dict(row)
             if verdict.verdict == "repair" and verdict.new_value is not None:
                 staged_copy["amount"] = verdict.new_value
+            if verdict.verdict == "repair" and verdict.new_currency is not None:
+                staged_copy["currency"] = verdict.new_currency
             staged_rows.append(staged_copy)
     staged_bytes = _serialize_csv_subset(columns, staged_rows)
     held_bytes = _serialize_csv_subset(
@@ -924,6 +946,7 @@ def reconcile_invoice_evidence(
                     net_delta=str(net_delta),
                     abs_row_delta=str(abs_row_delta),
                     rule_applications=tuple(rule_apps_proof),
+                    active_rules=policy.active_rules,
                 )
                 if mode == "preview":
                     return InvoiceEvidenceReceipt(
@@ -1027,6 +1050,7 @@ def reconcile_invoice_evidence(
                 net_delta=str(net_delta),
                 abs_row_delta=str(abs_row_delta),
                 rule_applications=tuple(rule_apps_proof),
+                active_rules=policy.active_rules,
             )
             if mode == "preview":
                 return InvoiceEvidenceReceipt(

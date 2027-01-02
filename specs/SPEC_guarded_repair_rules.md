@@ -9,15 +9,20 @@ without arbitrary `eval`, dynamic Python execution, or model weight training.
 
 ## Allowed templates
 
-Only five closed, typed templates are valid:
+Only four closed, typed templates are valid:
 
 | Template | Required parameters | Basis / invariant guard |
 | --- | --- | --- |
 | `minor_to_major_scale` | `divisor` (must be `"100"`), `source_basis`, `target_basis` | Exact `Decimal` division by 100; integer minor-unit input only |
 | `gross_net_reconcile` | `tax_rate` (exact decimal in `[0, 1)`), `direction` (`"net_to_gross"` or `"gross_to_net"`), `source_basis`, `target_basis` | Exact `Decimal` rounding (`ROUND_HALF_EVEN`) to 2 decimal places; preserves sign/nonnegativity |
-| `fx_convert_dated` | `from_currency`, `to_currency`, `rate` (positive exact decimal), `effective_cutoff` | Currency must match `from_currency`; output currency becomes `to_currency` |
+| `fx_convert_dated` | `from_currency`, `to_currency`, `rate` (positive exact decimal), `effective_cutoff` | Currency must match `from_currency`; delivered amount and currency become the converted amount and `to_currency` |
 | `vendor_alias_map` | `column`, `mapping` (bounded dict of `alias -> canonical`, max 256 entries), `evidence_id` | Bijective or deterministic many-to-one mapping backed by signed notice/evidence ID |
-| `cutoff_revision_select` | `key_columns`, `revision_column`, `allowed_revisions` | Selects only the explicitly authorized revision; never invents missing revisions |
+
+`cutoff_revision_select` is withdrawn. Selecting an authorized revision would
+mutate the identity column `revision`, which this contract forbids, and the
+previous loader accepted the template without performing a select. A rule that
+names `cutoff_revision_select` is unloadable until a later revision of this
+spec can select without widening write authority.
 
 ## Lifecycle and fail-closed verification
 

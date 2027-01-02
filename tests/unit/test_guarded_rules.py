@@ -5,8 +5,10 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+from pydantic import ValidationError
 
 from dataforge.rules import (
+    ALLOWED_RULE_TEMPLATES,
     GuardedRule,
     apply_rules,
     certify_rule,
@@ -99,3 +101,54 @@ def test_auto_suspends_on_authoritative_contradiction_and_psi_drift() -> None:
     assert len(drifted.suspensions) == 1
     assert drifted.suspensions[0].reason == "psi_drift"
     assert drifted.updated_rules[0].status == "suspended"
+
+
+def test_cutoff_revision_select_is_unloadable() -> None:
+    """Withdrawn until a revision select can run without mutating identity columns."""
+    assert "cutoff_revision_select" not in ALLOWED_RULE_TEMPLATES
+    with pytest.raises(ValidationError, match="cutoff_revision_select"):
+        GuardedRule(
+            rule_id="cutoff-r7",
+            template="cutoff_revision_select",  # type: ignore[arg-type]
+            target_column="amount",
+            scope_predicate={"issuer": "billing"},
+            parameters={
+                "key_columns": "invoice_id,currency",
+                "revision_column": "revision",
+                "allowed_revisions": "R7",
+            },
+            evidence_id="notice-cutoff-1",
+            expires_edition="2026-12-r9",
+        )
+
+
+def test_fx_convert_dated_emits_target_currency() -> None:
+    rule = GuardedRule(
+        rule_id="eur-usd",
+        template="fx_convert_dated",
+        target_column="amount",
+        scope_predicate={"currency": "EUR"},
+        parameters={
+            "from_currency": "EUR",
+            "to_currency": "USD",
+            "rate": "1.10",
+            "effective_cutoff": "2026-12-31",
+        },
+        evidence_id="fx-notice-1",
+        calibration_digest="c" * 64,
+        expires_edition="2026-12-r9",
+        status="active",
+    )
+    rows = [
+        {
+            "invoice_id": "INV-1",
+            "currency": "EUR",
+            "revision": "1",
+            "amount": "100.00",
+        }
+    ]
+    batch = apply_rules(rows, [rule], current_edition="2026-12-r1")
+    assert len(batch.applications) == 1
+    application = batch.applications[0]
+    assert application.new_value == "110.00"
+    assert application.currency_update == "USD"

@@ -98,6 +98,10 @@ def verify_invoice_evidence_proof(
     - repaired/preserved/held key partitions overlap or disagree with replay,
     - cancelling-total flags or deltas disagree with replay, or
     - the exact delivered CSV bytes (or held sidecar CSV bytes) differ from replay.
+    - a rule-backed proof is replayed without the executable rules the writer used.
+
+    When ``active_rules`` is omitted, replay uses the executable rules embedded in
+    the proof. A receiver may instead supply the same rules independently.
     """
     from dataforge.invoice_evidence import (
         InvoiceEvidenceProofData,
@@ -109,6 +113,7 @@ def verify_invoice_evidence_proof(
     if not isinstance(saved, dict) or saved.get("status") not in ("ready", "applied", "staged"):
         raise ValueError("Provide a ready, applied, or staged invoice_evidence_v2 receipt.")
     proof = InvoiceEvidenceProofData.model_validate(saved.get("proof"))
+    replay_rules = _replay_rules(proof, active_rules)
     if (
         proof.issuer_sha256 != expected_issuer_sha256
         or _sha(issuer_export) != expected_issuer_sha256
@@ -163,7 +168,7 @@ def verify_invoice_evidence_proof(
             supplemental_specs=supp_specs,
             supplemental_payloads=supp_exports,
             budget=len(supp_specs),
-            active_rules=active_rules,
+            active_rules=replay_rules,
         )
     except csv.Error as exc:
         raise ValueError("The invoice evidence contains invalid CSV.") from exc
@@ -200,3 +205,20 @@ def verify_invoice_evidence_proof(
         if expected_result != result:
             raise ValueError("Delivered CSV bytes differ from exact evidence replay.")
     return proof
+
+
+def _replay_rules(
+    proof: InvoiceEvidenceProofData,
+    supplied: Sequence[GuardedRule],
+) -> tuple[GuardedRule, ...]:
+    """Return the executable rules a receiver must replay, failing closed if they are missing."""
+    supplied_rules = tuple(supplied)
+    embedded = tuple(proof.active_rules)
+    if supplied_rules and embedded and supplied_rules != embedded:
+        raise ValueError("Supplied guarded rules differ from the executable rules in the proof.")
+    resolved = supplied_rules or embedded
+    if proof.rule_applications and not resolved:
+        raise ValueError(
+            "Rule-backed invoice replay requires the executable guarded rules used by the writer."
+        )
+    return resolved

@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
+import pytest
+from typer.testing import CliRunner
+
+from dataforge.cli import app
 from dataforge.invoice_evidence import (
     InvoiceEvidenceAuthorization,
     SupplementalPage,
@@ -220,6 +225,194 @@ def test_guarded_rule_transform_verified_and_contradiction_held(tmp_path: Path) 
     assert bad_receipt.status == "held"
     assert len(bad_receipt.rule_suspensions) == 1
     assert bad_receipt.rule_suspensions[0].reason == "authoritative_contradiction"
+
+
+def _minor_scale_rule() -> GuardedRule:
+    return GuardedRule(
+        rule_id="cents-fix",
+        template="minor_to_major_scale",
+        target_column="amount",
+        scope_predicate={"amount_basis": "gross_total_usd_minor"},
+        parameters={"divisor": "100"},
+        evidence_id="notice-1",
+        source_basis="gross_total_usd_minor",
+        target_basis="gross_total_usd_major",
+        calibration_digest="b" * 64,
+        expires_edition="2026-12-r9",
+        status="active",
+    )
+
+
+def test_rule_backed_apply_replays_from_receipt_rules(tmp_path: Path) -> None:
+    state = tmp_path / "operator"
+    state.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    target = work / "invoices.csv"
+    issuer = state / "issuer.csv"
+    before_bytes = (
+        b"invoice_id,currency,revision,amount,amount_basis\n"
+        b"INV-1,USD,1,12500,gross_total_usd_minor\n"
+    )
+    target.write_bytes(before_bytes)
+    issuer_sha = _write_csv(
+        issuer,
+        "invoice_id,currency,revision,amount,issuer,edition,amount_basis\n"
+        "INV-1,USD,1,125.00,billing,2026-12-r1,gross_total_usd_major\n",
+    )
+    rule = _minor_scale_rule()
+    policy = InvoiceEvidenceAuthorization(
+        authorization_id="rule-replay",
+        target=str(target.resolve()),
+        source=str(issuer.resolve()),
+        source_sha256=issuer_sha,
+        issuer="billing",
+        edition="2026-12-r1",
+        active_rules=(rule,),
+    )
+    receipt = reconcile_invoice_evidence(policy, state_root=state, mode="apply")
+    assert receipt.status == "applied"
+    assert target.read_bytes() == (
+        b"invoice_id,currency,revision,amount,amount_basis\n"
+        b"INV-1,USD,1,125.00,gross_total_usd_minor\n"
+    )
+    assert receipt.proof is not None
+    assert receipt.proof.rule_applications
+    assert receipt.proof.active_rules == (rule,)
+
+    replayed = verify_invoice_evidence_proof(
+        receipt.model_dump_json().encode(),
+        before=before_bytes,
+        result=target.read_bytes(),
+        issuer_export=issuer.read_bytes(),
+        expected_issuer_sha256=issuer_sha,
+    )
+    assert replayed.repaired_keys == (("INV-1", "USD", "1"),)
+
+    supplied = verify_invoice_evidence_proof(
+        receipt.model_dump_json().encode(),
+        before=before_bytes,
+        result=target.read_bytes(),
+        issuer_export=issuer.read_bytes(),
+        expected_issuer_sha256=issuer_sha,
+        active_rules=(rule,),
+    )
+    assert supplied.rule_applications == receipt.proof.rule_applications
+
+
+def test_rule_backed_replay_fails_closed_without_executable_rules(tmp_path: Path) -> None:
+    state = tmp_path / "operator"
+    state.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    target = work / "invoices.csv"
+    issuer = state / "issuer.csv"
+    before_bytes = (
+        b"invoice_id,currency,revision,amount,amount_basis\n"
+        b"INV-1,USD,1,12500,gross_total_usd_minor\n"
+    )
+    target.write_bytes(before_bytes)
+    issuer_sha = _write_csv(
+        issuer,
+        "invoice_id,currency,revision,amount,issuer,edition,amount_basis\n"
+        "INV-1,USD,1,125.00,billing,2026-12-r1,gross_total_usd_major\n",
+    )
+    rule = _minor_scale_rule()
+    policy = InvoiceEvidenceAuthorization(
+        authorization_id="rule-replay-closed",
+        target=str(target.resolve()),
+        source=str(issuer.resolve()),
+        source_sha256=issuer_sha,
+        issuer="billing",
+        edition="2026-12-r1",
+        active_rules=(rule,),
+    )
+    receipt = reconcile_invoice_evidence(policy, state_root=state, mode="apply")
+    assert receipt.status == "applied"
+    stripped = json.loads(receipt.model_dump_json())
+    stripped["proof"]["active_rules"] = []
+    with pytest.raises(ValueError, match="executable"):
+        verify_invoice_evidence_proof(
+            json.dumps(stripped).encode(),
+            before=before_bytes,
+            result=target.read_bytes(),
+            issuer_export=issuer.read_bytes(),
+            expected_issuer_sha256=issuer_sha,
+        )
+
+
+def test_fx_convert_dated_writes_delivered_currency(tmp_path: Path) -> None:
+    state = tmp_path / "operator"
+    state.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    target = work / "invoices.csv"
+    issuer = state / "issuer.csv"
+    before_bytes = b"invoice_id,currency,revision,amount\nINV-1,EUR,1,100.00\n"
+    target.write_bytes(before_bytes)
+    issuer_sha = _write_csv(
+        issuer,
+        "invoice_id,currency,revision,amount,issuer,edition,amount_basis\n"
+        "INV-1,USD,1,110.00,billing,2026-12-r1,gross_total_usd_major\n",
+    )
+    fx_rule = GuardedRule(
+        rule_id="eur-usd",
+        template="fx_convert_dated",
+        target_column="amount",
+        scope_predicate={"currency": "EUR"},
+        parameters={
+            "from_currency": "EUR",
+            "to_currency": "USD",
+            "rate": "1.10",
+            "effective_cutoff": "2026-12-31",
+        },
+        evidence_id="fx-notice-1",
+        calibration_digest="c" * 64,
+        expires_edition="2026-12-r9",
+        status="active",
+    )
+    policy = InvoiceEvidenceAuthorization(
+        authorization_id="fx-close",
+        target=str(target.resolve()),
+        source=str(issuer.resolve()),
+        source_sha256=issuer_sha,
+        issuer="billing",
+        edition="2026-12-r1",
+        currency="USD",
+        active_rules=(fx_rule,),
+    )
+    receipt = reconcile_invoice_evidence(policy, state_root=state, mode="apply")
+    assert receipt.status == "applied"
+    delivered = target.read_bytes()
+    assert delivered == b"invoice_id,currency,revision,amount\nINV-1,USD,1,110.00\n"
+    assert b"EUR" not in delivered
+    assert receipt.digest is not None
+
+    replayed = verify_invoice_evidence_proof(
+        receipt.model_dump_json().encode(),
+        before=before_bytes,
+        result=delivered,
+        issuer_export=issuer.read_bytes(),
+        expected_issuer_sha256=issuer_sha,
+    )
+    assert replayed.repaired_keys == (("INV-1", "USD", "1"),)
+
+    undo = CliRunner().invoke(app, ["undo-batch", receipt.digest, "--state-root", str(state)])
+    assert undo.exit_code == 0, undo.output
+    assert target.read_bytes() == before_bytes
+
+    stale_currency = b"invoice_id,currency,revision,amount\nINV-1,EUR,1,110.00\n"
+    tampered = json.loads(receipt.model_dump_json())
+    tampered["proof"]["result_sha256"] = _sha(stale_currency)
+    tampered["result_sha256"] = _sha(stale_currency)
+    with pytest.raises(ValueError, match="differ"):
+        verify_invoice_evidence_proof(
+            json.dumps(tampered).encode(),
+            before=before_bytes,
+            result=stale_currency,
+            issuer_export=issuer.read_bytes(),
+            expected_issuer_sha256=issuer_sha,
+        )
 
 
 def test_invoice_proof_import_does_not_load_pandas() -> None:

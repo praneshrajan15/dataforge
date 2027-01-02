@@ -109,11 +109,15 @@ Every `ready`, `applied`, or `staged` v2 receipt embeds an
 - `repaired_keys`, `preserved_keys`, `held_keys` (pairwise disjoint, covering every target row)
 - `cancelling_error_detected` and `net_delta` / `abs_row_delta` strings
 - Optional `rule_applications` binding `rule_id` and `calibration_digest`
+- Optional `active_rules` carrying the executable guarded rules the writer used
 
 A receiver verifies the proof via `dataforge attest verify-invoice` (or
-`verify_invoice_evidence_proof`) using only the original CSV, delivered CSV
+`verify_invoice_evidence_proof`) using the original CSV, delivered CSV
 (plus held sidecar CSV in `row_scoped` mode), authorized issuer export,
-supplemental page bytes, and out-of-band trusted digests — **zero access to
-the writer's private journal is required**. Verification fails closed if any
-held row was silently modified, any digest mismatches, or the cancelling-total
-summary disagrees with the exact replay.
+supplemental page bytes, out-of-band trusted digests, and — when the close
+applied guarded rules — the same executable rules. Those rules travel in the
+receipt proof; the receiver may also supply them with `--rules`. **Zero access
+to the writer's private journal is required**. Verification fails closed if any
+held row was silently modified, any digest mismatches, a rule-backed proof is
+replayed without executable rules, supplied rules differ from the proof, or
+the cancelling-total summary disagrees with the exact replay.

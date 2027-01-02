@@ -57,6 +57,10 @@ dataforge attest verify-invoice close1_receipt.json \
   --held "$WORK/held.csv" \
   --issuer-export "$STATE/issuer.csv" \
   --expect-issuer-sha256 "<64-hex-issuer-sha256>"
+
+When a close applied guarded rules, the receipt proof carries those executable
+rules. Replay uses them automatically. A receiver who wants to supply the
+authorized rules independently may pass `--rules rules.json`.
 ```
 
 If an operator used `all_or_nothing` mode and needs to roll back:
