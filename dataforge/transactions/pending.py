@@ -132,6 +132,12 @@ def record_pending_relation(
     for child in [journal.parent, marker.parent, marker.parent.parent, journal_marker.parent]:
         fsync_parent_directory(child)
     intent = json.dumps(entry, sort_keys=True).encode()
+    if journal_marker != marker and journal_marker.exists():
+        leftover = json.loads(journal_marker.read_bytes())
+        if journal_marker.is_symlink() or leftover.get("identity") != identity or marker.exists():
+            raise OSError("A journal pending marker already exists. Reconcile before writing.")
+        journal_marker.unlink()
+        fsync_parent_directory(journal_marker)
     with open(marker, "xb", opener=private_file_opener) as out:
         out.write(intent)
         out.flush()
@@ -154,17 +160,20 @@ def _journal_relation_marker(journal: Path, identity: str) -> Path:
 def clear_pending_relation(database: Path, intent: bytes, journal: Path | None = None) -> None:
     """Drop the DuckDB pending marker only after independent readback and journal acknowledgement."""
     marker = lock_path_for(database).with_suffix(".pending")
+    journal_marker = (
+        _journal_relation_marker(journal, json.loads(intent)["identity"])
+        if journal is not None
+        else None
+    )
     if marker.is_symlink() or marker.read_bytes() != intent:
         raise OSError("Target changed during acknowledgement. Reconcile the pending write.")
+    if journal_marker is not None and journal_marker != marker and journal_marker.exists():
+        if journal_marker.is_symlink() or journal_marker.read_bytes() != intent:
+            raise OSError("Target changed during acknowledgement. Reconcile the pending write.")
+        journal_marker.unlink()
+        fsync_parent_directory(journal_marker)
     marker.unlink()
     fsync_parent_directory(marker)
-    if journal is not None:
-        journal_marker = _journal_relation_marker(journal, json.loads(intent)["identity"])
-        if journal_marker != marker and journal_marker.exists():
-            if journal_marker.is_symlink() or journal_marker.read_bytes() != intent:
-                raise OSError("Target changed during acknowledgement. Reconcile the pending write.")
-            journal_marker.unlink()
-            fsync_parent_directory(journal_marker)
 
 
 def _observed_digest(digest: str | None, entry: dict[str, object]) -> str:

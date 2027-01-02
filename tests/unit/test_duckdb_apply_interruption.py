@@ -234,6 +234,25 @@ def test_recovery_observation_maps_driver_errors_to_unknown(
     assert recovery["state"] == "unknown"
 
 
+def test_leftover_journal_sidecar_does_not_block_revert(tmp_path: Path) -> None:
+    database = tmp_path / "warehouse.duckdb"
+    _write_database(database)
+    txn_id = _apply(database, tmp_path)
+    log_path = find_transaction_log(txn_id, search_root=tmp_path)
+    sidecar = tmp_path / ".dataforge" / "locks" / f"{txn_id}.relation.pending"
+    sidecar.write_bytes(
+        json.dumps({"identity": txn_id, "kind": "duckdb_relation"}, sort_keys=True).encode()
+    )
+    lock_path_for(database).with_suffix(".pending").unlink(missing_ok=True)
+
+    from dataforge.stores.revert import revert_table_store_transaction
+
+    revert_table_store_transaction(log_path)
+    assert _city(database, 2) == "bostonn"
+    assert not sidecar.exists()
+    assert _pending_markers(database) == []
+
+
 def test_split_root_torn_journal_still_finds_the_pending_marker(tmp_path: Path) -> None:
     database_dir = tmp_path / "warehouse"
     state_root = tmp_path / "state"
