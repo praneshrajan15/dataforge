@@ -47,12 +47,10 @@ For MCP use `dataforge_verify_and_apply(path, fixes, mode="dry_run", schema_path
 Recheck row identity and edition; an old-value match can select the wrong record.
 Verify the rule constrains the target column. Keep the old-value check.
 
-Read the receipt even on exit 1. A dry run writes no edits. Older MCP servers can
-mislabel preview candidates as `applied_fixes`; check mode and `applied` first.
-Inspect held proposals, reasons and any `unsat_core`. An escalation may precede
-verification. A rejection cannot supply the right replacement.
-A `proven` label on the receipt or certificate means the write is checkable
-against the stated premise. It is not a claim that the value is true in the world.
+Read the receipt even on exit 1. A dry run writes no edits. `proven` means the
+write is checkable against the stated premise, not true in the world. Older MCP
+servers can mislabel preview candidates as `applied_fixes`; check mode and
+`applied` first. Inspect held proposals, reasons, `unsat_core`, and escalations. A rejection cannot supply the right replacement.
 
 For authorized execution only, recheck scope, source, rules and fixes immediately
 before replacing `--dry-run` with `--apply` or using MCP `mode="apply"`.
