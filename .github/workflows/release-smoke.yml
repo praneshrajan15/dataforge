@@ -45,12 +45,8 @@ jobs:
 
       - name: Install release gate dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libjpeg-dev zlib1g-dev
           python -m pip install --upgrade pip
-          source_requirement=$(python -I scripts/ci/dependency_inventory.py --requirement)
-          python -m pip install -e ".[dev]" "$source_requirement"
-          python -I scripts/ci/dependency_inventory.py --check-installed
+          python -m pip install -e ".[dev]"
 
       - name: Check candidate and publication evidence contracts
         run: >-

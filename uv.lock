@@ -19,7 +19,7 @@ constraints = [
     { name = "joserfc", specifier = ">=1.7.6" },
     { name = "multidict", specifier = ">=6.9.1" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
-    { name = "pillow", url = "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz" },
+    { name = "pillow", specifier = ">=13.1.0" },
     { name = "setuptools", specifier = ">=84.1" },
     { name = "werkzeug", specifier = ">=3.1.9" },
 ]
@@ -3032,40 +3032,34 @@ wheels = [
 
 [[package]]
 name = "pillow"
-version = "13.1.0.dev0"
-source = { url = "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz" }
-sdist = { hash = "sha256:df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05" }
-
-[package.metadata]
-requires-dist = [
-    { name = "arro3-compute", marker = "extra == 'test-arrow'" },
-    { name = "arro3-core", marker = "extra == 'test-arrow'" },
-    { name = "coverage", marker = "extra == 'tests'", specifier = ">=7.4.2" },
-    { name = "defusedxml", marker = "extra == 'tests'" },
-    { name = "defusedxml", marker = "extra == 'xmp'" },
-    { name = "furo", marker = "extra == 'docs'" },
-    { name = "markdown2", marker = "extra == 'tests'" },
-    { name = "nanoarrow", marker = "extra == 'test-arrow'" },
-    { name = "olefile", marker = "extra == 'docs'" },
-    { name = "olefile", marker = "extra == 'fpx'" },
-    { name = "olefile", marker = "extra == 'mic'" },
-    { name = "olefile", marker = "extra == 'tests'" },
-    { name = "packaging", marker = "extra == 'tests'" },
-    { name = "psutil", marker = "(sys_platform == 'darwin' and extra == 'tests') or (sys_platform == 'linux' and extra == 'tests')" },
-    { name = "pyarrow", marker = "extra == 'test-arrow'" },
-    { name = "pytest", marker = "extra == 'tests'" },
-    { name = "pytest-cov", marker = "extra == 'tests'" },
-    { name = "pytest-timeout", marker = "extra == 'tests'" },
-    { name = "pytest-xdist", marker = "extra == 'tests'" },
-    { name = "setuptools", marker = "extra == 'tests'" },
-    { name = "sphinx", marker = "extra == 'docs'", specifier = ">=8.2" },
-    { name = "sphinx-autobuild", marker = "extra == 'docs'" },
-    { name = "sphinx-copybutton", marker = "extra == 'docs'" },
-    { name = "sphinx-inline-tabs", marker = "extra == 'docs'" },
-    { name = "sphinxext-opengraph", marker = "extra == 'docs'" },
-    { name = "trove-classifiers", marker = "extra == 'tests'", specifier = ">=2024.10.12" },
+version = "13.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4a/ad/643c34dbd35d4a5e2b4959322b17e7d0f2764aeafc8d878a6b6fc8fc3dd2/pillow-13.1.0.tar.gz", hash = "sha256:ba101764ecbd9860f944a0ef1ae0641c253d657d2a6a7dec971a155dd745192f", size = 47361803, upload-time = "2027-01-02T09:49:29.43Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a1/43/02bad30389a399b7c0dee315b9216ac60dd287352561059a5ac448cbee19/pillow-13.1.0-cp311-cp311-macosx_10_10_x86_64.whl", hash = "sha256:7f0d5d10bec603b4926423f2e7ba81cd35078f99523127bde3881e96f478f073", size = 5822399, upload-time = "2027-01-02T09:47:19.971Z" },
+    { url = "https://files.pythonhosted.org/packages/89/ca/e20eafec76991856552a2ae3c57c6a10fec259e67b2bd7480aeea4b7b46b/pillow-13.1.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:301e4270773be1924b8c49c78770452936679003f887b76c4bd3e1d280383d90", size = 5052220, upload-time = "2027-01-02T09:47:21.651Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/a4/de0e7477ed6a3def1de529343a5c92190fc3461301e93160e3c805d27157/pillow-13.1.0-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:27c661a83fbf1be4eab426d0ce2b5dcd85f7bf25a82e5cbfa0df2fdeff7b310b", size = 6965334, upload-time = "2027-01-02T09:47:23.052Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/5e/8a5ad7579b238ac22ff4974e84b8fd40ea50cc031fa585c637c983fc1b3f/pillow-13.1.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:59d6c11b33880e24b61bf525dd67861595f521865615c61604728e3bb62ac94c", size = 7666170, upload-time = "2027-01-02T09:47:24.949Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/97/9ea5ad3d1c1df837ae8e92ec19417d27d378d2e55198314687af1cad7c77/pillow-13.1.0-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:36016af3584506c6d5b737a5694054179b89f370025c5c6283623e533d1d20cb", size = 7064773, upload-time = "2027-01-02T09:47:26.533Z" },
+    { url = "https://files.pythonhosted.org/packages/59/2b/46c8115d2f698cfa143a39018dd9b9a7061a94a90ececb2051becff687d5/pillow-13.1.0-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:f539c9d7a36ebab26e0e0d6ca27bd476534cd3ea0728ae8fbe828b001648c3d4", size = 7745118, upload-time = "2027-01-02T09:47:28.169Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/9c/23df1357aa6a141290dc99b89db64c87ed9020e9a9f1154f48ff887b4ccb/pillow-13.1.0-cp311-cp311-win32.whl", hash = "sha256:0656ba5d4092072f7dc41d71105bde20f65e34ee9de69502e2deb3b14c604d73", size = 6688181, upload-time = "2027-01-02T09:47:29.98Z" },
+    { url = "https://files.pythonhosted.org/packages/45/6b/ba26098288794cea466befef411e0cc7bfb691ce2e10432eb2c3f6946999/pillow-13.1.0-cp311-cp311-win_amd64.whl", hash = "sha256:978cefce075657e3f7233809d216a6f158f8476cb6ae332cdaea1e377335dfb7", size = 7500050, upload-time = "2027-01-02T09:47:31.751Z" },
+    { url = "https://files.pythonhosted.org/packages/89/0f/4483271d798acccd6471f298c95f44f5948c208cfbef1e97816ecc94f9db/pillow-13.1.0-cp311-cp311-win_arm64.whl", hash = "sha256:629164662ea0872fdd724948977fbd5f7bcdec922c128d60b926e389dc0806f0", size = 2782920, upload-time = "2027-01-02T09:47:33.717Z" },
+    { url = "https://files.pythonhosted.org/packages/64/f4/c8951de2a02202b8f3590ec9a1803feecf359daab59ecb3b7dc6786936da/pillow-13.1.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:a82e946270baf51b4c4e2e8f88c8c3072c3a795bc17c12568866f4f15e4c7c4a", size = 5798728, upload-time = "2027-01-02T09:47:35.224Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/e5/41751c7a06487aae6c02eb5c0d6686c9eb0906b0dc1760e0a6f2832a3c56/pillow-13.1.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:77da132f7971572d8b7de55165bba95f94e6058c18ca4dda64da4eb444495a4d", size = 5049966, upload-time = "2027-01-02T09:47:36.644Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/bd/f2ede3a6e5e0f60dfaf1ccb587d585b77be30f70279c2a7fae3e12988412/pillow-13.1.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d8565a7716ee05334fd2d7178fab3e58ebdcad9f2fa230c46c7552f4e3e5fd34", size = 6971625, upload-time = "2027-01-02T09:47:38.075Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/4e/bbdec693ca31f64615573dcaeec5d4a47826df7af4016d57f1e80c1edc42/pillow-13.1.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0bbe68f2344519f47dcadbe0e607936d6c0ff17296520e9538a0846bb61df7c2", size = 7672414, upload-time = "2027-01-02T09:47:39.596Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/b5/e2b8688ce7df50c6d412153b37cb090803c9427cc81a7a04ea7a7efb9dc8/pillow-13.1.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:fdb23415dd12bccc88e6cf5dd7d14e9eecbd5d73191fe18a62130f48d200023f", size = 7073771, upload-time = "2027-01-02T09:47:41.043Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/7a/1b1e5fc24b01a7f165d34e72e413ada076cb38701ae43699c6284bfcd309/pillow-13.1.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:6e0f0fa673f4c1c443e6d04635a78b02ec50b9ce4a800b77c51705a8eb94adb5", size = 7756098, upload-time = "2027-01-02T09:47:42.735Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/ff/d6f100b0911a05fab28873dcaf1c422ba9cccb5fd60e3236cdf2543a5732/pillow-13.1.0-cp312-cp312-win32.whl", hash = "sha256:061a77f58d39825e890592f7dddf79f281cb2922cc973d3db26648ddfae058f5", size = 6688565, upload-time = "2027-01-02T09:47:44.245Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/48/194f9a72add03931758887e5a1f7bec7c8722a858481daf76df2a9a5bbe6/pillow-13.1.0-cp312-cp312-win_amd64.whl", hash = "sha256:286d847c7cd91a73d687cceaaf8e5407b2c51021690336c111c71fefa7a1c5e9", size = 7503159, upload-time = "2027-01-02T09:47:46.072Z" },
+    { url = "https://files.pythonhosted.org/packages/22/b5/e50e26152a5191c8636225435d9f92f9722e5aee993b305967a0cea2bf36/pillow-13.1.0-cp312-cp312-win_arm64.whl", hash = "sha256:8578da353b42c2e8be3aeb842759180d6e8c53a3dace321b529fdbfedbabc90d", size = 2782816, upload-time = "2027-01-02T09:47:47.486Z" },
+    { url = "https://files.pythonhosted.org/packages/be/76/47368dabacf69be722c803ad11f62e52c5be047cea3a9f65e181bfeae295/pillow-13.1.0-pp312-pypy312_pp81-macosx_10_15_x86_64.whl", hash = "sha256:39b1450b4f78164025afa3fffacf4b0c7e316b14109d25d94986866cc19c450d", size = 5743784, upload-time = "2027-01-02T09:49:21.025Z" },
+    { url = "https://files.pythonhosted.org/packages/57/ad/a4d16d2324f92948d324b1a3271387788c33e610b9380a8228e7a3fcbb6c/pillow-13.1.0-pp312-pypy312_pp81-macosx_11_0_arm64.whl", hash = "sha256:0c5a1b42f431a5f1ad772a87afddeb83daa4f8e170be96a159daaa4e9b462266", size = 5002101, upload-time = "2027-01-02T09:49:22.605Z" },
+    { url = "https://files.pythonhosted.org/packages/05/ac/3cb91a0a9b20af8137f3620770a24b302e714651d12e88cea11fc207022f/pillow-13.1.0-pp312-pypy312_pp81-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ae668c4ad89794b9f5c19a0aa1833345fab427df85a7c4a1ae8aba9044ea9ff0", size = 5835089, upload-time = "2027-01-02T09:49:24.053Z" },
+    { url = "https://files.pythonhosted.org/packages/99/46/f93b37424dccab4e1f50f7c470b1871381b6c8f86e80f8f36067e404b5ae/pillow-13.1.0-pp312-pypy312_pp81-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:18d0e2b9f9ec9e871b7ce8789f84418f30f83a9d7f1166c4367513579becce6f", size = 6486449, upload-time = "2027-01-02T09:49:25.654Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/ce/fc2e0072fa211299f2d3359db670c3a718f34ac25fe5de16a774aa85efb0/pillow-13.1.0-pp312-pypy312_pp81-win_amd64.whl", hash = "sha256:9111b50182ceb66f40d5b20caa5bedb511445691b01ac81aac3b52ebd8780130", size = 7588581, upload-time = "2027-01-02T09:49:27.215Z" },
 ]
-provides-extras = ["docs", "fpx", "mic", "test-arrow", "tests", "xmp"]
 
 [[package]]
 name = "pip"

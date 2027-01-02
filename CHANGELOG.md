@@ -25,6 +25,10 @@
 
 ### Fixes
 
+- Retire the temporary Pillow GitHub source pin. Development locks now take
+  PyPI Pillow 13.1.0, the first published release that fixes
+  GHSA-rr9w-vmjp-9cg9, and the inventory audits that release like every
+  other locked distribution.
 - Benchmark-truth consistency: regenerated `eval/results/agent_comparison.json`,
   `sota_comparison.json`, and the generated report/README/docs blocks beers-free so
   `scripts/ci/benchmark_truth.py --check` passes; hospital heuristic F1 preserved at
