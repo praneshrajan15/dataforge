@@ -122,6 +122,24 @@ def test_cutoff_revision_select_is_unloadable() -> None:
         )
 
 
+def test_rule_psi_limit_rejects_nonfinite_values() -> None:
+    with pytest.raises(ValidationError, match="finite"):
+        GuardedRule(
+            rule_id="cents-fix",
+            template="minor_to_major_scale",
+            target_column="amount",
+            scope_predicate={"amount_basis": "gross_total_usd_minor"},
+            parameters={"divisor": "100"},
+            evidence_id="notice-1",
+            source_basis="gross_total_usd_minor",
+            target_basis="gross_total_usd_major",
+            calibration_digest="b" * 64,
+            expires_edition="2026-12-r9",
+            status="active",
+            psi_limit=float("inf"),
+        )
+
+
 def test_fx_convert_dated_emits_target_currency() -> None:
     rule = GuardedRule(
         rule_id="eur-usd",

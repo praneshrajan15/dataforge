@@ -68,7 +68,7 @@ class GuardedRule(BaseModel):
     target_basis: str | None = None
     calibration_digest: str | None = Field(default=None, pattern=_DIGEST)
     expires_edition: str = Field(min_length=1, max_length=64)
-    psi_limit: float = Field(default=0.25, gt=0.0)
+    psi_limit: float = Field(default=0.25, gt=0.0, allow_inf_nan=False)
     status: RuleStatus = "candidate"
 
     @model_validator(mode="after")

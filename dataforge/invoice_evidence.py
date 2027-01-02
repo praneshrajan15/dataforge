@@ -109,7 +109,7 @@ class InvoiceEvidenceAuthorization(BaseModel):
     page_history: tuple[PageOutcome, ...] = ()
     reference_scores: tuple[float, ...] = ()
     live_scores: tuple[float, ...] = ()
-    psi_limit: float = Field(default=0.25, gt=0.0)
+    psi_limit: float = Field(default=0.25, gt=0.0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def check_contract(self) -> Self:

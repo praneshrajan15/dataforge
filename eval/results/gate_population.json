@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3626,
-    "node_ids_sha256": "2561d783483a2a8fbbc93af2de46a31b9470710325bdd6867184c88393c59a57",
+    "node_id_count": 3627,
+    "node_ids_sha256": "585d0796faeefdf8c912791c4a343bc05d13fc3049693782ebf3d475c36348ab",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -2261,6 +2261,7 @@
       "tests/unit/test_guarded_rules.py::test_cutoff_revision_select_is_unloadable",
       "tests/unit/test_guarded_rules.py::test_fx_convert_dated_emits_target_currency",
       "tests/unit/test_guarded_rules.py::test_rejects_identity_mutation_and_active_without_calibration",
+      "tests/unit/test_guarded_rules.py::test_rule_psi_limit_rejects_nonfinite_values",
       "tests/unit/test_hf_space_frontmatter.py::TestExposeParsing::test_ignores_a_commented_expose",
       "tests/unit/test_hf_space_frontmatter.py::TestExposeParsing::test_reads_the_declared_port",
       "tests/unit/test_hf_space_frontmatter.py::TestExposeParsing::test_returns_none_when_absent",
