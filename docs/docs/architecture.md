@@ -26,7 +26,7 @@ flowchart LR
   see the [CLI reference](reference.md) and the
   [support index](https://github.com/praneshrajan15/dataforge/blob/main/docs/operator/support.json)
   for qualification status and caller contracts.
-- **Detectors**: pandas-based scanners covering twelve issue families (only
+- **Detectors**: table scanners covering twelve issue families (only
   `fd_violation` and `missing_value` may auto-apply, and only from a declared
   functional dependency). Detectors emit typed issues and never mutate data.
   See [detectors](detectors.md).
@@ -35,8 +35,9 @@ flowchart LR
   default write path.
 - **Safety**: constitution-backed policy checks that deny unsafe edits,
   row deletion, conflicting batch writes, and unconfirmed sensitive changes.
-- **Verification**: Z3-backed SMT checks that reject fixes which violate schema
-  constraints or cannot be proven safe.
+- **Verification**: differential SMT (`SMTVerifier`) plus Direct
+  (`DirectVerifier`) checks, fail-closed. A fix auto-applies only when both
+  accept. UNKNOWN does not become ACCEPT.
 - **Transactions**: append-only hash-chained JSONL journals, immutable source
   snapshots, post-state hash guards, local audit verification, and
   byte-for-byte revert.

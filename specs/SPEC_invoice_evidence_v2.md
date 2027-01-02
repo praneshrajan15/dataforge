@@ -33,7 +33,6 @@ Duplicate JSON keys are invalid.
   "held_output": null,
   "budget": 0,
   "supplemental_pages": [],
-  "replies_dir": null,
   "currency": "USD"
 }
 ```

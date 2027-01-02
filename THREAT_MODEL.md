@@ -1,24 +1,38 @@
 # DataForge Threat Model
 
 Status: active for 0.1.x (core 0.1.6)
-Last updated: 2026-12-27
+Last updated: 2027-01-02
 
 ## Scope
 
-This threat model covers the 0.1 DataForge release surfaces:
+Qualification status for each command and caller is
+[docs/operator/support.json](docs/operator/support.json). The generated
+[CLI reference](docs/docs/reference.md) restates that matrix. This threat
+model covers the 0.1 DataForge release surfaces:
 
-- CLI commands for CSV and DuckDB profiling, repair, audit, revert, watch, and
-  benchmark workflows.
+- Qualified CSV repair and recovery: `repair`, `verify-apply`, `audit`, and
+  `revert`.
+- Qualified exact approved batches: `approve-batch`, `apply-batch`,
+  `undo-batch`, and `batch-status`, including DuckDB approved-batch apply
+  through `dataforge-dbt`.
+- Qualified demo journeys: `watch`, `quickstart`, and `bench`.
+- Experimental inspection and flagship tracks named in the support matrix:
+  `profile`, `schema`, `constraints`, `attest`, `reconcile-csv`,
+  `verify-invoice-report`, `evidence`, `investigate`, and `report`.
 - Public repair receipts emitted by the CLI, playground API, and MCP server.
 - Hosted playground API and static frontend, which are stateless and dry-run
   only.
-- Local MCP server, including disabled-by-default apply mode.
+- Local MCP: the qualified approved-batch stdio server, plus the general
+  server whose apply mode stays disabled unless explicitly enabled.
 - Optional LLM fallback, SFT/GRPO training scripts, and model-demo artifacts.
 - Release and supply-chain workflows for `dataforge_07` and `dataforge_07_mcp`.
 
-Out of scope for 0.1: credentialed Snowflake, BigQuery, or Databricks mutation;
-Airbyte; autonomous hosted repair; production model-quality claims; multi-user
-accounts; and persistent playground storage.
+Deferred surfaces (`calibrate`, `measure-on-my-table`, `release`,
+detector-driven DuckDB repair, warehouse URIs, and general MCP write tools)
+are not qualified operating paths. Out of scope for 0.1: credentialed
+Snowflake, BigQuery, or Databricks mutation; Airbyte; autonomous hosted
+repair; production model-quality claims; multi-user accounts; and persistent
+playground storage.
 
 ## Assets
 
@@ -35,7 +49,7 @@ accounts; and persistent playground storage.
 ## Trust Boundaries
 
 - CLI process to local filesystem.
-- Repair proposal to `SafetyFilter` to `SMTVerifier` to transaction journal.
+- Repair proposal to `SafetyFilter` to differential SMT plus Direct verification to transaction journal.
 - Playground browser to hosted FastAPI backend.
 - Hosted API temp directory to discarded request-local state.
 - MCP client to local `dataforge-mcp` process and configured allowed roots.
@@ -52,13 +66,17 @@ unsupported warehouse rollback, and unverifiable repairs.
 
 Controls:
 
-- Applied CSV and DuckDB repairs must pass detector proposal, `SafetyFilter`,
-  `SMTVerifier`, patch-plan hashing, transaction snapshot creation, and
-  post-state hash checks.
+- Applied CSV `repair` and `verify-apply` writes must pass detector or
+  supplied proposal, `SafetyFilter`, differential SMT plus Direct
+  verification (fail-closed), transaction snapshot creation, and post-state
+  hash checks.
+- Exact approved batches require a private reviewed digest, old-value
+  checks, and `undo-batch` against a matching post-state. They do not use
+  the detector pipeline.
 - Revert refuses when the current file does not match the recorded post-state
-  hash.
-- Cloud warehouse mutation remains dry-run-only until credentialed apply,
-  audit, and rollback conformance suites pass.
+  hash. Interrupted writes stay held until reconciled.
+- Detector-driven DuckDB repair and cloud warehouse mutation remain
+  unqualified. Qualified DuckDB mutation is the approved-batch path only.
 - The hosted playground never applies repairs.
 
 Release gates:
@@ -78,8 +96,11 @@ Controls:
 - The default repair path is deterministic and does not call an LLM.
 - Optional LLM fallback is explicit and is not part of hosted mutation.
 - MCP paths must resolve under allowed roots.
-- MCP apply mode is disabled unless `--enable-apply` or
-  `DATAFORGE_MCP_ENABLE_APPLY=1` is set.
+- The qualified MCP write path is `dataforge_apply_approved_batch` on a
+  stdio server started with a private `--approval-root`.
+- General MCP apply mode is disabled unless `--enable-apply` or
+  `DATAFORGE_MCP_ENABLE_APPLY=1` is set, and that general write surface
+  remains deferred in the support matrix.
 - Tool outputs are structured Pydantic models, not shell commands.
 
 Release gates:
