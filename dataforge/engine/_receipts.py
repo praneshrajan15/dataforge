@@ -19,20 +19,31 @@ if TYPE_CHECKING:
     )
     from dataforge.repairers.base import ProposedFix, RepairAttempt
     from dataforge.safety import SafetyResult
+    from dataforge.table import TableLike
 
 
-def _candidate_repairs(attempt_groups: list[list[RepairAttempt]]) -> list[CandidateRepair]:
+def _candidate_repairs(
+    attempt_groups: list[list[RepairAttempt]],
+    *,
+    df: TableLike | None = None,
+    key_columns: tuple[str, ...] = (),
+) -> list[CandidateRepair]:
     """Build public candidate payloads for every emitted repair proposal."""
-    from dataforge.engine.repair import CandidateFix, CandidateRepair
+    from dataforge.engine.repair import CandidateFix, CandidateRepair, _bind_proposed_record_key
 
     candidates: list[CandidateRepair] = []
     for attempts in attempt_groups:
         for attempt in attempts:
             if attempt.fix is None:
                 continue
+            proposed = attempt.fix
+            if df is not None and key_columns:
+                stamped = _bind_proposed_record_key(proposed, df, key_columns)
+                if stamped is not None:
+                    proposed = stamped
             candidates.append(
                 CandidateRepair(
-                    **CandidateFix.from_proposed(attempt.fix).model_dump(),
+                    **CandidateFix.from_proposed(proposed).model_dump(),
                     verifier_reason=attempt.reason,
                 )
             )
@@ -203,6 +214,7 @@ def _patch_plan_sha256(source_sha256: str, fixes: list[ProposedFix]) -> str | No
                 "operation": fix.fix.operation,
                 "detector_id": fix.fix.detector_id,
                 "provenance": fix.provenance,
+                "record_key": dict(fix.fix.record_key),
             }
             for fix in fixes
         ],

@@ -44,6 +44,12 @@ from dataforge.domain.vocabulary import (
 )
 from dataforge.fd_index import DeterminantGroupIndex
 from dataforge.observability import repair_stage_span
+from dataforge.record_identity import (
+    declared_business_key_columns,
+    record_key_for_row,
+    record_key_matches_row,
+    where_covers_declared_key,
+)
 from dataforge.repair_contract import CONTRACT_VERSION
 from dataforge.repairers import build_repairers
 from dataforge.repairers.base import ProposedFix, RepairAttempt, RetryContext
@@ -201,6 +207,7 @@ class CandidateFix(BaseModel):
     new_value: str
     detector_id: str = Field(min_length=1)
     operation: Literal["update", "delete_row"] = "update"
+    record_key: dict[str, str] = Field(default_factory=dict)
     reason: str = Field(min_length=1)
     confidence: float = Field(ge=0.0, le=1.0)
     provenance: str = Field(min_length=1)
@@ -218,6 +225,7 @@ class CandidateFix(BaseModel):
             new_value=fix.new_value,
             detector_id=fix.detector_id,
             operation=fix.operation,
+            record_key=dict(fix.record_key),
             reason=proposed_fix.reason,
             confidence=proposed_fix.confidence,
             provenance=proposed_fix.provenance,
@@ -581,6 +589,11 @@ def _csv_bytes_after_fixes(
             raise ValueError(
                 f"Refusing to apply stale fix for row {fix.row}, column '{fix.column}': "
                 f"expected '{fix.old_value}', found '{current_value}'."
+            )
+        if fix.record_key and not record_key_matches_row(df, fix.row, fix.record_key):
+            raise ValueError(
+                f"Refusing to apply fix for row {fix.row}, column '{fix.column}': "
+                "the declared business key at that row no longer matches the recorded record."
             )
         set_cell_value(df, fix.row, fix.column, fix.new_value)
 
@@ -2277,6 +2290,11 @@ def run_repair_pipeline(
     batch_held: list[ProposedFix] = []
     batch_held_reason: ReviewReason = "safety_escalation"
 
+    key_columns = declared_business_key_columns(declared_repair_schema)
+    accepted_fixes = _bind_proposed_record_keys(accepted_fixes, df, key_columns)
+    calibration_suggestions = _bind_proposed_record_keys(calibration_suggestions, df, key_columns)
+    plausibility_suggestions = _bind_proposed_record_keys(plausibility_suggestions, df, key_columns)
+
     if not batch_disposition.allowed:
         batch_held = list(batch_disposition.held)
         batch_held_reason = batch_disposition.held_reason or "safety_escalation"
@@ -2311,7 +2329,7 @@ def run_repair_pipeline(
         attempt_groups,
         covered_columns=covered_columns,
     )
-    candidate_repairs = _candidate_repairs(attempt_groups)
+    candidate_repairs = _candidate_repairs(attempt_groups, df=df, key_columns=key_columns)
     suggestion_candidates = (
         _suggestion_candidates(
             calibration_suggestions,
@@ -2503,6 +2521,8 @@ class ExternalFix(Instruction):
     ``where`` is an optional key-selector mapping (for example ``{"id": "101"}``).
     When supplied, DataForge resolves the selector against the table and rejects
     the edit as ``invalid_target`` unless it matches **exactly one** row.
+    When the operator declares ``primary_key_columns``, ``where`` must name those
+    columns so a reordered file cannot silently retarget the edit.
     """
 
     row: int = Field(default=0, ge=0)
@@ -2526,8 +2546,15 @@ def _resolve_external_fix_row(
     df: TableLike,
     columns: set[str],
     total_rows: int,
+    key_columns: tuple[str, ...] = (),
 ) -> tuple[ExternalFix, bool]:
-    """Resolve an optional ``where`` key selector to an exact row index."""
+    """Resolve an optional ``where`` key selector to an exact row index.
+
+    When the operator declared a business key, the selector must name those
+    columns. Row index remains the physical address after resolution.
+    """
+    if key_columns and not where_covers_declared_key(external.where, key_columns):
+        return external, False
     if external.where is None:
         return external, True
     if not external.where or not set(external.where).issubset(columns):
@@ -2543,6 +2570,38 @@ def _resolve_external_fix_row(
     if "row" in external.model_fields_set and external.row != matched_row:
         return external, False
     return external.model_copy(update={"row": matched_row}), True
+
+
+def _bind_proposed_record_key(
+    proposed: ProposedFix,
+    df: TableLike,
+    key_columns: tuple[str, ...],
+) -> ProposedFix | None:
+    """Record declared key values on a proposal, or ``None`` if they cannot bind."""
+    if not key_columns:
+        return proposed
+    recorded = record_key_for_row(df, proposed.fix.row, key_columns)
+    if recorded is None:
+        return None
+    return proposed.model_copy(
+        update={"fix": proposed.fix.model_copy(update={"record_key": recorded})}
+    )
+
+
+def _bind_proposed_record_keys(
+    fixes: list[ProposedFix],
+    df: TableLike,
+    key_columns: tuple[str, ...],
+) -> list[ProposedFix]:
+    """Bind declared keys onto proposals that can be named; drop the rest."""
+    if not key_columns:
+        return fixes
+    bound: list[ProposedFix] = []
+    for proposed in fixes:
+        stamped = _bind_proposed_record_key(proposed, df, key_columns)
+        if stamped is not None:
+            bound.append(stamped)
+    return bound
 
 
 class VerifyAndApplyRequest(Instruction):
@@ -2667,6 +2726,7 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
     working_df = copy_table(df)
     columns = set(column_names(df))
     total_rows = row_count(df)
+    key_columns = declared_business_key_columns(declared_repair_schema)
     authoritative_schema_present = effective_schema is not None
     # C4, same rule as `run_repair_pipeline`. This path matters MORE here, not less: an
     # `external` fix is untrusted provenance, so its strength depends entirely on whether its
@@ -2702,7 +2762,9 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
     noop_count = 0
 
     for raw_external in request.fixes:
-        external, selector_ok = _resolve_external_fix_row(raw_external, df, columns, total_rows)
+        external, selector_ok = _resolve_external_fix_row(
+            raw_external, df, columns, total_rows, key_columns
+        )
         if not selector_ok:
             invalid_target.append(
                 _external_proposed(
@@ -2740,6 +2802,11 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
             df=df,
             gazetteer=request.gazetteer,
         )
+        stamped = _bind_proposed_record_key(candidate, df, key_columns)
+        if stamped is None:
+            invalid_target.append(candidate)
+            continue
+        candidate = stamped
         preferred = safety_filter.choose_preferred([candidate], effective_schema, safety_context)
         safety_result = safety_filter.evaluate(preferred, effective_schema, safety_context)
         if safety_result.verdict == SafetyVerdict.DENY:

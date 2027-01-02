@@ -555,7 +555,8 @@
   "dataforge/engine/repair.py": {
     "direct_tests": [
       "tests/unit/test_engine_repair.py",
-      "tests/unit/test_cli_repair.py"
+      "tests/unit/test_cli_repair.py",
+      "tests/unit/test_record_identity.py"
     ],
     "integration_tests": [
       "tests/integration/test_playground_smoke.py",
@@ -1113,9 +1114,15 @@
       "tests/regression/test_env.py"
     ]
   },
+  "dataforge/record_identity.py": {
+    "direct_tests": [
+      "tests/unit/test_record_identity.py"
+    ]
+  },
   "dataforge/transactions/txn.py": {
     "direct_tests": [
-      "tests/unit/test_transactions.py"
+      "tests/unit/test_transactions.py",
+      "tests/unit/test_record_identity.py"
     ],
     "property_tests": [
       "tests/property/test_revert_is_bytes_identical.py"

@@ -124,7 +124,7 @@ def _load_fixes(fixes_path: str) -> list[ExternalFix]:
         payload = payload["fixes"]
     if not isinstance(payload, list):
         raise typer.BadParameter(
-            "--fixes must be a JSON array of {row, column, new_value, expected_old_value?} objects."
+            "--fixes must be a JSON array of {row|where, column, new_value, expected_old_value?} objects."
         )
     fixes: list[ExternalFix] = []
     for index, spec in enumerate(payload):
@@ -149,7 +149,9 @@ def verify_apply(
         typer.Option(
             "--fixes",
             help="Path to a JSON file (or '-' for stdin) with an array of "
-            "{row, column, new_value, expected_old_value?} fixes.",
+            "{row or where, column, new_value, expected_old_value?} fixes. "
+            "When --schema declares primary_key_columns, each fix must name those "
+            "columns in where.",
         ),
     ],
     schema: Annotated[

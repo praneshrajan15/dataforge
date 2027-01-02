@@ -39,12 +39,21 @@ For a numeric score, save this proposal in `fixes.json` against a reviewed CSV.
 [{"row":0,"column":"score","expected_old_value":"10","new_value":"15"}]
 ```
 
+When the schema declares `primary_key_columns`, name the record with those
+columns instead of a bare row:
+
+```json
+[{"where":{"id":"001"},"column":"score","expected_old_value":"10","new_value":"15"}]
+```
+
 ```bash
 dataforge verify-apply data.csv --fixes fixes.json --schema schema.json --dry-run --json
 ```
 
 For MCP use `dataforge_verify_and_apply(path, fixes, mode="dry_run", schema_path=...)`.
 Recheck row identity and edition; an old-value match can select the wrong record.
+If the operator declared `primary_key_columns`, require `where` to name those
+columns. Row index remains the physical address after the key resolves.
 Verify the rule constrains the target column. Keep the old-value check.
 
 Read the receipt even on exit 1. A dry run writes no edits. Older MCP servers can
