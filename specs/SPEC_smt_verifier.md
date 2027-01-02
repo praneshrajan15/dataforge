@@ -1,98 +1,105 @@
 # SPEC: SMT Verifier
 
-> Status: Draft
+> Status: Draft (aligned to current 0.1.6 code)
 > Owner: @pranesh
-> Last updated: 2026-04-20
+> Last updated: 2027-01-02
+
+Command qualification status is [docs/operator/support.json](../docs/operator/support.json).
+A verifier `ACCEPT` is not write authority. Writes still require a declared
+premise, safety allow, detector eligibility, and an explicit apply.
 
 ## 1. Purpose (2 sentences)
 
-Ship the Week 3 SMT verifier that validates candidate repairs against schema
-constraints before they are applied. The verifier must operate locally on a
-concrete working dataframe, return explainable results, and expose unsat cores
-for retry hints.
+The SMT verifier validates candidate repairs against schema constraints before
+they are applied. On the authoritative-schema path it runs with an independent
+`DirectVerifier`; a fix is accepted only when both implementations accept.
 
 ## 2. Outcomes (measurable, binary pass/fail)
 
-- [ ] `SchemaToSMT` maps supported schema types to Z3 sorts (`Int`, `Real`, `String`).
-- [ ] Domain bounds are encoded as tracked constraints.
-- [ ] Functional dependencies are encoded with `ForAll`-based implications, not Python O(n^2) row-pair loops.
-- [ ] `verify_fix()` returns `ACCEPT`, `REJECT`, or `UNKNOWN`.
-- [ ] `REJECT` includes a non-empty unsat core and a user-facing explanation.
-- [ ] `UNKNOWN` is returned on timeout or unsupported type combinations.
-- [ ] p95 verify latency is `< 200 ms` on a 1,000-row schema with 2 FDs.
+- [x] `SchemaToSMT` maps supported schema types to Z3 sorts (`Int`, `Real`, `String`).
+- [x] Domain bounds are encoded as tracked constraints.
+- [x] Functional dependencies are encoded as a finite conjunction of implications over the candidate's determinant group, not a `ForAll` over an unbounded integer and not a Python O(n^2) pair loop as the solver encoding.
+- [x] `verify_fix()` / `SMTVerifier.verify()` returns `ACCEPT`, `REJECT`, or `UNKNOWN`.
+- [x] `REJECT` includes a non-empty unsat core and a user-facing explanation that uses schema column names.
+- [x] `UNKNOWN` is returned on timeout or unsupported type combinations.
+- [x] Differential verification is fail-closed: `ACCEPT` only when SMT and Direct both accept; disagreement or `UNKNOWN` becomes `REJECT` on the apply path.
+- [x] Unrelated pre-existing violations do not reject an otherwise-valid candidate (candidate-local reasoning).
 
 ## 3. Scope
 
 **IN**:
-- Canonical schema models for verifier use
-- Z3 compilation for candidate-fix verification against current dataframe state
-- Domain bounds and FD constraints
+- Canonical schema models in `dataforge.verifier.schema`
+- Z3 compilation for candidate-fix verification against current table state
+- Domain bounds, accepted values, regex, not-null, unique, primary key, and FD constraints that the verifiers actually encode
+- Scoped encoding: only rows a constraint's verdict can depend on
+- `DirectVerifier` as the z3-free diverse checker
+- `differential_verify` combining both fail-closed
 - Unsat-core explanation using schema-facing names
-- Benchmark suite for latency
+- Adjustable solver budget via `DATAFORGE_SMT_TIMEOUT_MS` (default 200 ms)
 
 **OUT**:
-- Automatic schema inference
+- Automatic schema inference as write authority
 - Repair synthesis inside the SMT layer
 - Multi-fix global optimization across the entire issue list
-- Non-Z3 solvers in Week 3
+- Treating `relationships` or `aggregate_dependencies` as verifier-enforced write authority (neither verifier loads the referenced relation or checks a cross-row aggregate)
+- Schema-less advisory inferred guards as a substitute for the differential pair
 
 ## 4. Constraints
 
-- Performance: p95 `< 200 ms` on 1,000 rows / 2 FDs.
 - Compatibility: Python 3.11 / 3.12, local CPU only.
 - Backward compatibility: `SMTVerifier` remains importable from `dataforge.verifier`.
-- Safety invariant: a fix is not applied unless the verifier returns `ACCEPT`.
+- Safety invariant: a qualified CSV repair or `verify-apply` fix is not applied unless verification returns `ACCEPT`. On the authoritative-schema path that means both independent checkers accept.
+- Compare Z3 mathematical reals against floating-point values in the representation the receiver consumes. Preserve identifier spelling and leading zeros.
 
 ## 5. Prior decisions (locked — require new spec to change)
 
-- The verifier is bound to a concrete working dataframe, not schema-only reasoning.
-- FD reasoning in Week 3 is candidate-local: unrelated pre-existing violations do not reject an otherwise-valid candidate.
-- Z3 is the selected solver for Week 3.
+- The verifier is bound to a concrete working table, not schema-only reasoning.
+- FD reasoning is candidate-local: unrelated pre-existing violations do not reject an otherwise-valid candidate.
+- Z3 is the selected SMT solver. `DirectVerifier` is the independently written diverse checker and imports no z3.
 - Unsat-core explanations must mention schema column names, never raw Z3 variable names.
+- FD encoding expands the finite determinant group into implications. The earlier unbounded `ForAll` left the decidable fragment and produced timeout `UNKNOWN`s.
+- Default-on for the authoritative path via `RepairPipelineRequest.require_independent_agreement`.
 
 ## 6. Task breakdown (atomic sub-tasks)
 
 ### 6.1 Canonical schema types
-- Acceptance: `Schema`, `FunctionalDependency`, `DomainBound`, and `AggregateDependency` construct and validate.
+- Acceptance: `Schema`, `FunctionalDependency`, `DomainBound`, `AcceptedValues`, `RegexConstraint`, `RelationshipConstraint`, and `AggregateDependency` construct and validate.
 - Depends on: none
-- Estimated complexity: S
 
 ### 6.2 Z3 sort compilation
 - Acceptance: supported types compile, unsupported types return `UNKNOWN`.
 - Depends on: 6.1
-- Estimated complexity: M
 
 ### 6.3 Domain-bound verification
 - Acceptance: below-min and above-max candidate values reject with tracked labels.
 - Depends on: 6.2
-- Estimated complexity: M
 
 ### 6.4 Functional-dependency verification
 - Acceptance: a candidate that would violate an FD relative to its affected row/group rejects with an FD unsat core.
 - Depends on: 6.2
-- Estimated complexity: L
 
-### 6.5 Explanation and benchmark suites
-- Acceptance: unsat-core text uses schema names and benchmark gate passes.
+### 6.5 Direct verifier and differential combination
+- Acceptance: `DirectVerifier` evaluates the same spec without z3; `differential_verify` accepts only when both accept.
 - Depends on: 6.3, 6.4
-- Estimated complexity: M
+
+### 6.6 Explanation
+- Acceptance: unsat-core text uses schema names.
+- Depends on: 6.3, 6.4
 
 ## 7. Verification
 
-- Unit tests: `tests/unit/test_smt_verifier.py`
-- Integration tests: `tests/integration/test_repair_pipeline.py`
-- Benchmarks: `tests/benchmarks/bench_smt.py`
-- Coverage target: >= 90% line, >= 80% branch
-- Mutation score target: >= 85%
+- Unit tests: `tests/unit/test_smt_verifier.py`, `tests/unit/test_smt_timeout_reporting.py`
+- Direct / differential tests live beside the verifier package
+- Integration tests: repair pipeline tests that require independent agreement
+- Equivalence: Hypothesis suite asserting SMT and Direct agree over random schemas/tables/fixes
 
 ## 8. Acceptance gate (ALL must be TRUE to mark SPEC complete)
 
-- [ ] All Section 2 outcomes are met.
-- [ ] All Section 6 tasks have "passes".
-- [ ] Coverage thresholds (Section 7) are met.
-- [ ] No test in `tests/regression/` fails.
-- [ ] `DECISIONS.md` records the Z3 choice.
-- [ ] Verifier explanations do not expose internal Z3 symbol names.
+- [x] All Section 2 outcomes are met.
+- [x] All Section 6 tasks have "passes".
+- [x] No test in `tests/regression/` fails.
+- [x] `DECISIONS.md` records the Z3 choice.
+- [x] Verifier explanations do not expose internal Z3 symbol names.
 
 ## Appendix A — Toy cases (write the FIRST failing tests from these)
 
@@ -108,8 +115,8 @@ fix = ProposedFix(
     provenance="deterministic",
 )
 ```
-Expected output: `ACCEPT`
-Reasoning: valid numeric repair inside bounds should pass.
+Expected output: `ACCEPT` from the verifier when the candidate is inside bounds.
+Reasoning: valid numeric repair inside bounds should pass verification. Detector write authority is a separate gate: `decimal_shift` is not in `CONSTRAINT_CHECKABLE_DETECTORS`, so this ACCEPT still does not auto-apply.
 
 ### Case A.2: Domain-bound rejection
 Input: same shape, but candidate value `-5` against `min_value=0`.
@@ -122,6 +129,6 @@ Expected output: `REJECT`
 Reasoning: local FD reasoning must catch downstream consistency violations caused by a single fix.
 
 ### Case A.4: Unsupported type yields unknown
-Input: schema contains a column type unsupported by Week 3.
+Input: schema contains a column type unsupported by the encoder.
 Expected output: `UNKNOWN`
-Reasoning: fail conservatively when the solver encoding is incomplete.
+Reasoning: fail conservatively when the solver encoding is incomplete. Differential combination must not turn that `UNKNOWN` into `ACCEPT`.

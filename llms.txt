@@ -8,7 +8,7 @@ Check the installed command or server mode before acting. Determine the intended
 
 - [README](README.md): Installation, CLI commands, benchmark summary, and quickstart entry points.
 - [Product constitution](PRODUCT.md) defines the mission and the evidence required for product decisions.
-- [System Architecture](ARCHITECTURE.md): End-to-end verification pipeline, N-version solvers, safety filter, and transaction journal.
+- [System Architecture](ARCHITECTURE.md): End-to-end verification pipeline, N-version solvers, safety filter, and transaction journal. Command qualification status lives in the support matrix and generated CLI reference, not in this narrative.
 - [Azure deployment](playground/web/DEPLOY.md) gives the only hosting and rollback procedure for DataForge services.
 - [Operator Guide](docs/operator/README.md): Offline installation, qualification runs, dispatch workflows, and recovery operations.
 - [Support Matrix](docs/operator/support.json): Authoritative qualification status, callers, protected state, readers, and recovery rules.

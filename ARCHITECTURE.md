@@ -1,6 +1,12 @@
 # DataForge Architecture
 
-Last updated 17 December 2026.
+Last updated 2 January 2027.
+
+Command qualification status lives in
+[docs/operator/support.json](docs/operator/support.json). The generated
+[CLI reference](docs/docs/reference.md) is derived from that matrix and from
+`dataforge/cli/__init__.py`. This document describes the pipeline; it is not
+the command catalog.
 
 DataForge's sole goal is to advance the frontier of autonomous tabular data repair.
 
@@ -43,15 +49,27 @@ flowchart LR
 
 ## Runtime Layers
 
-- **CLI and terminal UI**: Typer commands in `dataforge/cli/` with Rich output.
-  Public commands are `profile`, `repair`, `revert`, `audit`, `bench`, `watch`,
-  and `release`.
+- **CLI and terminal UI**: Typer commands in `dataforge/cli/` with Rich output
+  and a Textual constraint-review TUI. The registry in
+  `dataforge/cli/__init__.py` is the implementation list. Qualification
+  status, callers, protected state, readers, and recovery are
+  [docs/operator/support.json](docs/operator/support.json); the generated
+  [CLI reference](docs/docs/reference.md) restates that matrix. Qualified
+  CSV repair and recovery commands are `repair`, `verify-apply`, `audit`,
+  and `revert`. Qualified exact-batch commands are `approve-batch`,
+  `apply-batch`, `undo-batch`, and `batch-status`. Demo journeys `watch`,
+  `quickstart`, and `bench` are qualified separately. Inspection,
+  experimental, and deferred commands remain in the generated reference;
+  `release` is deferred and is not a public write surface.
 - **Schema inference**: `dataforge.schema_inference` emits reviewable
   `SchemaInferenceResult` artifacts for profile and benchmark use. Inferred
   constraints must be written as `constraint_review_v1` artifacts and marked
   accepted before repair or verifier use. Pending and rejected candidates never
   affect repair behavior.
-- **Detectors**: pandas-based scanners organized as an additive ensemble. Tier 0
+- **Detectors**: table scanners over `dataforge.table.TableLike` (CLI CSV
+  reads use string-preserving `Table`; pandas `DataFrame` remains accepted)
+  organized as an additive ensemble. Twelve issue families ship; see
+  [docs/docs/detectors.md](docs/docs/detectors.md). Tier 0
   (`type_mismatch`, `decimal_shift`, `fd_violation`) own their cells in the queue. Tier 1
   (`missing_value`, `format_violation`, `categorical_normalization`, `outlier`,
   `duplicate_row`) are strictly additive - they only claim cells no tier-0 detector
@@ -182,22 +200,27 @@ sequenceDiagram
     participant Agent
     participant Repairer
     participant Safety
-    participant SMT
+    participant Verify
     participant Journal
     participant Disk
 
     Agent->>Repairer: request proposed fix
     Repairer->>Safety: ProposedFix
-    Safety->>SMT: accepted safety candidate
-    SMT->>Journal: accepted verification result
+    Safety->>Verify: accepted safety candidate
+    Verify->>Journal: accepted verification result
     Journal->>Disk: write only after snapshot and journal
     Disk-->>Agent: applied transaction id
 ```
 
 Dry-run paths may stop before mutation, but they should exercise the same
-proposal, safety, and verification logic where feasible. The CLI, MCP server,
-playground API, verified agent, and OpenEnv environment must preserve this
-invariant.
+proposal, safety, and verification logic where feasible. Qualified CSV
+`repair` and `verify-apply` follow this order. Exact approved batches bind
+target, reviewed edits, current state, operator digest, and `undo-batch`
+recovery; they are a distinct writer, not a detector pipeline. Invoice,
+dispatch evidence, and report writes are experimental tracks with their own
+contracts in [docs/operator/support.json](docs/operator/support.json). The
+CLI, MCP server, playground API, verified agent, and OpenEnv environment
+must preserve the invariant on the surfaces they actually operate.
 
 ## Data And Control Flow
 
@@ -229,9 +252,11 @@ the pipeline, but they should not create parallel write semantics.
 `dataforge.stores` contains the v1 table-store boundary:
 
 - `CSVStore` wraps the existing release-gated CSV transaction engine.
-- `DuckDBStore` is the local warehouse conformance adapter and supports
-  patch-plan dry-run, apply, audit, and rollback when stable row identity
-  columns are configured.
+- Qualified DuckDB writes use the approved-batch path (`dataforge-dbt`
+  `apply-batch` / `undo-batch`), not detector-driven DuckDB repair.
+- `DuckDBStore` remains a local warehouse conformance adapter. Detector-driven
+  DuckDB apply, warehouse URIs, and general MCP repair tools are deferred in
+  [docs/operator/support.json](docs/operator/support.json).
 - Snowflake, BigQuery, and Databricks adapters emit non-mutating patch plans and
   refuse apply until credentialed conformance tests prove reversible semantics.
 
@@ -242,16 +267,18 @@ preflight probes, rollback SQL, and deterministic verification evidence.
 
 Core runtime dependencies in `pyproject.toml`:
 
-- `pandas` and `pyarrow` for tabular data handling.
+- `pandas` and `numpy` for tabular data handling.
 - `pydantic` for typed issues, fixes, schemas, environment observations, and
   release evidence.
-- `typer` and `rich` for CLI UX.
+- `typer`, `click`, `rich`, and `textual` for CLI and constraint-review UX.
 - `pyyaml` for schema and constitution loading.
 - `z3-solver` for SMT verification.
-- `networkx`, `causal-learn`, `hyppo`, and `scipy` for causal discovery and
-  statistical tests.
-- `httpx`, `tenacity`, and `python-dotenv` for optional provider clients.
-- `sqlglot` and `duckdb` for read-only SQL parsing and execution.
+- `httpx` and `python-dotenv` for optional provider clients.
+
+`pyarrow`, `tenacity`, `networkx`, `causal-learn`, `hyppo`, `scipy`,
+`sqlglot`, `duckdb`, `cryptography`, `psycopg`, and `openpyxl` belong to
+optional extras (`bench`, `causal`, `standing`, `reports`, `openenv`), not
+the base install.
 
 ### A dependency deliberately NOT taken: `afd-measures`
 
@@ -280,10 +307,14 @@ than the reference output.
 Optional extras and scoped dependencies:
 
 - `dev`: pytest, ruff, mypy, Hypothesis, benchmark, and Hub tooling.
+- `bench`: provider clients plus `pyarrow` for benchmark/data-loading paths.
+- `causal`: `networkx`, `causal-learn`, `hyppo`, and `scipy`.
+- `standing` and `reports`: signed reporting and PostgreSQL/OOXML extras.
 - `train`: pinned Kaggle SFT/GRPO stack.
 - `eval`: plotting libraries for evaluation summaries.
 - `playground`: FastAPI, Uvicorn, multipart upload, and rate limiting.
-- `openenv`: OpenEnv protocol dependency.
+- `providers`: `tenacity` with the existing HTTP client extras.
+- `openenv`: OpenEnv protocol dependency plus `duckdb` and `sqlglot`.
 - `dataforge-mcp/`: source directory for the separate
   `dataforge_07_mcp` PyPI distribution with MCP dependencies.
 - `playground-model/`: Gradio and model-demo dependencies only.

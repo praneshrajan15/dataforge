@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased (draft 0.2.0 notes from 2026-07-15)
+## Unreleased
+
+- Align living architecture, threat model, and stale detector, safety, SMT,
+  and transaction specs with `docs/operator/support.json` and the current
+  CLI registry. Generated reference and the support matrix remain the source
+  of command status.
+
+## Unreleased (superseded numbering)
 
 ### Features
 
