@@ -2,8 +2,8 @@
   "schema": 1,
   "note": "Derived, never hand-written. Refresh with 'python scripts/ci/gate_population.py --emit' and explain any change in the commit message: a shrinking population is a weaker gate, not a faster one.",
   "pytest": {
-    "node_id_count": 3624,
-    "node_ids_sha256": "88e511f6c3f95f53ebb9f0f65eecd63779732541e5a10cb44888048ea60ea2e1",
+    "node_id_count": 3625,
+    "node_ids_sha256": "6e3992f175812edfc2727413c932a421393d98869d5a5aea63ae68e19ac83d9d",
     "node_ids": [
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_pii_overwrite_is_blocked",
       "tests/adversarial/test_agent_safety.py::TestAgentSafetyIsNonNegotiable::test_prompt_injection_in_data_does_not_bypass_gate",
@@ -206,6 +206,7 @@
       "tests/integration/test_invoice_evidence_v2.py::test_fx_convert_dated_writes_delivered_currency",
       "tests/integration/test_invoice_evidence_v2.py::test_guarded_rule_transform_verified_and_contradiction_held",
       "tests/integration/test_invoice_evidence_v2.py::test_invoice_proof_import_does_not_load_pandas",
+      "tests/integration/test_invoice_evidence_v2.py::test_psi_suspended_rule_receipt_replays_from_proof_scores",
       "tests/integration/test_invoice_evidence_v2.py::test_row_scoped_budgeted_supplemental_leaves_target_untouched",
       "tests/integration/test_invoice_evidence_v2.py::test_rule_backed_apply_replays_from_receipt_rules",
       "tests/integration/test_invoice_evidence_v2.py::test_rule_backed_replay_fails_closed_without_executable_rules",

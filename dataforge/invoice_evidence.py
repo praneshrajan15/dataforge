@@ -229,6 +229,9 @@ class InvoiceEvidenceProofData(BaseModel):
     abs_row_delta: str = "0"
     rule_applications: tuple[dict[str, str], ...] = ()
     active_rules: tuple[GuardedRule, ...] = ()
+    reference_scores: tuple[float, ...] = ()
+    live_scores: tuple[float, ...] = ()
+    psi_limit: float = 0.25
 
 
 class InvoiceEvidenceReceipt(BaseModel):
@@ -947,6 +950,9 @@ def reconcile_invoice_evidence(
                     abs_row_delta=str(abs_row_delta),
                     rule_applications=tuple(rule_apps_proof),
                     active_rules=policy.active_rules,
+                    reference_scores=policy.reference_scores,
+                    live_scores=policy.live_scores,
+                    psi_limit=policy.psi_limit,
                 )
                 if mode == "preview":
                     return InvoiceEvidenceReceipt(
@@ -1051,6 +1057,9 @@ def reconcile_invoice_evidence(
                 abs_row_delta=str(abs_row_delta),
                 rule_applications=tuple(rule_apps_proof),
                 active_rules=policy.active_rules,
+                reference_scores=policy.reference_scores,
+                live_scores=policy.live_scores,
+                psi_limit=policy.psi_limit,
             )
             if mode == "preview":
                 return InvoiceEvidenceReceipt(

@@ -169,6 +169,9 @@ def verify_invoice_evidence_proof(
             supplemental_payloads=supp_exports,
             budget=len(supp_specs),
             active_rules=replay_rules,
+            reference_scores=proof.reference_scores,
+            live_scores=proof.live_scores,
+            psi_limit=proof.psi_limit,
         )
     except csv.Error as exc:
         raise ValueError("The invoice evidence contains invalid CSV.") from exc

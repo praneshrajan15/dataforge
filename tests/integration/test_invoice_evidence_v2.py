@@ -341,6 +341,60 @@ def test_rule_backed_replay_fails_closed_without_executable_rules(tmp_path: Path
         )
 
 
+def test_psi_suspended_rule_receipt_replays_from_proof_scores(tmp_path: Path) -> None:
+    state = tmp_path / "operator"
+    state.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    target = work / "invoices.csv"
+    staged = work / "staged.csv"
+    held = work / "held.csv"
+    issuer = state / "issuer.csv"
+    before_bytes = (
+        b"invoice_id,currency,revision,amount,amount_basis\n"
+        b"INV-1,USD,1,12500,gross_total_usd_minor\n"
+        b"INV-2,USD,1,10.00,gross_total_usd_major\n"
+    )
+    target.write_bytes(before_bytes)
+    issuer_sha = _write_csv(
+        issuer,
+        "invoice_id,currency,revision,amount,issuer,edition,amount_basis\n"
+        "INV-1,USD,1,125.00,billing,2026-12-r1,gross_total_usd_major\n"
+        "INV-2,USD,1,10.00,billing,2026-12-r1,gross_total_usd_major\n",
+    )
+    policy = InvoiceEvidenceAuthorization(
+        authorization_id="psi-replay",
+        target=str(target.resolve()),
+        source=str(issuer.resolve()),
+        source_sha256=issuer_sha,
+        issuer="billing",
+        edition="2026-12-r1",
+        release_mode="row_scoped",
+        staged_output=str(staged.resolve()),
+        held_output=str(held.resolve()),
+        active_rules=(_minor_scale_rule(),),
+        reference_scores=tuple([0.95] * 40),
+        live_scores=tuple([0.1] * 40),
+    )
+    receipt = reconcile_invoice_evidence(policy, state_root=state, mode="apply")
+    assert receipt.status == "staged"
+    assert receipt.rule_suspensions[0].reason == "psi_drift"
+    assert receipt.proof is not None
+    assert receipt.proof.reference_scores == tuple([0.95] * 40)
+    assert receipt.proof.live_scores == tuple([0.1] * 40)
+
+    replayed = verify_invoice_evidence_proof(
+        receipt.model_dump_json().encode(),
+        before=before_bytes,
+        result=staged.read_bytes(),
+        held=held.read_bytes(),
+        issuer_export=issuer.read_bytes(),
+        expected_issuer_sha256=issuer_sha,
+    )
+    assert replayed.held_keys == (("INV-1", "USD", "1"),)
+    assert replayed.preserved_keys == (("INV-2", "USD", "1"),)
+
+
 def test_fx_convert_dated_writes_delivered_currency(tmp_path: Path) -> None:
     state = tmp_path / "operator"
     state.mkdir()

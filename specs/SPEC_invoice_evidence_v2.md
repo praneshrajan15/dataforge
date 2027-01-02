@@ -110,6 +110,8 @@ Every `ready`, `applied`, or `staged` v2 receipt embeds an
 - `cancelling_error_detected` and `net_delta` / `abs_row_delta` strings
 - Optional `rule_applications` binding `rule_id` and `calibration_digest`
 - Optional `active_rules` carrying the executable guarded rules the writer used
+- Optional `reference_scores`, `live_scores`, and `psi_limit` so replay can
+  reproduce PSI auto-suspension
 
 A receiver verifies the proof via `dataforge attest verify-invoice` (or
 `verify_invoice_evidence_proof`) using the original CSV, delivered CSV
