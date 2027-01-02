@@ -99,9 +99,13 @@ def record_pending_relation(
     journal: Path,
     *,
     relation: str,
+    row_identity_columns: tuple[str, ...] = (),
 ) -> bytes:
     """Persist a DuckDB relation intent before COMMIT. Callers own the target lock."""
     marker = lock_path_for(database).with_suffix(".pending")
+    journal_marker = _journal_relation_marker(journal, identity)
+    marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    journal_marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if database != database.resolve() or database.stat().st_nlink != 1 or not database.is_file():
         raise ValueError("Expected a single, resolved DuckDB database file.")
     if journal != journal.resolve():
@@ -119,12 +123,13 @@ def record_pending_relation(
         "target": database.name,
         "database": str(database),
         "relation": relation,
+        "row_identity_columns": list(row_identity_columns),
         "before": before,
         "intended": intended,
         "journal_sha256": sha256_file(journal),
         "head_sha256": head,
     }
-    for child in [journal.parent, marker.parent, marker.parent.parent]:
+    for child in [journal.parent, marker.parent, marker.parent.parent, journal_marker.parent]:
         fsync_parent_directory(child)
     intent = json.dumps(entry, sort_keys=True).encode()
     with open(marker, "xb", opener=private_file_opener) as out:
@@ -132,16 +137,34 @@ def record_pending_relation(
         out.flush()
         os.fsync(out.fileno())
     fsync_parent_directory(marker)
+    if journal_marker != marker:
+        with open(journal_marker, "xb", opener=private_file_opener) as out:
+            out.write(intent)
+            out.flush()
+            os.fsync(out.fileno())
+        fsync_parent_directory(journal_marker)
     return intent
 
 
-def clear_pending_relation(database: Path, intent: bytes) -> None:
+def _journal_relation_marker(journal: Path, identity: str) -> Path:
+    """Sidecar beside the journal so recovery can find a DuckDB intent after a torn log."""
+    return journal.parent.parent / "locks" / f"{identity}.relation.pending"
+
+
+def clear_pending_relation(database: Path, intent: bytes, journal: Path | None = None) -> None:
     """Drop the DuckDB pending marker only after independent readback and journal acknowledgement."""
     marker = lock_path_for(database).with_suffix(".pending")
     if marker.is_symlink() or marker.read_bytes() != intent:
         raise OSError("Target changed during acknowledgement. Reconcile the pending write.")
     marker.unlink()
     fsync_parent_directory(marker)
+    if journal is not None:
+        journal_marker = _journal_relation_marker(journal, json.loads(intent)["identity"])
+        if journal_marker != marker and journal_marker.exists():
+            if journal_marker.is_symlink() or journal_marker.read_bytes() != intent:
+                raise OSError("Target changed during acknowledgement. Reconcile the pending write.")
+            journal_marker.unlink()
+            fsync_parent_directory(journal_marker)
 
 
 def _observed_digest(digest: str | None, entry: dict[str, object]) -> str:
@@ -161,9 +184,13 @@ def _observe_duckdb_marker(
     if (
         not database.is_absolute()
         or database.resolve() != database
-        or lock_path_for(database).with_suffix(".pending") != marker
         or entry.get("kind") != "duckdb_relation"
         or entry.get("identity") != identity
+        or marker
+        not in {
+            lock_path_for(database).with_suffix(".pending"),
+            _journal_relation_marker(journal, identity),
+        }
     ):
         return {"state": "unknown"}
     digest: str | None
@@ -171,15 +198,24 @@ def _observe_duckdb_marker(
         digest = None
     else:
         from dataforge.stores.base import TableStoreError
-        from dataforge.stores.duckdb import load_duckdb_transaction
+        from dataforge.stores.duckdb import DuckDBStore
 
         try:
-            store, _ = load_duckdb_transaction(journal)
-            if store.database_path != database or store.relation != entry["relation"]:
-                return {"state": "unknown"}
+            import duckdb
+        except ImportError:
+            return {"state": "unknown"}
+        columns = entry.get("row_identity_columns", [])
+        if not isinstance(columns, list) or not all(isinstance(column, str) for column in columns):
+            return {"state": "unknown"}
+        try:
+            store = DuckDBStore(
+                database_path=database,
+                relation=str(entry["relation"]),
+                row_identity_columns=tuple(columns),
+            )
             with store._connect(read_only=True) as connection:
                 digest = store._post_state_sha256(store._relation_rows(connection))
-        except TableStoreError:
+        except (TableStoreError, duckdb.Error, OSError, KeyError, TypeError, ValueError):
             return {"state": "unknown"}
     return {
         "state": "unconfirmed",
@@ -243,7 +279,7 @@ def observe_pending(identity: str, journal: Path) -> dict[str, object]:
 
         transaction = load_transaction(journal)
     except (OSError, ValueError, TypeError, TransactionLogError):
-        return {"state": "no_pending_record"}
+        return {"state": "unknown"}
     if transaction.source_kind != "table_store" or transaction.backend != "duckdb":
         return {"state": "no_pending_record"}
     try:

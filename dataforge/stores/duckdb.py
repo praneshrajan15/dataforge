@@ -368,6 +368,7 @@ class DuckDBStore(TableStore):
                         post_sha256,
                         log_path,
                         relation=self.relation,
+                        row_identity_columns=self.row_identity_columns,
                     )
                     connection.execute("COMMIT")
                     committed = True
@@ -391,7 +392,7 @@ class DuckDBStore(TableStore):
                 or applied.post_sha256 != post_sha256
             ):
                 raise TableStoreError("Apply event unconfirmed. Reconcile before writing.")
-            clear_pending_relation(self.database_path, pending_intent)
+            clear_pending_relation(self.database_path, pending_intent, log_path)
 
         return StoreApplyReceipt(
             ok=True,
@@ -449,12 +450,14 @@ class DuckDBStore(TableStore):
                 connection.execute("BEGIN TRANSACTION")
 
                 current = self._post_state_sha256(self._relation_rows(connection))
-                if transaction.post_sha256 is not None and current != transaction.post_sha256:
-                    raise TableStoreError(
-                        "Refusing to revert because the relation no longer matches the "
-                        "recorded post-state hash. The table may have been modified after "
-                        "apply, so the recorded rollback statements no longer describe it."
-                    )
+                if transaction.post_sha256 is not None:
+                    current = self._post_state_sha256(self._relation_rows(connection))
+                    if current != transaction.post_sha256:
+                        raise TableStoreError(
+                            "Refusing to revert because the relation no longer matches the "
+                            "recorded post-state hash. The table may have been modified after "
+                            "apply, so the recorded rollback statements no longer describe it."
+                        )
 
                 for sql in reversed(plan.rollback_sql):
                     changed = self._execute_dml_rows_changed(connection, sql)
@@ -486,6 +489,7 @@ class DuckDBStore(TableStore):
                     restored_digest,
                     log_path,
                     relation=self.relation,
+                    row_identity_columns=self.row_identity_columns,
                 )
                 connection.execute("COMMIT")
                 committed = True
@@ -507,7 +511,7 @@ class DuckDBStore(TableStore):
             TransactionAuditVerdict.LEGACY_UNVERIFIED,
         }:
             raise TableStoreError("Revert acknowledgement failed. Reconcile before writing.")
-        clear_pending_relation(self.database_path, pending_intent)
+        clear_pending_relation(self.database_path, pending_intent, log_path)
 
         return restored_sha256
 

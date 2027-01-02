@@ -113,6 +113,7 @@ def test_successful_apply_clears_the_pending_marker(tmp_path: Path) -> None:
     assert load_transaction(log_path).applied is True
     assert _city(database, 2) == "boston"
     assert _pending_markers(database) == []
+    assert list((tmp_path / ".dataforge" / "locks").glob("*.relation.pending")) == []
     assert observe_pending(txn_id, log_path)["state"] == "no_pending_record"
 
 
@@ -207,6 +208,56 @@ def test_interrupted_apply_does_not_destroy_a_later_independent_change(tmp_path:
         revert_transaction(transaction.txn_id, search_root=tmp_path)
     assert _city(database, 2) == "cambridge"
     assert _pending_markers(database)
+
+
+def test_recovery_observation_maps_driver_errors_to_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "warehouse.duckdb"
+    _write_database(database)
+    proc = subprocess.run(
+        [sys.executable, __file__, str(database), str(tmp_path)],
+        cwd=tmp_path,
+        check=False,
+    )
+    assert proc.returncode == 88
+    (log_path,) = (tmp_path / ".dataforge" / "transactions").glob("*.jsonl")
+    transaction = load_transaction(log_path)
+
+    import duckdb
+
+    def boom(self: DuckDBStore, *, read_only: bool) -> object:
+        raise duckdb.Error("driver failed")
+
+    monkeypatch.setattr(DuckDBStore, "_connect", boom)
+    recovery = observe_pending(transaction.txn_id, log_path)
+    assert recovery["state"] == "unknown"
+
+
+def test_split_root_torn_journal_still_finds_the_pending_marker(tmp_path: Path) -> None:
+    database_dir = tmp_path / "warehouse"
+    state_root = tmp_path / "state"
+    database_dir.mkdir()
+    state_root.mkdir()
+    database = database_dir / "warehouse.duckdb"
+    _write_database(database)
+
+    proc = subprocess.run(
+        [sys.executable, __file__, str(database), str(state_root)],
+        cwd=tmp_path,
+        check=False,
+    )
+    assert proc.returncode == 88
+    (log_path,) = (state_root / ".dataforge" / "transactions").glob("*.jsonl")
+    txn_id = log_path.stem
+    with log_path.open("ab") as out:
+        out.write(b'{"torn":')
+
+    recovery = observe_pending(txn_id, log_path)
+    assert recovery["state"] == "unconfirmed"
+    assert recovery["observed"] == "intended"
+    assert _city(database, 2) == "boston"
+    assert (state_root / ".dataforge" / "locks" / f"{txn_id}.relation.pending").is_file()
 
 
 if __name__ == "__main__":
