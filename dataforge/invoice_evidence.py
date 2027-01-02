@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
@@ -143,6 +144,7 @@ class InvoiceEvidenceAuthorization(BaseModel):
                     raise ValueError("staged_output and held_output must be absolute .csv paths.")
         elif self.staged_output is not None or self.held_output is not None:
             raise ValueError("staged_output and held_output are only valid in row_scoped mode.")
+        _require_finite_psi_inputs(self.reference_scores, self.live_scores, self.psi_limit)
         return self
 
     @classmethod
@@ -233,6 +235,11 @@ class InvoiceEvidenceProofData(BaseModel):
     live_scores: tuple[float, ...] = ()
     psi_limit: float = 0.25
 
+    @model_validator(mode="after")
+    def check_finite_psi_inputs(self) -> Self:
+        _require_finite_psi_inputs(self.reference_scores, self.live_scores, self.psi_limit)
+        return self
+
 
 class InvoiceEvidenceReceipt(BaseModel):
     """Complete result of an ``invoice_evidence_v2`` preview or apply run."""
@@ -259,6 +266,18 @@ class InvoiceEvidenceReceipt(BaseModel):
     acquisition_log: tuple[AcquisitionStep, ...] = ()
     rule_suspensions: tuple[RuleSuspensionEvent, ...] = ()
     proof: InvoiceEvidenceProofData | None = None
+
+
+def _require_finite_psi_inputs(
+    reference_scores: tuple[float, ...],
+    live_scores: tuple[float, ...],
+    psi_limit: float,
+) -> None:
+    """Reject PSI inputs that JSON receipts cannot round-trip."""
+    if not math.isfinite(psi_limit):
+        raise ValueError("psi_limit must be a finite number.")
+    if any(not math.isfinite(score) for score in (*reference_scores, *live_scores)):
+        raise ValueError("PSI reference_scores and live_scores must be finite.")
 
 
 def parse_basis_amount(value: str, basis: AmountBasis, key: InvoiceKey) -> Decimal:

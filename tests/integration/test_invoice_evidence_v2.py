@@ -395,6 +395,40 @@ def test_psi_suspended_rule_receipt_replays_from_proof_scores(tmp_path: Path) ->
     assert replayed.preserved_keys == (("INV-2", "USD", "1"),)
 
 
+def test_nonfinite_psi_inputs_are_rejected(tmp_path: Path) -> None:
+    state = tmp_path / "operator"
+    state.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    target = work / "invoices.csv"
+    issuer = state / "issuer.csv"
+    _write_csv(target, "invoice_id,currency,revision,amount\nINV-1,USD,1,10.00\n")
+    issuer_sha = _write_csv(
+        issuer,
+        "invoice_id,currency,revision,amount,issuer,edition,amount_basis\n"
+        "INV-1,USD,1,10.00,billing,2026-12-r1,gross_total_usd_major\n",
+    )
+    auth = state / "auth.json"
+    auth.write_text(
+        json.dumps(
+            {
+                "version": "invoice_evidence_v2",
+                "authorization_id": "inf-scores",
+                "target": str(target.resolve()),
+                "source": str(issuer.resolve()),
+                "source_sha256": issuer_sha,
+                "issuer": "billing",
+                "edition": "2026-12-r1",
+                "reference_scores": [float("inf")],
+                "live_scores": [0.2],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="finite"):
+        InvoiceEvidenceAuthorization.load(auth, state_root=state)
+
+
 def test_fx_convert_dated_writes_delivered_currency(tmp_path: Path) -> None:
     state = tmp_path / "operator"
     state.mkdir()
