@@ -333,6 +333,23 @@ def test_reverify_re_derives_accept_for_deterministic_run(tmp_path: Path) -> Non
     assert names["reverify_parse_integrity"] is True
 
 
+def test_reverify_accepts_preserved_crlf_bytes(tmp_path: Path) -> None:
+    source = tmp_path / "data.csv"
+    schema = _premised_csv(source)
+    source.write_bytes(source.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    result = run_repair_pipeline(
+        RepairPipelineRequest(source_path=source, mode="apply", schema=schema)
+    )
+    receipt = result.receipt.model_dump(mode="json")
+    repaired = source.read_bytes()
+
+    assert repaired.count(b"\r\n") == repaired.count(b"\n")
+    verification = reverify_certificate(receipt, data_bytes=repaired)
+    assert verification.ok, [c for c in verification.checks if not c.ok]
+    names = {c.name: c.ok for c in verification.checks}
+    assert names["reverify_parse_integrity"] is True
+
+
 def test_reverify_detects_tampered_data(tmp_path: Path) -> None:
     source = tmp_path / "data.csv"
     schema = _premised_csv(source)

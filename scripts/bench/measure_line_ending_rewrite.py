@@ -6,15 +6,15 @@ While replacing the concurrency claim in ``tests/integration/test_surface_unifor
 asserted in prose that "the lock is what makes concurrent writes to one source safe" -- the first
 race test failed. It failed on line endings, not on the race.
 
-Applying a **one-cell** repair to a CRLF-delimited CSV rewrites **every line ending in the file**,
-because the apply path re-serialises the table rather than patching bytes in place, and the
-serialiser emits ``\\n`` regardless of the input dialect. Nothing records the input dialect, so
-nothing can restore it.
+On 2026-08-26, applying a **one-cell** repair to a CRLF-delimited CSV rewrote **every line ending
+in the file**, because the apply path re-serialised the table rather than patching bytes in place.
+Qualified CSV repair now uses the same field-preserving patch as invoice and evidence writes, so
+untouched tokens and the source dialect survive. This script still measures both dialects: the
+forward write must change only the repaired cell, and revert must restore the original bytes.
 
-This is not a data-safety defect: revert restores byte identity from the pre-apply snapshot and the
-journal audits ``verified``. Both are asserted in
-``tests/integration/test_concurrent_apply.py``. What it costs is the reviewability of an applied
-diff, which is the product -- see ``docs/trust/apply-rewrites-line-endings.md``.
+This was never a data-safety defect: revert restored byte identity from the pre-apply snapshot.
+What the rewrite cost was the reviewability of an applied diff -- see
+``docs/trust/apply-rewrites-line-endings.md``.
 
 What is measured
 ----------------
@@ -23,9 +23,8 @@ declared functional dependency, so ``fd_violation`` writes exactly one cell). Fo
 dialects: terminator counts and byte length before and after, the number of cells that changed, and
 whether revert restores the original bytes exactly.
 
-Both dialects are measured because the LF case is the control. Reporting only the CRLF case would
-leave open whether apply rewrites lines unconditionally or only when it changes the dialect, and
-those are different defects with different fixes.
+Both dialects are measured because the LF case remains the control. A CRLF result without the LF
+arm cannot distinguish dialect conversion from unconditional rewriting.
 
 Usage:
     python scripts/bench/measure_line_ending_rewrite.py --artifact eval/results/line_ending_rewrite.json
@@ -139,6 +138,7 @@ def measure_dialect(terminator: bytes, *, workspace: Path) -> dict[str, Any]:
         "fixes_applied": len(receipt.get("applied_fixes") or []),
         "revert_exit_code": reverted.returncode,
         "revert_restores_byte_identity": restored == before,
+        "untouched_bytes_preserved": after == before.replace(b"bostonn", b"boston"),
         "sha256_before": hashlib.sha256(before).hexdigest(),
         "sha256_after": hashlib.sha256(after).hexdigest(),
     }
@@ -153,20 +153,18 @@ def measure() -> dict[str, Any]:
 
     crlf, lf = results["crlf"], results["lf"]
     results["summary"] = {
-        # The headline: lines rewritten per cell repaired. 11 on an 11-row table, and it is the ROW
-        # COUNT rather than a constant, so the collateral scales with the table while the repair
-        # does not.
         "crlf_lines_reterminated_per_cell_repaired": (
             crlf["lines_reterminated"] // crlf["cells_changed"] if crlf["cells_changed"] > 0 else -1
         ),
-        # The control. If this were also non-zero the defect would be "apply always rewrites
-        # lines", which is a different and larger claim than the one being published.
         "lf_lines_reterminated": lf["lines_reterminated"],
         "both_dialects_revert_to_byte_identity": bool(
             crlf["revert_restores_byte_identity"] and lf["revert_restores_byte_identity"]
         ),
         "cells_changed_is_one_in_both_dialects": bool(
             crlf["cells_changed"] == 1 and lf["cells_changed"] == 1
+        ),
+        "both_dialects_preserve_untouched_bytes": bool(
+            crlf["untouched_bytes_preserved"] and lf["untouched_bytes_preserved"]
         ),
     }
     return results

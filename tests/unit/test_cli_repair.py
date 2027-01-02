@@ -201,6 +201,31 @@ class TestRepairCommand:
                 ],
             )
 
+    def test_csv_bytes_after_fixes_preserves_untouched_tokens(self, tmp_path: Path) -> None:
+        """Untouched identifiers, quoting, and CRLF must survive a one-cell repair."""
+        csv_path = tmp_path / "ids.csv"
+        before = b'id,zip,city\r\n001,02134,"Boston, MA"\r\n002,02134,bostonn\r\n'
+        csv_path.write_bytes(before)
+
+        after = _csv_bytes_after_fixes(
+            csv_path,
+            [
+                CellFix(
+                    row=1,
+                    column="city",
+                    old_value="bostonn",
+                    new_value="boston",
+                    detector_id="fd_violation",
+                )
+            ],
+        )
+
+        assert after == before.replace(b"bostonn", b"boston")
+        assert b"001" in after
+        assert b"02134" in after
+        assert b'"Boston, MA"' in after
+        assert after.count(b"\r\n") == 3
+
     def test_requires_exactly_one_mode(self, tmp_path: Path) -> None:
         csv_path = tmp_path / "data.csv"
         _write_repairable_csv(csv_path)

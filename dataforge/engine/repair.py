@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from dataforge.approved_batch import ApprovedEdit, _csv_after_edits
 from dataforge.calibration import (
     AbstentionPolicy,
     CalibrationScope,
@@ -70,7 +71,6 @@ from dataforge.table import (
     copy_table,
     row_count,
     set_cell_value,
-    table_to_bytes,
 )
 from dataforge.table import (
     read_csv as read_table_csv,
@@ -585,7 +585,22 @@ def _csv_bytes_after_fixes(
         set_cell_value(df, fix.row, fix.column, fix.new_value)
 
     enforce_table_conservation(before_df, df)
-    payload = table_to_bytes(df, path)
+    # Patch only the authorized tokens so untouched quoting, identifier spelling,
+    # leading zeros, and the source line-ending dialect survive the write.
+    payload = _csv_after_edits(
+        before,
+        [
+            ApprovedEdit(
+                row=fix.row,
+                column=fix.column,
+                old_value=fix.old_value,
+                new_value=fix.new_value,
+            )
+            for fix in fixes
+        ],
+        expected_sha256=sha256_bytes(before),
+        preserve_fields=True,
+    )
     check_csv(before, payload, fixes)
     return payload
 
