@@ -51,6 +51,8 @@ Read the receipt even on exit 1. A dry run writes no edits. Older MCP servers ca
 mislabel preview candidates as `applied_fixes`; check mode and `applied` first.
 Inspect held proposals, reasons and any `unsat_core`. An escalation may precede
 verification. A rejection cannot supply the right replacement.
+A `proven` label on the receipt or certificate means the write is checkable
+against the stated premise. It is not a claim that the value is true in the world.
 
 For authorized execution only, recheck scope, source, rules and fixes immediately
 before replacing `--dry-run` with `--apply` or using MCP `mode="apply"`.

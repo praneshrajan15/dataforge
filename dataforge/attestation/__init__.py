@@ -1094,7 +1094,11 @@ def _check_strength(predicate: Mapping[str, object]) -> list[AttestationCheck]:
         AttestationCheck(
             "strength_is_earned",
             not (applied and unproven),
-            "every applied fix is proven by provenance or by column authority"
+            (
+                "every applied fix is proven by provenance or by column authority; "
+                "proven means checkable against the stated premise, not a claim that "
+                "the value is true in the world"
+            )
             if not (applied and unproven)
             else f"unproven applied writes: {unproven}",
         )

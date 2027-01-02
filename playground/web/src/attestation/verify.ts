@@ -650,7 +650,7 @@ export function verifyStatement(
       !(applied && unproven.length > 0),
       applied && unproven.length > 0
         ? `unproven applied writes: ${unproven}`
-        : "every applied fix is proven by provenance or by column authority",
+        : "every applied fix is proven by provenance or by column authority; proven means checkable against the stated premise, not a claim that the value is true in the world",
     ),
   );
 

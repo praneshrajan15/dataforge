@@ -62,14 +62,15 @@ python -m pip install -e ".[dev]"
 
 DataForge writes **nothing by default**. A mined constraint or an unconstrained `string`
 schema confers no authority to mutate a table — only a discriminating premise **you**
-declare can authorize a proven write:
+declare can authorize a write labelled `proven` (checkable against the stated
+premise, not a claim that the value is true in the world):
 
 ```bash
 # 1. Schema-less / weak `str` schema -> detects issues, writes 0 cells
 dataforge profile dataforge/fixtures/hospital_10rows.csv --schema dataforge/fixtures/hospital_schema.yaml
 dataforge repair dataforge/fixtures/hospital_10rows.csv --schema dataforge/fixtures/hospital_schema.yaml --dry-run
 
-# 2. Declared premise (`state -> city`) -> proves a repair in dry-run (0 disk writes)
+# 2. Declared premise (`state -> city`) -> a proven, premise-checkable repair in dry-run (0 disk writes)
 dataforge repair dataforge/fixtures/premised_fd_10rows.csv --schema dataforge/fixtures/premised_fd_10rows.schema.yaml --dry-run
 
 # 3. Draft your own starter schema (every column starts as `string`, authorizing nothing)

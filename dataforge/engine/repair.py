@@ -35,6 +35,7 @@ from dataforge.domain.vocabulary import (
     CALIBRATED_PROVENANCE,
     CONSTRAINT_CHECKABLE_DETECTORS,
     UNTRUSTED_PROVENANCE,
+    VERIFICATION_STRENGTH_HUMAN,
     ReviewReason,
     VerificationStrength,
 )
@@ -245,8 +246,10 @@ RootCauseCategory = Literal[
 # HTTP models, and the browser. Each hand copy drifted: the humanizer once carried 12
 # of 13 reasons, so a held fix rendered as a raw machine token to a user.
 #
-#   proven            -> deterministic (correct by construction) OR verified against an
-#                        authoritative declared/reviewed schema (real SMT constraints).
+#   proven            -> checkable against the stated premise (deterministic provenance
+#                        on a constraint-checkable detector, or verified against an
+#                        authoritative declared/reviewed schema). Not a claim that the
+#                        value is true in the world.
 #   plausibility_only -> no authoritative schema for that column AND an untrusted
 #                        value, so it was only checked by the advisory inferred guard,
 #                        where the known verifier-floor gaps live. Never auto-applied
@@ -366,6 +369,8 @@ class RepairReceipt(BaseModel):
             "Columns an authoritative schema actually constrains, so a reader can tell "
             "WHICH column a 'proven' label was earned on. Empty means no authority was "
             "present, in which case only a deterministic fix can honestly be proven. "
+            "A 'proven' label means the write is checkable against the stated premise; "
+            "it is not a claim that the value is true in the world. "
             "Recorded because a certificate that claims 'proven' without naming the "
             "authority cannot be checked by anyone but the tool that wrote it."
         ),
@@ -1798,10 +1803,12 @@ def verification_strength_for(
 ) -> VerificationStrength:
     """Classify how strongly a fix was verified.
 
-    A fix is ``proven`` when it is deterministic (correct by construction) or was
-    checked against an authoritative declared/reviewed schema. Otherwise it was
-    only checked by the advisory inferred guard -> ``plausibility_only``. Untrusted
-    origins (LLM or external) are proven only with an authoritative schema.
+    A fix is ``proven`` when it is deterministic or was checked against an
+    authoritative declared/reviewed schema. That label means the write is checkable
+    against the stated premise; it is not a claim that the value is true in the
+    world. Otherwise it was only checked by the advisory inferred guard ->
+    ``plausibility_only``. Untrusted origins (LLM or external) are proven only with
+    an authoritative schema.
 
     ``authoritative_schema_present`` must be decided FOR THE FIX'S OWN COLUMN -- use
     :func:`strength_for_fix`, which does that. Passing a table-level boolean here grants
@@ -3036,9 +3043,12 @@ def verify_and_apply(request: VerifyAndApplyRequest) -> RepairPipelineResult:
         gazetteer_sha256=gazetteer_sha256,
         revert_command=f"dataforge revert {txn_id}" if txn_id is not None else None,
         limitations=(
-            [f"{noop_count} external fix(es) were no-ops (value already present)."]
-            if noop_count
-            else []
+            [VERIFICATION_STRENGTH_HUMAN["proven"]]
+            + (
+                [f"{noop_count} external fix(es) were no-ops (value already present)."]
+                if noop_count
+                else []
+            )
         ),
         triage_clusters=triage_clusters,
         issues_count=len(request.fixes),

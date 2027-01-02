@@ -114,6 +114,9 @@ operator the unresolved question and the evidence needed to decide.
 - **Autonomy must be earned for each workflow.** Measure how many errors reach
   a correct resolution, which valid values are disturbed, and how the operator
   can verify and undo a write. A check establishes only what its premise covers.
+  A receipt or certificate that labels a write `proven` means that write is
+  checkable against the stated premise. It is not a claim that the value is true
+  in the world.
 - **Abstention is a first-class, high-integrity output.** When the correct value
   is not derivable from the data and not provable, refusing to guess — and saying
   why — is the correct behavior, not a failure.

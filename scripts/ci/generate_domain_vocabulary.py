@@ -193,7 +193,8 @@ def render() -> str:
         _union(
             "VerificationStrength",
             vocab.VERIFICATION_STRENGTHS,
-            "How strong the claim behind an applied value is. The product's core distinction.",
+            "How strong the claim behind an applied value is. The product's core distinction. "
+            "`proven` means checkable against the stated premise, not true in the world.",
         )
     )
     parts.append(
@@ -202,6 +203,13 @@ def render() -> str:
             vocab.VERIFICATION_STRENGTHS,
             "VerificationStrength",
             "Every strength, for runtime membership checks in a verifier.",
+        )
+    )
+    parts.append(
+        _record(
+            "VERIFICATION_STRENGTH_HUMAN",
+            vocab.VERIFICATION_STRENGTH_HUMAN,
+            "What a human, a receipt, or a certificate should read for each strength token.",
         )
     )
     parts.append(
@@ -223,7 +231,7 @@ def render() -> str:
         _string_set(
             "TRUSTED_PROVENANCE",
             vocab.TRUSTED_PROVENANCE,
-            "Provenances correct by construction. Trust decisions read THIS set, never a denylist.",
+            "Trusted provenances for the write-gate strength predicate. Trust decisions read THIS set, never a denylist. Membership is not a claim that the value is true in the world.",
         )
     )
     parts.append(
@@ -286,7 +294,10 @@ def render() -> str:
     )
     parts.append(
         """/**
- * True only for a provenance known to be correct by construction.
+ * True only for a provenance on the trusted allowlist.
+ *
+ * Trusted provenance is a write-gate input, not a claim that the inferred value is
+ * true in the world.
  *
  * Written against the allowlist deliberately. Testing membership of an untrusted
  * denylist fails OPEN: a provenance added by a future corrector, a typo, or a missing

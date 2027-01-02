@@ -210,8 +210,9 @@ def _attestation_fields(
     ``schema_path`` matters more here than on the CLI. This surface is where UNTRUSTED
     proposals arrive, and ``_check_strength`` requires the constraints to be embedded for any
     fix whose provenance is untrusted and which is proven by schema rather than by
-    construction. Omitting them made the attestation unavailable for the guardrail tool's
-    entire reason for existing.
+    deterministic provenance. ``proven`` means checkable against the stated premise,
+    not a claim that the value is true in the world. Omitting them made the
+    attestation unavailable for the guardrail tool's entire reason for existing.
 
     It is passed to ``attest_repair`` TWICE, and both are load-bearing. ``constraints`` is the
     schema file as authored, for ``_check_strength``. ``authority_schema`` is the parsed
@@ -1022,7 +1023,8 @@ def dataforge_agent_repair(
             to ``DATAFORGE_<PROVIDER>_MODEL`` and then the provider default.
         max_steps: Maximum agent reasoning steps.
         schema_path: Optional authoritative schema. Required for an agent fix to be
-            proven, and therefore for one to be auto-applied.
+            proven, and therefore for one to be auto-applied. Proven means checkable
+            against the stated premise, not true in the world.
         confirm_escalations: Acknowledge that live LLM-originated writes may pass the
             soft safety-escalation gate. Required for an LLM policy to apply fixes
             autonomously. Off by default, matching every other surface.

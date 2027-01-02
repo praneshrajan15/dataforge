@@ -135,7 +135,10 @@ def test_humanize_review_reason_known_unknown_and_empty() -> None:
 
 
 def test_verification_strength_label_never_calls_unproven_written() -> None:
-    assert trust_vocab.verification_strength_label("proven") == "proven"
+    proven = trust_vocab.verification_strength_label("proven")
+    assert proven == vocabulary.VERIFICATION_STRENGTH_HUMAN["proven"]
+    assert "checkable against the stated premise" in proven
+    assert "true in the world" in proven
     # The overtrust guard in text form: unproven strengths always say "not written".
     assert "not written" in trust_vocab.verification_strength_label("plausibility_only")
     assert "not written" in trust_vocab.verification_strength_label(None)

@@ -359,6 +359,7 @@ import {
   PROVENANCE_HUMAN,
   REVIEW_REASON_HUMAN,
   SAFETY_VERDICT_HUMAN,
+  VERIFICATION_STRENGTH_HUMAN,
   VERIFIER_VERDICT_HUMAN,
   verificationStrengthFor,
 } from "./domain/vocabulary.generated";
@@ -667,7 +668,7 @@ export function buildTrustVerdict(analysis: AnalyzeResponse | null): TrustVerdic
   const guaranteeLine =
     plausibilityCount > 0
       ? "A plausibility-only value is not auto-applied unless you opt in — it is recorded as unproven."
-      : "No unproven change would be written. Everything not proven is held with a reason.";
+      : `No unproven change would be written. ${VERIFICATION_STRENGTH_HUMAN.proven}. Everything not proven is held with a reason.`;
 
   const detail =
     level === "clear"
@@ -690,7 +691,7 @@ export function buildTrustVerdict(analysis: AnalyzeResponse | null): TrustVerdic
         label: "Proven, would apply",
         value: provenCount,
         tone: provenCount > 0 ? "verified" : "neutral",
-        hint: "Deterministic or authoritative-schema-verified. Safe to auto-apply.",
+        hint: VERIFICATION_STRENGTH_HUMAN.proven,
       },
       {
         label: "Held for review",
@@ -818,7 +819,7 @@ export function buildGuardrailVerdict(response: VerifyFixesResponse | null): Gua
         label: "Proven, would apply",
         value: proven,
         tone: proven > 0 ? "verified" : "neutral",
-        hint: "Verified against an authoritative schema. Safe to auto-apply.",
+        hint: VERIFICATION_STRENGTH_HUMAN.proven,
       },
       {
         label: "Held for review",

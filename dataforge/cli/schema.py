@@ -2,7 +2,9 @@
 
 Exists because C4 left the operator with no paved path: a mined constraint confers no write
 authority, so ``--schema`` is the only route to a proven repair, and nothing produced a
-starting file. See :mod:`dataforge.schema_scaffold` for why the draft is deliberately inert.
+starting file. A ``proven`` write is checkable against that stated premise; it is not a
+claim that the value is true in the world. See :mod:`dataforge.schema_scaffold` for why
+the draft is deliberately inert.
 """
 
 from __future__ import annotations
@@ -18,7 +20,12 @@ from dataforge.schema_inference import infer_schema
 from dataforge.schema_scaffold import INERT_TYPE, build_schema_draft
 from dataforge.transactions.files import atomic_write_bytes
 
-schema_app = typer.Typer(help="Author the declared premise that authorises proven writes.")
+schema_app = typer.Typer(
+    help=(
+        "Author the declared premise that authorises proven writes. "
+        "Proven means checkable against that premise, not true in the world."
+    )
+)
 
 _console = Console(stderr=True)
 

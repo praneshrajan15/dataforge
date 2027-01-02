@@ -79,6 +79,7 @@ __all__ = [
     "UNENFORCEABLE_CONSTRAINT_KINDS",
     "UNTRUSTED_PROVENANCE",
     "VERIFICATION_STRENGTHS",
+    "VERIFICATION_STRENGTH_HUMAN",
     "VERIFIER_VERDICTS",
     "VERIFIER_VERDICT_HUMAN",
     "WEAK_AUTHORITY_CONSTRAINT_KINDS",
@@ -101,6 +102,14 @@ __all__ = [
 # How strong the claim behind an applied value is. This is the product's core
 # distinction and must never be blurred: `proven` may be written automatically,
 # `plausibility_only` may not (absent an explicit, recorded opt-in).
+#
+# `proven` is a write-gate label. It means the proposed value is checkable against
+# the stated premise: trusted provenance on a constraint-checkable detector, or an
+# authoritative schema covering the column. It is not a claim that the value is
+# true in the world. A cell can satisfy every declared rule and still be wrong
+# for that record. Write-time gates stay as they are: `verification_strength_for`
+# still returns `proven` for every `deterministic` provenance, and
+# `enforce_constraint_checkable_only` still blocks distributional detectors.
 
 VerificationStrength = Literal["proven", "plausibility_only"]
 
@@ -108,6 +117,17 @@ VERIFICATION_STRENGTHS: Final[tuple[VerificationStrength, ...]] = (
     "proven",
     "plausibility_only",
 )
+
+#: What a human, a receipt, or a certificate should read for each strength token.
+#: The machine token stays ``proven`` so write gates and closed vocabularies do not
+#: change. The sentence is the claim the token is allowed to make.
+VERIFICATION_STRENGTH_HUMAN: Final[dict[str, str]] = {
+    "proven": (
+        "proven: checkable against the stated premise, not a claim that the value "
+        "is true in the world"
+    ),
+    "plausibility_only": "plausibility-only -- not written",
+}
 
 
 # --- Provenance ---------------------------------------------------------------
@@ -467,7 +487,11 @@ PROVENANCE_ORDER: Final[tuple[Provenance, ...]] = (
 
 
 def is_trusted_provenance(provenance: str | None) -> bool:
-    """Return True only for a provenance known to be correct by construction.
+    """Return True only for a provenance on the trusted allowlist.
+
+    Trusted provenance is a write-gate input, not a claim that the inferred value is
+    true in the world. ``deterministic`` means the procedure is deterministic; write
+    authority still requires a constraint-checkable detector.
 
     Written against the allowlist on purpose. The equivalent
     ``provenance not in UNTRUSTED_PROVENANCE`` fails open: a provenance added by a
@@ -486,6 +510,11 @@ def verification_strength_for(
     authoritative_schema_present: bool,
 ) -> VerificationStrength:
     """Derive how strong a claim is from where it came from.
+
+    ``proven`` here is the write-gate strength: checkable against the stated premise,
+    not a claim that the value is true in the world. A ``deterministic`` provenance
+    still returns ``proven`` regardless of schema; the separate
+    constraint-checkable detector gate decides whether that write may land.
 
     An untrusted value becomes ``proven`` only when an authoritative schema exists to
     verify it against -- the proof comes from the schema, not from the proposer's

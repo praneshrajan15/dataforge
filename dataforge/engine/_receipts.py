@@ -165,9 +165,10 @@ def _receipt_limitations(
     scope_guard_reason: str | None = None,
 ) -> list[str]:
     """Describe honest limits for the exact receipt payload."""
+    from dataforge.domain.vocabulary import VERIFICATION_STRENGTH_HUMAN
     from dataforge.safety import SafetyVerdict
 
-    limitations: list[str] = []
+    limitations: list[str] = [VERIFICATION_STRENGTH_HUMAN["proven"]]
     if scope_guard_reason is not None:
         # A silent downgrade is the failure mode to avoid: the user would believe a
         # certificate applied when it had been withdrawn. Recorded in the receipt so the

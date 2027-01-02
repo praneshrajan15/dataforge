@@ -104,9 +104,11 @@ def attest_result(
     round-trips every field.)
 
     Embedding is not optional in general: ``_check_strength`` requires the constraints for any fix
-    whose provenance is untrusted and which is proven by schema rather than by construction, which
-    is precisely the external-proposer case -- that is, precisely ``verify-apply``, the surface
-    that until 2026-09-13 never called this function.
+    whose provenance is untrusted and which is proven by schema rather than by
+    deterministic provenance. ``proven`` means checkable against the stated premise,
+    not true in the world. That is precisely the external-proposer case -- that is,
+    precisely ``verify-apply``, the surface that until 2026-09-13 never called this
+    function.
 
     ``mined_authority`` reflects ``--trust-mined-constraints``. Under that flag the engine computes
     authority from the declared schema MERGED with human-accepted mined candidates, and threads that

@@ -2,6 +2,7 @@
 import { problemToMessage } from "../csv";
 import { motionDurations, motionSprings } from "../motion";
 import { formatLabel, formatPercent } from "../observatory";
+import { VERIFICATION_STRENGTH_HUMAN } from "../domain/vocabulary.generated";
 import type { DatasetInput, ProblemDetail, RepairReadiness, RiskLevel, Severity, VerificationStrength } from "../types";
 import { AlertTriangle, BadgeCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
@@ -64,7 +65,7 @@ export function ConfidenceBadge({ value }: { value: number }) {
 export function VerificationStrengthBadge({ strength }: { strength: VerificationStrength }) {
   const proven = strength === "proven";
   const explanation = proven
-    ? "Proven: deterministic or verified against an authoritative schema. Safe to auto-apply."
+    ? VERIFICATION_STRENGTH_HUMAN.proven
     : "Plausibility-only: a model-proposed value with no authoritative schema. Never silently written.";
   return (
     <span
@@ -72,8 +73,9 @@ export function VerificationStrengthBadge({ strength }: { strength: Verification
       // The title is kept for a mouse user's convenience but is no longer the only route to
       // the explanation. A tooltip is unavailable on touch, unavailable to keyboard users, and
       // unreliable with a screen reader -- and this is the product's central distinction:
-      // proven means safe to write, plausibility-only means a model guessed. Conflating them
-      // authorises a bad write, so the explanation cannot be optional.
+      // proven means checkable against the stated premise, not true in the world.
+      // plausibility-only means a model guessed. Conflating them authorises a bad write,
+      // so the explanation cannot be optional.
       title={explanation}
     >
       {proven ? <BadgeCheck aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
@@ -103,7 +105,7 @@ export function VerificationStrengthLegend() {
         <dt>
           <BadgeCheck aria-hidden="true" /> proven
         </dt>
-        <dd>Derived by rule, or checked against a schema you accepted. Safe to write.</dd>
+        <dd>{VERIFICATION_STRENGTH_HUMAN.proven}. Safe to write under the current write gates.</dd>
       </div>
       <div>
         <dt>
